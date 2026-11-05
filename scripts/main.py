@@ -89,14 +89,11 @@ def run_iv_sweep(station, exp, config):
     __run_iv_sweep__(station, exp, bias_array, gate_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
 
 # -------- Gate trace/transfer curve --------
-# NOTE: not yet converted to device volts - bias_value here is still in MFLI OUTPUT volts.
-#       bias_increment above is now in device volts, so this script would ramp the bias in 1 mV OUTPUT steps (~100x slower).
-#       Safe, but impractical: convert this script to the MFLIReadout helper before using it.
 # from measurements.gate_trace import run as __run_gate_trace__
 # required_instruments.update(["mfli"])
 # def run_gate_trace(station, exp, config):
-#     gate_array = lin(2.8, 2.9, 2001)  # V, array
-#     bias_value = 5e-6  # V, single value
+#     gate_array = lin(2.8, 2.9, 2001)  # V at MFLI auxout, array
+#     bias_value = 5e-6  # V AT DEVICE, single value
 #     end_gate_value = 2.8  # V, single value <-- to be held constant after the sweep
 #     hysteretic=False
 #     __run_gate_trace__(station, exp, gate_array, bias_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
