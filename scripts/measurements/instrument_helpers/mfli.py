@@ -43,13 +43,13 @@ def make_device_bias_parameter(mfli, mfli_config: MFLIConfig,
     sigout = mfli.sigouts[0]
     divider = mfli_config.sigout.divider
 
-    # The DC offset and the AC amplitude share the output range: |offset| + amplitude <= range.
+    # The DC offset and the AC excitation share the output range: |V_DC| + V_pk <= range (at the output).
+    # Same calculation as the "Max DC bias at device" shown when configuring the MFLI.
     ac_on = not np.isclose(mfli_config.oscillator.frequency, 0.0)
-    headroom = mfli_config.sigout.range - (mfli_config.sigout.amplitude if ac_on else 0.0)
-    if headroom <= 0:
+    max_device_bias = mfli_config.sigout.max_device_bias(ac_on)
+    if max_device_bias <= 0:
         raise ValueError(f"Sigout range ({mfli_config.sigout.range} V) leaves no room for a DC offset "
-                         f"alongside the AC amplitude ({mfli_config.sigout.amplitude} V).")
-    max_device_bias = headroom / divider
+                         f"alongside the AC amplitude ({mfli_config.sigout.amplitude_output} Vpk at the output).")
 
     return Parameter(
         name=name,
@@ -81,7 +81,7 @@ class MFLIReadout:
       * DC (oscillator at 0 Hz):  I = Y * amp_sensitivity   (Y, because that's where the DC signal appears)
       * AC (lock-in):             dI/dV = I_amplitude / V_excitation_at_device
                                   where I_amplitude = sqrt(2) * R * amp_sensitivity (demod gives RMS)
-                                  and   V_excitation_at_device = sigout amplitude / divider
+                                  and   V_excitation_at_device = sigout.amplitude_device from the config
       With currin, the demod already reads amps, so no amp_sensitivity is applied.
     """
 
@@ -93,7 +93,7 @@ class MFLIReadout:
         self.is_dc = bool(np.isclose(mfli_config.oscillator.frequency, 0.0))
         # V -> A conversion for an external current preamp on sigin. With currin the demod reads amps directly.
         self.amp_sensitivity = mfli_config.sigin.amp_sensitivity if self.input_type == "sigin" else 1.0
-        self.excitation_at_device = mfli_config.sigout.amplitude / mfli_config.sigout.divider  # V (amplitude)
+        self.excitation_at_device = mfli_config.sigout.amplitude_device  # V (amplitude, not RMS)
 
         if not self.is_dc and self.excitation_at_device == 0:
             raise ValueError("AC measurement selected but the sigout amplitude is zero.")
@@ -155,6 +155,6 @@ class MFLIReadout:
             meta["amp_sensitivity"] = float(self.amp_sensitivity)
         if not self.is_dc:
             meta["oscillator_frequency"] = float(cfg.oscillator.frequency)
-            meta["oscillator_amplitude_output"] = float(cfg.sigout.amplitude)
+            meta["oscillator_amplitude_output"] = float(cfg.sigout.amplitude_output)
             meta["oscillator_amplitude_device"] = float(self.excitation_at_device)
         return meta

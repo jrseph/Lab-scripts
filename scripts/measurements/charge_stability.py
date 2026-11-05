@@ -22,7 +22,7 @@ def run(station, exp,
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
     input_type = config.mfli.demod.input_type
     osc_freq = config.mfli.oscillator.frequency
-    osc_amp = config.mfli.sigout.amplitude
+    osc_amp = config.mfli.sigout.amplitude_device  # AC excitation at the device (after the divider)
     amp_sensitivity = config.mfli.sigin.amp_sensitivity if input_type == "sigin" else None
     settling_time = 5e-3 + config.mfli.demod.filter_time_constant * config.mfli.demod.filter_settling_tc_multiple  # convert from multiples of time constant to seconds. 5ms is a buffer to account for communication delays and other overheads.
 

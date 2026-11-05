@@ -21,7 +21,7 @@ mfli:
     scaling: 1.0
   sigout:
     add: false
-    amplitude: 0.03
+    amplitude_device: 3.0e-05
     diff: false
     divider: 1000.0
     imp50: false

@@ -37,7 +37,8 @@ def apply_lockin_config(station, config: UserConfig) -> None:
     sigout.diff(config.mfli.sigout.diff)
     sigout.imp50(config.mfli.sigout.imp50)
     sigout.range(config.mfli.sigout.range)
-    sigout.amplitudes[0].value(config.mfli.sigout.amplitude)  # Don't turn the output on yet, just set the amplitude
+    # Config holds the amplitude at the device; the MFLI needs it at the output (x divider)
+    sigout.amplitudes[0].value(config.mfli.sigout.amplitude_output)  # Don't turn the output on yet, just set the amplitude
     
     # -------- Oscillator settings --------
     logging.info(f"Applying oscillator settings")
