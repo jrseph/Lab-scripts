@@ -99,14 +99,11 @@ def run_iv_sweep(station, exp, config):
 #     __run_gate_trace__(station, exp, gate_array, bias_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
 
 # -------- Charge stability diagram --------
-# NOTE: not yet converted to device volts - bias_array here is still in MFLI OUTPUT volts.
-#       bias_increment above is now in device volts, so this script would ramp the bias in 1 mV OUTPUT steps (~100x slower).
-#       Safe, but impractical: convert this script to the MFLIReadout helper before using it.
 # from measurements.charge_stability import run as __run_charge_stability__
 # required_instruments.update(["mfli"])
 # def run_charge_stability(station, exp, config):
-#     bias_array = lin((-1.2),    (+0.8),     21)  # V, array
-#     gate_array = lin(2.80,    2.90,    201)  # V, array
+#     bias_array = lin(-1.2e-3, +0.8e-3, 21)  # V AT DEVICE, array (inner loop)
+#     gate_array = lin(2.80,    2.90,    201)  # V at MFLI auxout, array (outer loop)
 #     end_gate_value = 0  # V, single value <-- to be held constant after the sweep
 #     __run_charge_stability__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
 
