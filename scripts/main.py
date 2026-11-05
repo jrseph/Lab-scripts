@@ -138,7 +138,7 @@ def run_iv_sweep(station, exp, config):
 #     end_gate_value = 2.8  # V, single value <-- to be held constant after the sweep
 #     gate_hysteretic = False
     
-#     bias_value = 5e-6  # V, single value
+#     bias_value = 5e-6  # V AT DEVICE, single value
 
 #     __run_gate_trace_as_function_of_field__(station, exp,
 #                                             field_array=field_array, end_field_value=end_field_value, field_pause=field_pause, field_hysteretic=field_hysteretic,
