@@ -6,10 +6,10 @@ from qcodes.dataset import Measurement
 from tqdm import tqdm
 
 from measurements.instrument_helpers.mfli import ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout
+from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from config.user_config import UserConfig
 from core.metadata import add_metadata
 
-target_update_sleep = 1
 
 def run(station, exp,
 
@@ -35,6 +35,13 @@ def run(station, exp,
       bias_value, voltage_steps["bias_increment"]       -> volts AT THE DEVICE (the sigout divider is applied for you)
       gate_array, end_gate_value, gate_increment         -> volts at the MFLI auxout
       field_array, end_field_value                       -> tesla
+
+    Magnet behaviour:
+      - Every field step goes through make_field_parameter: limit check, target read-back, wait for the
+        iPS to report HOLD, field sanity check, short settle pause. Then field_pause on top.
+      - The field only ramps to end_field_value if the run COMPLETES. On Ctrl+C or any error, the
+        magnet is set to HOLD where it is, and you decide what to do next.
+      - Bias and gate always go back to safe values (0 V bias, output off, gate to end_gate_value).
     """
 
     gate_increment = voltage_steps.get("gate_increment", 100e-3)  # V
@@ -52,7 +59,7 @@ def run(station, exp,
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
     assert config.mips is not None, "MiPS configuration is required in the UserConfig for this measurement."
 
-    meas = Measurement(exp=exp, station=station, name=f"gate_trace_as_fn_of_field, B: {field_array[0]} to {field_array[-1]} VT, Vg: {gate_array[0]} to {gate_array[-1]} V, V_sd: {bias_value} V",)
+    meas = Measurement(exp=exp, station=station, name=f"gate_trace_as_fn_of_field, B: {field_array[0]} to {field_array[-1]} T, Vg: {gate_array[0]} to {gate_array[-1]} V, V_sd: {bias_value} V",)
     mfli = station.mfli
     mips = station.mips
 
@@ -65,14 +72,15 @@ def run(station, exp,
 
 
     # ---------- MiPS ----------
-    # We only have z-control for now.
-    # It is easier to interact directly with GRPZ rather than constantly supplying (x,y, z)-valued commands
+    # We only have z-control for now, via the GRPZ power supply (see instrument_helpers/mips.py)
     grpz = mips.GRPZ
-    field_z = Parameter(
-        name="Field",
-        unit="T",
-        get_cmd = lambda : grpz.field,
-    )
+    B_z = make_field_parameter(mips, config.mips)   # named "Field", as before
+    # Check the whole field sweep (and the end value) is within the limits BEFORE anything moves
+    for B in (np.min(field_array), np.max(field_array), end_field_value):
+        B_z.validate(float(B))
+
+    # Field as read back from the iPS once it is holding at each step (one value per field step)
+    B_measured = Parameter(name="Field_measured", label="Measured field (z)", unit="T")
 
     # ---------- MFLI ----------
 
@@ -97,9 +105,10 @@ def run(station, exp,
     settling_time = readout.settling_time
 
     # Register parameters with setpoints
-    meas.register_parameter(field_z)
+    meas.register_parameter(B_z)
     meas.register_parameter(V_g)
-    readout.register(meas, setpoints=(field_z, V_g))
+    readout.register(meas, setpoints=(B_z, V_g))
+    meas.register_parameter(B_measured, setpoints=(B_z,))
 
 
     # Add metadata
@@ -111,6 +120,7 @@ def run(station, exp,
         "V_g_max": float(np.max(gate_array)),
         "gate_hysteretic": gate_hysteretic,
         "field_hysteretic": field_hysteretic,
+        "field_pause": float(field_pause),
         **readout.metadata(),
         **extra_metadata
     }
@@ -119,39 +129,36 @@ def run(station, exp,
     #     Main measurement protocol
     # =================================
 
+    # Ask BEFORE anything moves or the dataset is created.
+    # The initial ramp of the magnet may cause a lot of heating, so allow an extra wait after it.
+    _extra_initial_wait = int(input(f"Extra wait time after the initial field ramp to {field_array[0]} T (s), 0 for none: ") or 0)
+
+    completed = False
     try:
+        # Ramp the magnet to the first field value, then wait for the fridge to recover
+        logging.info(f"Ramping field to the starting value {field_array[0]} T...")
+        B_z(field_array[0])
+        if _extra_initial_wait:
+            logging.info(f"Waiting an extra {_extra_initial_wait} s after the initial field ramp...")
+            time.sleep(_extra_initial_wait)
+
+        # Turn on and ramp the bias voltage
+        sigout.on(True)
+        V_sd(bias_value)
+        logging.info(f"Ready to begin measurement.")
+
         with meas.run() as datasaver:
             logging.debug(f"Adding metadata to the dataset: {full_metadata}")
             add_metadata(datasaver.dataset, full_metadata)
 
-            # Ramp field to starting value
-            # The initial ramping of the magnet may cause a lot of heating, the user may wish
-            # to add an additional wait time after the initial field ramp.
-            _extra_initial_wait = int(input("Extra wait time after initial field ramp (s), 0 for none: ") or 0)
-            # Ramp the magnet to the first field value
-            # grpz.field_target(field_array[0])
-            # time.sleep(target_update_sleep)  # MiPS might be slow to update its targets, check if this is needed
-            # grpz.ramp_to_target()
-            # while grpz.ramp_status() == "TO SET":
-            #     time.sleep(0.1)
-            time.sleep(_extra_initial_wait)  # Implement the extra initial settling time
-            logging.info(f"Ready to begin measurement.")
-
-            # Turn on and ramp the bias voltage first
-            sigout.on(True)
-            V_sd(bias_value)
-
             # Field sweep loop
             for i, B in enumerate(tqdm(field_array, desc="Sweeping field")):
-                grpz.field_target(B)
-                time.sleep(target_update_sleep)
-                grpz.ramp_to_target()
-                while grpz.ramp_status() == "TO SET":
-                    time.sleep(0.1)
-                time.sleep(field_pause)
+                B_z(B)                    # limit check, ramp, wait for HOLD, sanity check, short settle
+                time.sleep(field_pause)   # extra pause, e.g. for MXC heating to settle
+                datasaver.add_result((B_z, B), (B_measured, grpz.field()))
 
                 # Gate sweep loop
-                for j, Vg in enumerate(tqdm(gate_array, desc="Sweeping gate voltage")):
+                for j, Vg in enumerate(tqdm(gate_array, desc="Sweeping gate voltage", leave=False)):
                     V_g(Vg)  # Set the gate voltage
 
                     # If this this is the first point measured at a given field value, wait an extra conservative settling time before taking the first measurement
@@ -165,7 +172,7 @@ def run(station, exp,
                     # One demod sample -> I or dI/dV, X, Y, R, phase
                     datasaver.add_result(
                             (V_g, Vg),
-                            (field_z, B),
+                            (B_z, B),
                             *readout.read(),
                         )
 
@@ -174,33 +181,34 @@ def run(station, exp,
                 print(f"    {key}: {value}")
 
             run_id = datasaver.dataset.run_id
+        completed = True
 
     except KeyboardInterrupt:
         logging.warning("Measurement interrupted by user.")
-        _interrupted_field_target = float(input("Enter the field value (T) to ramp back to (Tesla): "))
-        logging.info(f"Ramping back to safe voltages and field value { _interrupted_field_target } T...")
-        V_sd(0.0)  # Ramp the bias back to 0V
-        sigout.on(False)  # Turn off the bias output
-        V_g(end_gate_value)  # Ramp the gate back to the end value
-        grpz.field_target(_interrupted_field_target)
-        time.sleep(target_update_sleep)
-        grpz.ramp_to_target()
-        while grpz.ramp_status() == "TO SET":
-            time.sleep(0.1)
-        logging.info(f"Finished ramping back to field value { _interrupted_field_target } T.")
         print(f"\nMetadata:\n")
         for key, value in full_metadata.items():
             print(f"    {key}: {value}")
 
     finally:
-        logging.info(f"Measurement completed. Ramping back to safe voltages...")
+        # 1. Run did NOT complete (Ctrl+C or any error): stop the magnet FIRST. The iPS keeps ramping
+        #    on its own after Python stops, so it must be told to HOLD explicitly.
+        if not completed:
+            try:
+                hold_field(grpz)
+                logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
+                                "Ramp it manually when you are ready.")
+            except Exception as e:
+                logging.error(f"Could not set the magnet to HOLD ({e}). CHECK THE iPS FRONT PANEL.")
+
+        # 2. Bias and gate: always back to safe values
+        logging.info("Ramping bias and gate back to safe voltages...")
         V_sd(0.0)  # Ramp the bias back to 0V
         sigout.on(False)  # Turn off the bias output
         V_g(end_gate_value)  # Ramp the gate back to the end value
-        grpz.field_target(end_field_value)
-        time.sleep(target_update_sleep)
-        grpz.ramp_to_target()
-        while grpz.ramp_status() == "TO SET":
-            time.sleep(0.1)
-        logging.info(f"Finished ramping back to field value { end_field_value } T.")
+
+        # 3. Run COMPLETED: only now ramp the field to its end value
+        if completed:
+            logging.info(f"Measurement completed. Ramping field to {end_field_value} T...")
+            B_z(end_field_value)
+            logging.info(f"Field at {end_field_value} T.")
         logging.info("Finished!")
