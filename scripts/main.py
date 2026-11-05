@@ -42,9 +42,9 @@ experiment_name = "October_2026_CBT"
 
 # For large voltage changes, we pause between successive steps.
 voltage_steps = {
-    "gate_increment": 50e-3,  # V
+    "gate_increment": 50e-3,  # V at MFLI auxout
     "gate_pause": 50e-3,      # s
-    "bias_increment": 100e-3,   # V
+    "bias_increment": 1e-3,   # V AT DEVICE (= 1 V steps at the sigout with a 1000:1 divider)
     "bias_pause": 50e-3,      # s
 }
 
@@ -76,8 +76,9 @@ from measurements.IV_sweep import run as __run_iv_sweep__
 required_instruments.update(["mfli"])
 def run_iv_sweep(station, exp, config):
     
-    # bias_array = lin(-8, +8, 81)  # V, array
-    bias_array = symmetric_sweep(8, 3, 40e-3, 100e-3)
+    # Bias values are in volts AT THE DEVICE (divider from the MFLI config is applied automatically)
+    # bias_array = lin(-8e-3, +8e-3, 81)  # V at device, array
+    bias_array = symmetric_sweep(8e-3, 3e-3, 40e-6, 100e-6)  # +/-8 mV; 40 uV steps within +/-3 mV, 100 uV steps beyond
 
     gate_value_Dirac = 2.85
     gate_value_away = 2.35
@@ -88,6 +89,9 @@ def run_iv_sweep(station, exp, config):
     __run_iv_sweep__(station, exp, bias_array, gate_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
 
 # -------- Gate trace/transfer curve --------
+# NOTE: not yet converted to device volts - bias_value here is still in MFLI OUTPUT volts.
+#       bias_increment above is now in device volts, so this script would ramp the bias in 1 mV OUTPUT steps (~100x slower).
+#       Safe, but impractical: convert this script to the MFLIReadout helper before using it.
 # from measurements.gate_trace import run as __run_gate_trace__
 # required_instruments.update(["mfli"])
 # def run_gate_trace(station, exp, config):
@@ -98,6 +102,9 @@ def run_iv_sweep(station, exp, config):
 #     __run_gate_trace__(station, exp, gate_array, bias_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
 
 # -------- Charge stability diagram --------
+# NOTE: not yet converted to device volts - bias_array here is still in MFLI OUTPUT volts.
+#       bias_increment above is now in device volts, so this script would ramp the bias in 1 mV OUTPUT steps (~100x slower).
+#       Safe, but impractical: convert this script to the MFLIReadout helper before using it.
 # from measurements.charge_stability import run as __run_charge_stability__
 # required_instruments.update(["mfli"])
 # def run_charge_stability(station, exp, config):
