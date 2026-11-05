@@ -1,0 +1,32 @@
+mfli:
+  currin:
+    range: 1.0e-05
+    scaling: 1.0
+  demod:
+    filter_order: 8
+    filter_settling_tc_multiple: 16.0
+    filter_time_constant: 0.5
+    harmonic: 1
+    input_type: sigin
+    rate: 2000.0
+    sinc: true
+  oscillator:
+    frequency: 79.0
+  sigin:
+    amp_sensitivity: 1.0e-07
+    coupling: ac
+    diff: false
+    imp50: false
+    range: 0.03
+    scaling: 1.0
+  sigout:
+    add: false
+    amplitude: 0.03
+    diff: false
+    imp50: false
+    range: 10.0
+mips:
+  max_field_x: 0.0
+  max_field_y: 0.0
+  max_field_z: 8.0
+  ramp_rate: 0.1

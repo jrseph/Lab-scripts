@@ -1,0 +1,8 @@
+# Python bytecode caches (regenerated automatically)
+__pycache__/
+*.pyc
+
+# QCoDeS / SQLite measurement databases - data, not code
+*.db
+*.db-wal
+*.db-shm

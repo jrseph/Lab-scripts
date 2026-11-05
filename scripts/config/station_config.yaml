@@ -1,0 +1,14 @@
+instruments:
+  # The key name here will automatically be passed as the 'name' parameter to QCoDeS
+  mfli:
+    type: zhinst.qcodes.MFLI
+    init:
+      serial: "dev4324"
+      host: "192.168.67.146"
+      port: 8004
+  mips:
+    type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS  # MAY BE --> qcodes.instrument_drivers.oxford.MercuryiPS_VISA.OxfordMercuryiPS
+    init:
+      name: mips
+      address: "ASRL3::INSTR"  # MAY BE --> "ASRL4::INSTR"
+      # Pass field limits during initialisation
