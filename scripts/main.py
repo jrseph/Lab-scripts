@@ -15,7 +15,7 @@ import numpy as np
 
 from qcodes.dataset import initialise_or_create_database_at, load_or_create_experiment
 
-from core.utils import lin, log
+from core.utils import lin, log, symmetric_sweep
 from config.user_config import build_config
 from core.setup_station import initialise_station
 
@@ -69,32 +69,6 @@ extra_metadata = {
 # ======================================================================
 # Common electrical transport measurements, using MFLI lock-in amplifier
 # ======================================================================
-
-
-# Put into functions!!!
-# def piecewise_sweep(edges, steps):
-#     segs = []
-#     for a, b, dv in zip(edges[:-1], edges[1:], steps):
-#         n = max(1, int(np.ceil(abs(b-a) / dv - 1e-9)))
-#         seg = np.linspace(a, b, n+1)
-#         segs.append(seg if not segs else seg[1:])
-#     return np.concatenate(segs)
-
-def walk(start, edges, steps):
-    pts = [np.array([start])]
-    v = start
-    for edge, dv in zip(edges, steps):
-        n = int(np.floor(abs(edge - v) / dv + 1e-9))
-        seg = v + np.sign(edge - v) * dv * np.arange(1, n+1)
-        pts.append(seg)
-        if n:
-            v = seg[-1]
-    return np.concatenate(pts)
-
-def symmetric_sweep(v_max, v_inner, dv_inner, dv_outer, centre=0.0):
-    up = walk(centre, [centre + v_inner, centre + v_max], [dv_inner, dv_outer])
-    down = walk(centre, [centre - v_inner, centre - v_max], [dv_inner, dv_outer])
-    return np.round(np.concatenate([down[:0:-1], up]), 12)
 
 
 # # -------- Simple IV sweep --------
