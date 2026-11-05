@@ -27,16 +27,20 @@ def ramp_field_z(grpz, target: float, *,
                  target_timeout: float = 10.0,
                  settle_pause: float = 2.0) -> None:
     """
-    Ramp GRPZ to `target` (T) and return only once the measured field has arrived.
+    Ramp GRPZ to `target` (T) and return once the iPS reports it is holding there.
 
     1. Send the target, then read it back until the iPS reports it (within target_tol).
        If it never does (target_timeout), do NOT ramp, and raise.
-    2. Start the ramp, then wait until the measured field is within field_tol of the target.
-       Timeout = 2 x (expected ramp time at the current ramp rate) + 60 s. On timeout: HOLD, and raise.
-    3. Wait settle_pause seconds more.
+    2. Start the ramp and wait for the iPS's own controller to return the ramp status to HOLD,
+       which it does once the field is at the setpoint and stable.
+         - CLAMP or TO ZERO while waiting -> raise (something other than our ramp is in control).
+         - Watchdog timeout = 2 x (expected ramp time at the current ramp rate) + 60 s -> HOLD, and raise.
+    3. Once HOLD: one sanity read of the field. If it isn't within field_tol of the target
+       (e.g. Hold pressed on the front panel mid-ramp), raise rather than measure at the wrong field.
+    4. Wait settle_pause seconds more.
 
     Tolerances are in tesla. The iPS reports field to 5 decimal places (0.01 mT), so the defaults
-    (0.1 mT arrival, 0.05 mT target readback) are 10 and 5 counts, and well below the 0.5-1 mT steps
+    (0.1 mT field check, 0.05 mT target readback) are 10 and 5 counts, and well below the 0.5-1 mT steps
     used so far. A stale target would be off by a whole step, so it is still caught.
     """
     # --- 1. Send the target and confirm the iPS has actually taken it ---
@@ -52,7 +56,7 @@ def ramp_field_z(grpz, target: float, *,
         time.sleep(0.1)
     logging.debug(f"iPS target confirmed: {readback} T (requested {target} T) after {time.monotonic() - t0:.2f} s")
 
-    # --- 2. Ramp, and wait for the measured field to arrive ---
+    # --- 2. Ramp, and wait for the iPS to report HOLD (at setpoint and stable) ---
     start = grpz.field()
     rate = grpz.field_ramp_rate()  # T/s
     if rate <= 0:
@@ -63,18 +67,61 @@ def ramp_field_z(grpz, target: float, *,
     grpz.ramp_to_target()
     t0 = time.monotonic()
     while True:
-        field = grpz.field()
-        if abs(field - target) <= field_tol:
+        status = grpz.ramp_status()
+        if status == "HOLD":
             break
+        if status in ("CLAMP", "TO ZERO"):
+            raise RuntimeError(f"iPS ramp status changed to {status} while ramping to {target} T "
+                               f"(field now {grpz.field()} T). Stopping.")
         if time.monotonic() - t0 > timeout:
             hold_field(grpz)
             raise RuntimeError(f"Magnet did not reach {target} T within {timeout:.0f} s "
-                               f"(expected ~{expected:.0f} s from {start} T); now at {field} T and HOLDING.")
+                               f"(expected ~{expected:.0f} s from {start} T); now HOLDING.")
         time.sleep(0.2)
-    logging.debug(f"Field reached {field} T (target {target} T) after {time.monotonic() - t0:.1f} s")
 
-    # --- 3. Small extra settling pause ---
+    # --- 3. One sanity check that HOLD really means "at the target" ---
+    field = grpz.field()
+    if abs(field - target) > field_tol:
+        raise RuntimeError(f"iPS reports HOLD but the field is {field} T, not the target {target} T. "
+                           f"Not measuring at the wrong field.")
+    logging.debug(f"Field holding at {field} T (target {target} T) after {time.monotonic() - t0:.1f} s")
+
+    # --- 4. Small extra settling pause ---
     time.sleep(settle_pause)
+
+
+# =====================================================================
+#     OPTIONAL: switch-heater check (read-only, best effort)
+# =====================================================================
+# Only READS the persistent-switch heater status; it never changes the heater.
+# Not relied on: if the status can't be read, or reads as something unexpected, it says so and carries on.
+# TO REMOVE IT: delete the line marked "OPTIONAL HEATER CHECK" in main.py. Nothing else uses this function.
+
+def check_switch_heater(grpz) -> bool:
+    """
+    Report the switch heater status before a field sweep.
+
+    Returns False only if the heater reads OFF (magnet persistent, so sweeping the supply would
+    only ramp the leads) AND the user chooses not to continue. Otherwise returns True.
+    """
+    try:
+        raw = grpz.heater_switch()
+    except Exception as e:
+        print(f"\n[WARNING] Could not read the switch heater status ({e}). Please check it manually on the iPS.")
+        return True
+
+    status = str(raw).strip().upper()
+    if status == "ON":
+        print(f"\n[INFO] Switch heater reads ON (raw reply: {raw!r}): magnet is not persistent, "
+              f"so field sweeps will reach the sample.")
+        return True
+    if status == "OFF":
+        print(f"\n[WARNING] Switch heater reads OFF (raw reply: {raw!r}). The magnet looks PERSISTENT:"
+              f"\n          ramping the supply would only ramp the leads, NOT the field at the sample.")
+        return input("Continue anyway? (y/n): ").strip().lower() == "y"
+
+    print(f"\n[WARNING] Switch heater status not understood (raw reply: {raw!r}). Please check it manually on the iPS.")
+    return True
 
 
 def make_field_parameter(mips, mips_config: MiPSConfig, name: str = "Field", **ramp_kwargs) -> Parameter:

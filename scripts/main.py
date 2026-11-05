@@ -183,6 +183,13 @@ if __name__ == "__main__":
     if "mips" in req_inst:
         from core.setup_mips import apply_mips_config
         apply_mips_config(station, config)
+
+        # OPTIONAL HEATER CHECK (read-only, best effort; see check_switch_heater in instrument_helpers/mips.py).
+        # To remove it, delete the next three lines.
+        from measurements.instrument_helpers.mips import check_switch_heater
+        if not check_switch_heater(station.mips.GRPZ):
+            print("\n[INFO] Aborting."); exit()
+
         _continue = input("\n[INFO] Please ensure the magnet is in a safe state before proceeding"\
                           "\nIf the magnet is to be ramped, the heater needs to be on and the switch needs to be in a stable state."\
                           "\nPress Enter to continue, or Ctrl+C to abort.")
