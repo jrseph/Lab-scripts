@@ -23,6 +23,7 @@ mfli:
     add: false
     amplitude: 0.03
     diff: false
+    divider: 1000.0
     imp50: false
     range: 10.0
 mips:

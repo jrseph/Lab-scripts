@@ -1,6 +1,6 @@
 import numpy as np
 from typing import Literal, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from config.utils import prompt_user, prompt_select
 from reference.MFLI_demod_filter_settling import settling_df
@@ -18,11 +18,14 @@ class DemodConfig(BaseModel):
     rate: float = 500.0
 
 class SigoutConfig(BaseModel):
-    amplitude: float
+    amplitude: float  # V, AC excitation amplitude at the MFLI output (before any divider)
     add: bool = False
     diff: bool = False
     imp50: bool = False
     range: float = 1.0
+    # Voltage divider between sigout and the device, e.g. 1000 for 1000:1. Device voltage = output / divider.
+    # Default 1.0 (no divider) is the safe choice: if it's wrong, the device sees LESS voltage than requested, not more.
+    divider: float = Field(default=1.0, ge=1.0)
 
 class SiginConfig(BaseModel):
     range: float = 1.0
@@ -65,10 +68,16 @@ def build_mfli_config(last: Optional[MFLIConfig]) -> MFLIConfig:
 
     # --- Sigout ---
     print("\n--- SIGOUT ---")
-    sigout_amp  = prompt_user("Oscillator amplitude (V)", cfg.sigout.amplitude, float)
+    sigout_amp  = prompt_user("Oscillator amplitude (V, at MFLI output, before divider)", cfg.sigout.amplitude, float)
     sigout_diff = prompt_user("Differential output? (y/n)", cfg.sigout.diff, bool)
     sigout_imp50 = prompt_user("50 Ω impedance? (y/n)", cfg.sigout.imp50, bool)
     sigout_range = prompt_user("Output range (V)", cfg.sigout.range, float)
+    while True:
+        sigout_divider = prompt_user("Voltage divider on sigout, e.g. 1000 for 1000:1 (1 = none)", cfg.sigout.divider, float)
+        if sigout_divider >= 1.0:
+            break
+        print("--> Divider must be >= 1.")
+    print(f"  -> AC excitation at device: {sigout_amp / sigout_divider:.4g} V")
 
     # --- Oscillator ---
     print("\n--- OSCILLATOR ---")
@@ -120,7 +129,8 @@ def build_mfli_config(last: Optional[MFLIConfig]) -> MFLIConfig:
             filter_time_constant=demod_tc, filter_settling_tc_multiple=demod_settling,
             sinc=demod_sinc, rate=demod_rate,
         ),
-        sigout=SigoutConfig(amplitude=sigout_amp, diff=sigout_diff, imp50=sigout_imp50, range=sigout_range),
+        sigout=SigoutConfig(amplitude=sigout_amp, diff=sigout_diff, imp50=sigout_imp50, range=sigout_range,
+                            divider=sigout_divider),
         sigin=sigin_cfg,
         currin=currin_cfg,
     )
