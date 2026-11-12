@@ -63,6 +63,73 @@ def make_device_bias_parameter(mfli, mfli_config: MFLIConfig,
 
 
 # ======================================================================
+#     Switching the bias output on and off (the ONE place this is done)
+# ======================================================================
+#
+# What reaches the device:  master switch (sigout.on)  x  [ DC offset  +  AC oscillator (if enables[0]) ]
+# So the master switch must only ever change state while the DC offset is 0:
+#     start of a measurement:  gate to start  ->  bias_output_on()  ->  ramp V_sd up
+#     end of a measurement:    ramp V_sd to 0  ->  bias_output_off()  ->  gate to end (only if the bias is at 0)
+
+BIAS_ZERO_TOL = 1e-4   # V at the sigout: an offset this small counts as "at 0"
+
+
+def bias_output_on(mfli, mfli_config: MFLIConfig) -> None:
+    """
+    Switch the bias output on at 0 V DC, then enable the AC excitation (AC mode only).
+    Call BEFORE ramping V_sd to its first value.
+
+    - Output OFF with a leftover offset: the offset is set to 0 first (nothing reaches the device
+      while the output is off), so switching on causes no step.
+    - Output already ON: it is left as it is, with a warning; the bias ramp then starts from the
+      current offset, so there is no step either.
+    """
+    sigout = mfli.sigouts[0]
+    divider = mfli_config.sigout.divider
+    offset = sigout.offset()
+
+    if sigout.on():
+        if abs(offset) > BIAS_ZERO_TOL:
+            logging.warning(f"Bias output is already ON with an offset of {offset:.6g} V at the sigout "
+                            f"({offset / divider:.6g} V at the device). Carrying on from there: the bias "
+                            f"will be ramped from its current value.")
+    else:
+        if abs(offset) > BIAS_ZERO_TOL:
+            logging.info(f"Bias output is off with a leftover offset of {offset:.6g} V; setting it to 0 "
+                         f"before switching on (nothing reaches the device while the output is off).")
+            sigout.offset(0.0)
+        sigout.on(True)
+
+    if not np.isclose(mfli_config.oscillator.frequency, 0.0):
+        sigout.enables[0].value(True)   # AC excitation on (small by choice, so no ramp needed)
+
+
+def require_bias_zero(mfli) -> None:
+    """Raise if the sigout DC offset is not at 0 (used to keep the gate 'outside' the bias)."""
+    offset = mfli.sigouts[0].offset()
+    if abs(offset) > BIAS_ZERO_TOL:
+        raise RuntimeError(f"The bias offset is {offset:.6g} V at the sigout, not 0.")
+
+
+def bias_output_off(mfli) -> None:
+    """
+    Disable the AC excitation, then switch the bias output off. Call AFTER ramping V_sd to 0.
+
+    The AC excitation is always switched off (small by choice, so no step to worry about).
+    The master switch is only switched off if the DC offset is at 0: if it isn't (e.g. the ramp to 0
+    failed), this raises and leaves the output ON, because switching off would put a step on the device.
+    """
+    sigout = mfli.sigouts[0]
+    sigout.enables[0].value(False)   # AC excitation off
+    try:
+        require_bias_zero(mfli)
+    except RuntimeError as e:
+        raise RuntimeError(f"{e} The AC excitation is off, but the bias output has been left ON to avoid "
+                           f"a DC step at the device; ramp the offset to 0 by hand, then switch the output off.") from None
+    sigout.on(False)
+
+
+# ======================================================================
 #     Demodulator readout: X, Y, R, phase and I or dI/dV from ONE sample
 # ======================================================================
 

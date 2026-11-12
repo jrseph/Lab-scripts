@@ -5,7 +5,8 @@ from qcodes import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
-from measurements.instrument_helpers.mfli import ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout
+from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout,
+                                                  bias_output_on, bias_output_off, require_bias_zero)
 from config.user_config import UserConfig
 from core.metadata import add_metadata, print_metadata
 from core.safety import run_cleanup, ctrl_c_guard
@@ -86,12 +87,13 @@ def run(station, exp,
 
     # Everything that moves an instrument is inside the try, so the cleanup in `finally` always runs.
     # Ctrl+C is NOT caught here: the cleanup runs, then main.py stops the whole run.
+    # The gate is always 'outside' the bias: gate first, then bias on and up; at the end, bias down and off, then gate.
     try:
         # Ramp the gate first
         ramp_DC_offset_mfli(auxout, gate_array[0], increment=gate_increment, pause_time=gate_pause)
 
-        # Turn on and ramp the bias voltage to the starting value
-        sigout.on(True)
+        # Switch the bias output on (at 0 V DC, AC enabled if lock-in), then ramp to the starting value
+        bias_output_on(mfli, config.mfli)
         V_sd(bias_array[0])  # Set the initial bias voltage
 
         with meas.run() as datasaver:
@@ -125,9 +127,13 @@ def run(station, exp,
             run_id = datasaver.dataset.run_id
 
     finally:
+        def gate_to_end():
+            require_bias_zero(mfli)   # only move the gate once the bias is at 0
+            V_g(end_gate_value)
+
         run_cleanup([
             ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
-            ("Switch bias output off", lambda: sigout.on(False)),
-            ("Ramp gate to end value", lambda: V_g(end_gate_value)),
+            ("Switch bias output off", lambda: bias_output_off(mfli)),
+            ("Ramp gate to end value", gate_to_end),
         ])
         print_metadata(full_metadata)

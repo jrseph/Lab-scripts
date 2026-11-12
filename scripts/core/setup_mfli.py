@@ -29,7 +29,14 @@ def apply_lockin_config(station, config: UserConfig) -> None:
     
     # -------- Sigout settings --------
     logging.info(f"Applying signal output settings")
-    # First ensure all signal outputs are off
+    # The master switch and DC offset are NOT changed here: the measurements switch the output on/off
+    # (bias_output_on / bias_output_off in measurements/instrument_helpers/mfli.py). If the output is
+    # already live, carry on from where it is, but say so: the settings below are applied to a live output.
+    if sigout.on():
+        logging.warning(f"Bias output is already ON (DC offset {sigout.offset():.6g} V at the sigout). "
+                        f"Range/diff/50 Ω changes below are applied to the live output, and the AC "
+                        f"excitation is switched off until the measurement starts.")
+    # Make sure no AC excitation is enabled; the measurement enables it when it starts
     for i in range(4):
         sigout.enables[i].value(False)
         sigout.amplitudes[i].value(0)
@@ -38,14 +45,11 @@ def apply_lockin_config(station, config: UserConfig) -> None:
     sigout.imp50(config.mfli.sigout.imp50)
     sigout.range(config.mfli.sigout.range)
     # Config holds the amplitude at the device; the MFLI needs it at the output (x divider)
-    sigout.amplitudes[0].value(config.mfli.sigout.amplitude_output)  # Don't turn the output on yet, just set the amplitude
-    
+    sigout.amplitudes[0].value(config.mfli.sigout.amplitude_output)  # Set the amplitude only; enabled when the measurement starts
+
     # -------- Oscillator settings --------
     logging.info(f"Applying oscillator settings")
     osc.freq(config.mfli.oscillator.frequency)
-    # Now turn on sigout
-    if not np.isclose(osc.freq(), 0):
-        sigout.enables[0].value(True)
 
 
     # -------- Auxout settings --------

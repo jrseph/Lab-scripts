@@ -5,7 +5,8 @@ from qcodes import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
-from measurements.instrument_helpers.mfli import ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout
+from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout,
+                                                  bias_output_on, bias_output_off, require_bias_zero)
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from config.user_config import UserConfig
 from core.metadata import add_metadata, print_metadata
@@ -144,8 +145,10 @@ def run(station, exp,
             logging.info(f"Waiting an extra {_extra_initial_wait} s after the initial field ramp...")
             time.sleep(_extra_initial_wait)
 
-        # Turn on and ramp the bias voltage
-        sigout.on(True)
+        # The gate is always 'outside' the bias: gate to its start value first (bias still off),
+        # then switch the bias output on (at 0 V DC, AC enabled if lock-in) and ramp it up.
+        V_g(gate_array[0])
+        bias_output_on(mfli, config.mfli)
         V_sd(bias_value)
         logging.info(f"Ready to begin measurement.")
 
@@ -187,11 +190,15 @@ def run(station, exp,
         #    on its own after Python stops, so it must be told to HOLD explicitly.
         if not completed:
             cleanup_steps.append(("Hold magnet at its current field", lambda: hold_field(grpz)))
-        # 2. Bias and gate: always back to safe values
+        # 2. Bias and gate: always back to safe values (gate only once the bias is at 0)
+        def gate_to_end():
+            require_bias_zero(mfli)
+            V_g(end_gate_value)
+
         cleanup_steps += [
             ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
-            ("Switch bias output off", lambda: sigout.on(False)),
-            ("Ramp gate to end value", lambda: V_g(end_gate_value)),
+            ("Switch bias output off", lambda: bias_output_off(mfli)),
+            ("Ramp gate to end value", gate_to_end),
         ]
         # 3. Run COMPLETED: only now ramp the field to its end value. This can take minutes, so it is
         #    the one interruptible step: Ctrl+C here holds the magnet wherever it has got to.
