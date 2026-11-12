@@ -11,8 +11,8 @@ Every measurement script is laid out as:
         finally:
             run_cleanup([
                 ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
-                ("Switch bias output off", lambda: sigout.on(False)),
-                ("Ramp gate to end value", lambda: V_g(end_gate_value)),
+                ("Switch bias output off", lambda: bias_output_off(mfli)),
+                ("Ramp gate to end value", gate_to_end),   # checks the bias is at 0 first
             ])
 
 The `finally` runs whether the measurement completed, was stopped with Ctrl+C, or hit an error.
@@ -26,7 +26,9 @@ ctrl_c_guard() (decorator on run(), note the brackets):
     which stops the whole run;
   - Ctrl+C presses are REMEMBERED even when they are deliberately ignored (during cleanup) or used
     to stop an interruptible step. If run() would otherwise return normally after such a press,
-    the guard raises KeyboardInterrupt at the end, so ANY Ctrl+C during a measurement stops the run.
+    the guard raises KeyboardInterrupt at the end, so ANY Ctrl+C during a measurement stops the run;
+  - likewise, if the measurement finished but run_cleanup could NOT complete every step, the guard
+    raises RuntimeError at the end, so the next measurement never starts from an unknown state.
 
 run_cleanup:
   - runs the steps in order;
@@ -50,8 +52,9 @@ Step = Union[Tuple[str, Callable[[], object]],
 
 _CLEANUP_MESSAGE = "\n[INFO] Cleaning up - please wait. Ctrl+C is ignored until the instruments are in a safe state."
 
-# Set by every handler below whenever Ctrl+C is pressed, including presses that are ignored.
-_ctrl_c = {"pressed": False}
+# "pressed": set by every handler below whenever Ctrl+C is pressed, including presses that are ignored.
+# "cleanup_not_done": steps that run_cleanup could not complete during the current run().
+_ctrl_c = {"pressed": False, "cleanup_not_done": []}
 
 
 class ctrl_c_guard(ContextDecorator):
@@ -65,11 +68,17 @@ class ctrl_c_guard(ContextDecorator):
         self._previous = signal.getsignal(signal.SIGINT)
         self._stopping = False
         _ctrl_c["pressed"] = False
+        _ctrl_c["cleanup_not_done"] = []
         signal.signal(signal.SIGINT, self._handler)
         return self
 
     def __exit__(self, exc_type, exc, tb):
         signal.signal(signal.SIGINT, self._previous)
+        if exc_type is None and _ctrl_c["cleanup_not_done"]:
+            # The measurement finished but the instruments are NOT all in their safe state:
+            # stop the whole run rather than start the next measurement from an unknown state.
+            raise RuntimeError("Cleanup did not complete, stopping the run. Check by hand: "
+                               + "; ".join(_ctrl_c["cleanup_not_done"]))
         if exc_type is None and _ctrl_c["pressed"]:
             # A press was absorbed by the cleanup (ignored, or used to stop an interruptible step).
             # The measurement itself finished, but you asked to stop, so stop the whole run now.
@@ -147,6 +156,8 @@ def run_cleanup(steps: Sequence[Step]) -> list[str]:
             except Exception as e:
                 logging.error(f"  FAILED: {description} ({type(e).__name__}: {e})")
                 not_done.append(f"{description} (failed: {e})")
+                # Only genuine failures count here; a step you stopped with Ctrl+C is deliberate
+                _ctrl_c["cleanup_not_done"].append(f"{description} (failed: {e})")
 
     if not_done:
         logging.error("Cleanup finished, but these steps were NOT completed - please check them by hand:\n    "
