@@ -23,7 +23,10 @@ ctrl_c_guard() (decorator on run(), note the brackets):
     between the first Ctrl+C and the cleanup starting (e.g. while QCoDeS closes the dataset),
     so a quick double-tap can't skip the cleanup;
   - when run() ends, normal Ctrl+C is restored and the KeyboardInterrupt carries on to main.py,
-    which stops the whole run.
+    which stops the whole run;
+  - Ctrl+C presses are REMEMBERED even when they are deliberately ignored (during cleanup) or used
+    to stop an interruptible step. If run() would otherwise return normally after such a press,
+    the guard raises KeyboardInterrupt at the end, so ANY Ctrl+C during a measurement stops the run.
 
 run_cleanup:
   - runs the steps in order;
@@ -47,24 +50,35 @@ Step = Union[Tuple[str, Callable[[], object]],
 
 _CLEANUP_MESSAGE = "\n[INFO] Cleaning up - please wait. Ctrl+C is ignored until the instruments are in a safe state."
 
+# Set by every handler below whenever Ctrl+C is pressed, including presses that are ignored.
+_ctrl_c = {"pressed": False}
+
 
 class ctrl_c_guard(ContextDecorator):
     """
     Use as a decorator on a measurement's run(), WITH brackets: @ctrl_c_guard()  (or as `with ctrl_c_guard():`).
     First Ctrl+C -> KeyboardInterrupt; any further Ctrl+C until the end -> ignored with a message.
+    Any Ctrl+C at all during run() -> KeyboardInterrupt reaches main.py once run() has finished.
     """
 
     def __enter__(self):
         self._previous = signal.getsignal(signal.SIGINT)
         self._stopping = False
+        _ctrl_c["pressed"] = False
         signal.signal(signal.SIGINT, self._handler)
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, exc_type, exc, tb):
         signal.signal(signal.SIGINT, self._previous)
+        if exc_type is None and _ctrl_c["pressed"]:
+            # A press was absorbed by the cleanup (ignored, or used to stop an interruptible step).
+            # The measurement itself finished, but you asked to stop, so stop the whole run now.
+            print("\n[INFO] Ctrl+C was pressed during this measurement: stopping the run.", flush=True)
+            raise KeyboardInterrupt
         return False   # never swallow the exception: main.py needs to see the KeyboardInterrupt
 
     def _handler(self, signum, frame):
+        _ctrl_c["pressed"] = True
         if not self._stopping:
             self._stopping = True
             print("\n[INFO] Ctrl+C: stopping the measurement and returning instruments to a safe state...", flush=True)
@@ -86,6 +100,7 @@ class _IgnoreCtrlC:
 
     @staticmethod
     def _handler(signum, frame):
+        _ctrl_c["pressed"] = True
         print(_CLEANUP_MESSAGE, flush=True)
 
 
@@ -123,6 +138,7 @@ def run_cleanup(steps: Sequence[Step]) -> list[str]:
                         with _AllowCtrlC():
                             action()
                     except KeyboardInterrupt:
+                        _ctrl_c["pressed"] = True
                         logging.warning(f"Ctrl+C during '{description}': stopping this step.")
                         not_done.append(f"{description} (stopped with Ctrl+C)")
                         on_interrupt()
