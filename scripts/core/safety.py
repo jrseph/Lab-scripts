@@ -1,0 +1,140 @@
+"""
+Returning the instruments to a safe state at the end of a measurement.
+
+Every measurement script is laid out as:
+
+    @ctrl_c_guard()
+    def run(...):
+        ...
+        try:
+            ...  # everything that moves an instrument
+        finally:
+            run_cleanup([
+                ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
+                ("Switch bias output off", lambda: sigout.on(False)),
+                ("Ramp gate to end value", lambda: V_g(end_gate_value)),
+            ])
+
+The `finally` runs whether the measurement completed, was stopped with Ctrl+C, or hit an error.
+
+ctrl_c_guard() (decorator on run(), note the brackets):
+  - the FIRST Ctrl+C stops the measurement as normal (KeyboardInterrupt);
+  - every further Ctrl+C, until run() has finished, is IGNORED with a message. This covers the gap
+    between the first Ctrl+C and the cleanup starting (e.g. while QCoDeS closes the dataset),
+    so a quick double-tap can't skip the cleanup;
+  - when run() ends, normal Ctrl+C is restored and the KeyboardInterrupt carries on to main.py,
+    which stops the whole run.
+
+run_cleanup:
+  - runs the steps in order;
+  - if a step FAILS (e.g. a comms error), logs which one and still tries the remaining steps;
+  - IGNORES further Ctrl+C presses while it runs, so a panicked double Ctrl+C can't leave the
+    device half-ramped (closing the window is the only way to force it to stop);
+  - except for steps marked as interruptible (long ones, e.g. the final magnet ramp): there a
+    Ctrl+C runs that step's `on_interrupt` action instead (e.g. hold the magnet);
+  - finishes with a summary of anything that was NOT completed, so you know what to check by hand.
+
+A step is either (description, action) or (description, action, on_interrupt).
+"""
+
+import logging
+import signal
+from contextlib import ContextDecorator
+from typing import Callable, Optional, Sequence, Tuple, Union
+
+Step = Union[Tuple[str, Callable[[], object]],
+             Tuple[str, Callable[[], object], Optional[Callable[[], object]]]]
+
+_CLEANUP_MESSAGE = "\n[INFO] Cleaning up - please wait. Ctrl+C is ignored until the instruments are in a safe state."
+
+
+class ctrl_c_guard(ContextDecorator):
+    """
+    Use as a decorator on a measurement's run(), WITH brackets: @ctrl_c_guard()  (or as `with ctrl_c_guard():`).
+    First Ctrl+C -> KeyboardInterrupt; any further Ctrl+C until the end -> ignored with a message.
+    """
+
+    def __enter__(self):
+        self._previous = signal.getsignal(signal.SIGINT)
+        self._stopping = False
+        signal.signal(signal.SIGINT, self._handler)
+        return self
+
+    def __exit__(self, *exc):
+        signal.signal(signal.SIGINT, self._previous)
+        return False   # never swallow the exception: main.py needs to see the KeyboardInterrupt
+
+    def _handler(self, signum, frame):
+        if not self._stopping:
+            self._stopping = True
+            print("\n[INFO] Ctrl+C: stopping the measurement and returning instruments to a safe state...", flush=True)
+            raise KeyboardInterrupt
+        print(_CLEANUP_MESSAGE, flush=True)
+
+
+class _IgnoreCtrlC:
+    """While active, Ctrl+C prints a message instead of raising KeyboardInterrupt."""
+
+    def __enter__(self):
+        self._previous = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, self._handler)
+        return self
+
+    def __exit__(self, *exc):
+        signal.signal(signal.SIGINT, self._previous)
+        return False
+
+    @staticmethod
+    def _handler(signum, frame):
+        print(_CLEANUP_MESSAGE, flush=True)
+
+
+class _AllowCtrlC:
+    """Temporarily restore normal Ctrl+C (raise KeyboardInterrupt), e.g. during an interruptible step."""
+
+    def __enter__(self):
+        self._previous = signal.getsignal(signal.SIGINT)
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+        return self
+
+    def __exit__(self, *exc):
+        signal.signal(signal.SIGINT, self._previous)
+        return False
+
+
+def run_cleanup(steps: Sequence[Step]) -> list[str]:
+    """
+    Run each cleanup step in order (see module docstring). Returns the descriptions of the steps
+    that did not complete; an empty list means everything is in its safe state.
+    """
+    not_done: list[str] = []
+
+    with _IgnoreCtrlC():
+        logging.info("Returning instruments to a safe state...")
+        for step in steps:
+            description, action = step[0], step[1]
+            on_interrupt = step[2] if len(step) > 2 else None
+            try:
+                if on_interrupt is None:
+                    action()
+                else:
+                    print(f"[INFO] {description} (press Ctrl+C to stop this step instead)", flush=True)
+                    try:
+                        with _AllowCtrlC():
+                            action()
+                    except KeyboardInterrupt:
+                        logging.warning(f"Ctrl+C during '{description}': stopping this step.")
+                        not_done.append(f"{description} (stopped with Ctrl+C)")
+                        on_interrupt()
+                        continue
+                logging.info(f"  done: {description}")
+            except Exception as e:
+                logging.error(f"  FAILED: {description} ({type(e).__name__}: {e})")
+                not_done.append(f"{description} (failed: {e})")
+
+    if not_done:
+        logging.error("Cleanup finished, but these steps were NOT completed - please check them by hand:\n    "
+                      + "\n    ".join(not_done))
+    else:
+        logging.info("Cleanup finished: all instruments in their safe state.")
+    return not_done

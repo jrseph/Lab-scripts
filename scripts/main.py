@@ -8,6 +8,7 @@ See readme.md for script
 # TODO: implement magnetic control, first measurement to be gate sweep as function of field
 # TODO: allow user to choose primary sweep axis for charge stability
 
+import sys
 import time
 import yaml
 import logging
@@ -198,14 +199,19 @@ if __name__ == "__main__":
             print("\n[INFO] Aborting.")
             exit()
 
-    # Selectively run the chosen measurements
-
-    if "run_iv_sweep" in locals():
-        run_iv_sweep(station, exp, config)
-    if "run_gate_trace" in locals():
-        run_gate_trace(station, exp, config)
-    if "run_charge_stability" in locals():
-        run_charge_stability(station, exp, config)
-    if "gate_trace_as_function_of_field" in locals():
-        gate_trace_as_function_of_field(station, exp, config)
+    # Selectively run the chosen measurements.
+    # Ctrl+C: the running measurement returns its instruments to a safe state, then EVERYTHING stops
+    # (remaining measurements are skipped). Errors also stop everything (shown with a traceback).
+    try:
+        if "run_iv_sweep" in locals():
+            run_iv_sweep(station, exp, config)
+        if "run_gate_trace" in locals():
+            run_gate_trace(station, exp, config)
+        if "run_charge_stability" in locals():
+            run_charge_stability(station, exp, config)
+        if "gate_trace_as_function_of_field" in locals():
+            gate_trace_as_function_of_field(station, exp, config)
+    except KeyboardInterrupt:
+        print("\n[INFO] Run aborted by user (Ctrl+C): remaining measurements skipped.")
+        sys.exit(1)
     

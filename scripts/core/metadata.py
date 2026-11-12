@@ -16,3 +16,11 @@ def add_metadata(dataset, metadata: dict) -> None:
         if isinstance(value, (bool, np.bool_)):
             value = str(bool(value))
         dataset.add_metadata(key, value)
+
+
+def print_metadata(metadata: dict) -> None:
+    """Print the metadata to the console, one entry per line."""
+    print("\nMetadata:\n")
+    for key, value in metadata.items():
+        print(f"    {key}: {value}")
+    print()
