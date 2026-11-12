@@ -7,8 +7,11 @@ from tqdm import tqdm
 
 from measurements.instrument_helpers.mfli import ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout
 from config.user_config import UserConfig
-from core.metadata import add_metadata
+from core.metadata import add_metadata, print_metadata
+from core.safety import run_cleanup, ctrl_c_guard
 
+
+@ctrl_c_guard()   # 1st Ctrl+C stops the measurement; further presses are ignored until cleanup is done
 def run(station, exp,
         bias_array: np.ndarray, gate_array: np.ndarray,
         end_gate_value: float, voltage_steps: dict,
@@ -81,14 +84,16 @@ def run(station, exp,
     #     Main measurement protocol
     # =================================
 
-    # Ramp the gate first
-    ramp_DC_offset_mfli(auxout, gate_array[0], increment=gate_increment, pause_time=gate_pause)
-
-    # Turn on and ramp the bias voltage to the starting value
-    sigout.on(True)
-    V_sd(bias_array[0])  # Set the initial bias voltage
-
+    # Everything that moves an instrument is inside the try, so the cleanup in `finally` always runs.
+    # Ctrl+C is NOT caught here: the cleanup runs, then main.py stops the whole run.
     try:
+        # Ramp the gate first
+        ramp_DC_offset_mfli(auxout, gate_array[0], increment=gate_increment, pause_time=gate_pause)
+
+        # Turn on and ramp the bias voltage to the starting value
+        sigout.on(True)
+        V_sd(bias_array[0])  # Set the initial bias voltage
+
         with meas.run() as datasaver:
             logging.debug(f"Adding metadata to dataset: {full_metadata}")
             add_metadata(datasaver.dataset, full_metadata)
@@ -117,25 +122,12 @@ def run(station, exp,
                         *readout.read(),
                     )
 
-
-            print(f"\nMetadata:\n")
-            for key, value in full_metadata.items():
-                print(f"    {key}: {value}")
-
             run_id = datasaver.dataset.run_id
 
-    except KeyboardInterrupt:
-        logging.warning("Measurement interrupted by user. Ramping back to safe voltages...")
-        V_sd(0.0)  # Ramp the bias back to 0V
-        sigout.on(False)  # Turn off the bias output
-        V_g(end_gate_value)  # Ramp the gate back to the end value
-        print(f"\nMetadata:\n")
-        for key, value in full_metadata.items():
-            print(f"    {key}: {value}")
-
     finally:
-        logging.info(f"Measurement completed. Ramping back to safe voltages...")
-        V_sd(0.0)  # Ramp the bias back to 0V
-        sigout.on(False)  # Turn off the bias output
-        V_g(end_gate_value)  # Ramp the gate back to the end value
-        logging.info("Finished!")
+        run_cleanup([
+            ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
+            ("Switch bias output off", lambda: sigout.on(False)),
+            ("Ramp gate to end value", lambda: V_g(end_gate_value)),
+        ])
+        print_metadata(full_metadata)

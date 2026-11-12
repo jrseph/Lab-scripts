@@ -8,9 +8,11 @@ from tqdm import tqdm
 from measurements.instrument_helpers.mfli import ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from config.user_config import UserConfig
-from core.metadata import add_metadata
+from core.metadata import add_metadata, print_metadata
+from core.safety import run_cleanup, ctrl_c_guard
 
 
+@ctrl_c_guard()   # 1st Ctrl+C stops the measurement; further presses are ignored until cleanup is done
 def run(station, exp,
 
         field_array: np.ndarray,
@@ -176,39 +178,30 @@ def run(station, exp,
                             *readout.read(),
                         )
 
-            print(f"\nMetadata:\n")
-            for key, value in full_metadata.items():
-                print(f"    {key}: {value}")
-
             run_id = datasaver.dataset.run_id
         completed = True
 
-    except KeyboardInterrupt:
-        logging.warning("Measurement interrupted by user.")
-        print(f"\nMetadata:\n")
-        for key, value in full_metadata.items():
-            print(f"    {key}: {value}")
-
     finally:
+        cleanup_steps = []
         # 1. Run did NOT complete (Ctrl+C or any error): stop the magnet FIRST. The iPS keeps ramping
         #    on its own after Python stops, so it must be told to HOLD explicitly.
         if not completed:
-            try:
-                hold_field(grpz)
-                logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
-                                "Ramp it manually when you are ready.")
-            except Exception as e:
-                logging.error(f"Could not set the magnet to HOLD ({e}). CHECK THE iPS FRONT PANEL.")
-
+            cleanup_steps.append(("Hold magnet at its current field", lambda: hold_field(grpz)))
         # 2. Bias and gate: always back to safe values
-        logging.info("Ramping bias and gate back to safe voltages...")
-        V_sd(0.0)  # Ramp the bias back to 0V
-        sigout.on(False)  # Turn off the bias output
-        V_g(end_gate_value)  # Ramp the gate back to the end value
-
-        # 3. Run COMPLETED: only now ramp the field to its end value
+        cleanup_steps += [
+            ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
+            ("Switch bias output off", lambda: sigout.on(False)),
+            ("Ramp gate to end value", lambda: V_g(end_gate_value)),
+        ]
+        # 3. Run COMPLETED: only now ramp the field to its end value. This can take minutes, so it is
+        #    the one interruptible step: Ctrl+C here holds the magnet wherever it has got to.
         if completed:
-            logging.info(f"Measurement completed. Ramping field to {end_field_value} T...")
-            B_z(end_field_value)
-            logging.info(f"Field at {end_field_value} T.")
-        logging.info("Finished!")
+            cleanup_steps.append((f"Ramp field to end value {end_field_value} T",
+                                  lambda: B_z(end_field_value),
+                                  lambda: hold_field(grpz)))
+        run_cleanup(cleanup_steps)
+
+        if not completed:
+            logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
+                            "Ramp it manually when you are ready.")
+        print_metadata(full_metadata)
