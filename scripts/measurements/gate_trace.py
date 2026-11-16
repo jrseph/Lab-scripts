@@ -8,7 +8,8 @@ from tqdm import tqdm
 from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout,
                                                   bias_output_on, bias_output_off, require_bias_zero)
 from config.user_config import UserConfig
-from core.metadata import add_metadata, print_metadata
+from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
+                           config_metadata, optional_station_metadata)
 from core.safety import run_cleanup, ctrl_c_guard
 
 
@@ -39,7 +40,7 @@ def run(station, exp,
 
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
 
-    meas = Measurement(exp=exp, station=station, name=f"gate_trace, V_sd = {bias_value} V",)
+    meas = Measurement(exp=exp, station=station, name=f"gate_trace | V_sd = {bias_value:g} V",)
     mfli = station.mfli
 
 
@@ -76,11 +77,15 @@ def run(station, exp,
 
     # Add metadata
     full_metadata = {
+        "measurement_type": "gate_trace",
         "V_sd": float(bias_value),
-        "V_g_min": float(np.min(gate_array)),
-        "V_g_max": float(np.max(gate_array)),
+        **sweep_metadata("V_g", gate_array),    # V_g_min, V_g_max, V_g_points
+        "V_g_end": float(end_gate_value),
         "hysteretic": hysteretic,
+        **ramp_metadata(voltage_steps),
         **readout.metadata(),
+        **optional_station_metadata(station),   # e.g. field_at_start, only if that instrument is connected
+        **config_metadata(config, "mfli"),
         **extra_metadata
     }
 
@@ -104,13 +109,15 @@ def run(station, exp,
             logging.debug(f"Adding metadata to the dataset: {full_metadata}")
             add_metadata(datasaver.dataset, full_metadata)
 
+            # Logged before the loop, so it doesn't break up the progress bar
+            logging.info(f"Settling {settling_time:.3f} s per point ({4*settling_time:.3f} s before the first point).")
+
             # Voltage sweep loop
             for i, V in enumerate(tqdm(gate_array, desc="Sweeping gate voltage")):
                 V_g(V)  # Set the gate voltage
 
                 # If this is the first iteration, wait an extra conservative settling time before taking the first measurement
                 if i == 0:
-                    logging.info(f"Waiting {4*settling_time:.3f} s for system to settle before taking the first measurement...")
                     time.sleep(settling_time * 4)
                 # Otherwise, wait the standard settling time between steps
                 else:

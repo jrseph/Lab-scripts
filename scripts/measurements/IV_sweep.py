@@ -7,7 +7,8 @@ from tqdm import tqdm
 from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout,
                                                   bias_output_on, bias_output_off, require_bias_zero)
 from config.user_config import UserConfig
-from core.metadata import add_metadata, print_metadata
+from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
+                           config_metadata, optional_station_metadata)
 from core.safety import run_cleanup, ctrl_c_guard
 
 
@@ -38,7 +39,7 @@ def run(station, exp,
 
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
 
-    meas = Measurement(exp=exp, station=station, name=f"IV trace, V_g = {gate_value} V",)
+    meas = Measurement(exp=exp, station=station, name=f"IV_sweep | V_g = {gate_value:g} V",)
     mfli = station.mfli
 
 
@@ -70,11 +71,15 @@ def run(station, exp,
 
     # Add metadata
     full_metadata = {
-        "V_sd_min": float(np.min(bias_array)),
-        "V_sd_max": float(np.max(bias_array)),
+        "measurement_type": "IV_sweep",
+        **sweep_metadata("V_sd", bias_array),   # V_sd_min, V_sd_max, V_sd_points (V at device)
         "hysteretic": hysteretic,
         "V_g": float(gate_value),
+        "V_g_end": float(end_gate_value),
+        **ramp_metadata(voltage_steps),
         **readout.metadata(),
+        **optional_station_metadata(station),   # e.g. field_at_start, only if that instrument is connected
+        **config_metadata(config, "mfli"),
         **extra_metadata
     }
 
@@ -98,13 +103,15 @@ def run(station, exp,
             logging.debug(f"Adding metadata to dataset: {full_metadata}")
             add_metadata(datasaver.dataset, full_metadata)
 
+            # Logged before the loop, so it doesn't break up the progress bar
+            logging.info(f"Settling {settling_time:.3f} s per point ({4*settling_time:.3f} s before the first point).")
+
             # Voltage sweep loop
             for i, V in enumerate(tqdm(bias_array, desc="Sweeping bias voltage")):
                 V_sd(V)  # Set the bias voltage
 
                 # If this is the first iteration, wait an extra conservative settling time before taking the first measurement
                 if i == 0:
-                    logging.info(f"Waiting {4*settling_time:.3f} s for system to settle before taking the first measurement...")
                     time.sleep(settling_time * 4)
                 # Otherwise, wait the standard settling time between steps
                 else:

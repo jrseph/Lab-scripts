@@ -9,7 +9,8 @@ from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_devi
                                                   bias_output_on, bias_output_off, require_bias_zero)
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from config.user_config import UserConfig
-from core.metadata import add_metadata, print_metadata
+from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
+                           config_metadata, optional_station_metadata)
 from core.safety import run_cleanup, ctrl_c_guard
 
 
@@ -62,7 +63,9 @@ def run(station, exp,
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
     assert config.mips is not None, "MiPS configuration is required in the UserConfig for this measurement."
 
-    meas = Measurement(exp=exp, station=station, name=f"gate_trace_as_fn_of_field, B: {field_array[0]} to {field_array[-1]} T, Vg: {gate_array[0]} to {gate_array[-1]} V, V_sd: {bias_value} V",)
+    meas = Measurement(exp=exp, station=station,
+                       name=f"gate_trace_vs_field | B = {field_array[0]:g} to {field_array[-1]:g} T, "
+                            f"V_g = {gate_array[0]:g} to {gate_array[-1]:g} V, V_sd = {bias_value:g} V",)
     mfli = station.mfli
     mips = station.mips
 
@@ -116,15 +119,19 @@ def run(station, exp,
 
     # Add metadata
     full_metadata = {
+        "measurement_type": "gate_trace_vs_field",
         "V_sd": float(bias_value),
-        "field_z_min": float(np.min(field_array)),
-        "field_z_max": float(np.max(field_array)),
-        "V_g_min": float(np.min(gate_array)),
-        "V_g_max": float(np.max(gate_array)),
+        **sweep_metadata("field_z", field_array),   # field_z_min, field_z_max, field_z_points (T, outer loop)
+        "field_z_end": float(end_field_value),
+        **sweep_metadata("V_g", gate_array),        # V_g_min, V_g_max, V_g_points (inner loop)
+        "V_g_end": float(end_gate_value),
         "gate_hysteretic": gate_hysteretic,
         "field_hysteretic": field_hysteretic,
         "field_pause": float(field_pause),
+        **ramp_metadata(voltage_steps),
         **readout.metadata(),
+        **optional_station_metadata(station),       # field_at_start: the field BEFORE the initial ramp
+        **config_metadata(config, "mfli", "mips"),
         **extra_metadata
     }
 
@@ -135,6 +142,7 @@ def run(station, exp,
     # Ask BEFORE anything moves or the dataset is created.
     # The initial ramp of the magnet may cause a lot of heating, so allow an extra wait after it.
     _extra_initial_wait = int(input(f"Extra wait time after the initial field ramp to {field_array[0]} T (s), 0 for none: ") or 0)
+    full_metadata["extra_initial_wait_s"] = _extra_initial_wait
 
     completed = False
     try:

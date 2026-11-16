@@ -8,7 +8,8 @@ from tqdm import tqdm
 from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout,
                                                   bias_output_on, bias_output_off, require_bias_zero)
 from config.user_config import UserConfig
-from core.metadata import add_metadata, print_metadata
+from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
+                           config_metadata, optional_station_metadata)
 from core.safety import run_cleanup, ctrl_c_guard
 
 
@@ -34,7 +35,9 @@ def run(station, exp,
 
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
 
-    meas = Measurement(exp=exp, station=station, name=f"Charge stability, Vg: {gate_array[0]} to {gate_array[-1]} V, Vsd: {bias_array[0]} to {bias_array[-1]} V",)
+    meas = Measurement(exp=exp, station=station,
+                       name=f"charge_stability | V_g = {gate_array[0]:g} to {gate_array[-1]:g} V, "
+                            f"V_sd = {bias_array[0]:g} to {bias_array[-1]:g} V",)
     mfli = station.mfli
 
 
@@ -72,11 +75,14 @@ def run(station, exp,
 
     # Add metadata
     full_metadata = {
-        "V_sd_min": float(np.min(bias_array)),
-        "V_sd_max": float(np.max(bias_array)),
-        "V_g_min": float(np.min(gate_array)),
-        "V_g_max": float(np.max(gate_array)),
+        "measurement_type": "charge_stability",
+        **sweep_metadata("V_sd", bias_array),   # V_sd_min, V_sd_max, V_sd_points (V at device, inner loop)
+        **sweep_metadata("V_g", gate_array),    # V_g_min, V_g_max, V_g_points (outer loop)
+        "V_g_end": float(end_gate_value),
+        **ramp_metadata(voltage_steps),
         **readout.metadata(),
+        **optional_station_metadata(station),   # e.g. field_at_start, only if that instrument is connected
+        **config_metadata(config, "mfli"),
         **extra_metadata
     }
 

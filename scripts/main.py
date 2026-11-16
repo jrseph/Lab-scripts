@@ -50,11 +50,10 @@ voltage_steps = {
 }
 
 extra_metadata = {
-    # Fill this in as needed, note timestamp and basic parameters
-    # are already added by the measurement scripts
+    # Fill this in as needed. Recorded AUTOMATICALLY by the measurement scripts, so don't add them here:
+    #   sweep ranges and points, end values, ramp steps, lock-in settings, the full instrument config,
+    #   the sigout divider (sigout_divider), and the field (field_at_start) whenever the iPS is connected.
     "temperature": "12.5mK",
-    "field": "None",
-    "voltage_divider": "1000:1",
     "notes": "Gate excitation: 25kHz, triangle, 100mVpp",
     # We can also add sample info here for SQL filtering later
     "wafer": wafer_name if wafer_name else "unknown",
