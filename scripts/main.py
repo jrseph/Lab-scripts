@@ -114,6 +114,18 @@ def run_iv_sweep(station, exp, config):
 #     end_gate_value = 0  # V, single value <-- to be held constant after the sweep
 #     __run_charge_stability__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config)
 
+# -------- Charge stability diagram: dond version (TRIAL) --------
+# The same measurement through QCoDeS's dond, with a choice of which axis is swept INSIDE the other.
+# To go back to the original, use the block above instead (charge_stability.py is unchanged).
+# from measurements.charge_stability_dond import run as __run_charge_stability_dond__
+# required_instruments.update(["mfli"])
+# def run_charge_stability_dond(station, exp, config):
+#     bias_array = lin(-1.2e-3, +0.8e-3, 21)  # V AT DEVICE, array
+#     gate_array = lin(2.80,    2.90,    201)  # V at MFLI auxout, array
+#     end_gate_value = 0  # V, single value <-- to be held constant after the sweep
+#     inner_axis = "bias"  # "bias": sweep the bias at each gate value (as above); "gate": sweep the gate at each bias value
+#     __run_charge_stability_dond__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, inner_axis=inner_axis)
+
 
 # =======================================================================
 # Common transport measurements, with MFLI and direct MiPS magnet control
@@ -215,6 +227,8 @@ if __name__ == "__main__":
             run_gate_trace(station, exp, config)
         if "run_charge_stability" in locals():
             run_charge_stability(station, exp, config)
+        if "run_charge_stability_dond" in locals():
+            run_charge_stability_dond(station, exp, config)
         if "gate_trace_as_function_of_field" in locals():
             gate_trace_as_function_of_field(station, exp, config)
     except KeyboardInterrupt:

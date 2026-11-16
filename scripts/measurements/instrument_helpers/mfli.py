@@ -2,7 +2,7 @@ import time
 import logging
 import numpy as np
 
-from qcodes import Parameter
+from qcodes import MultiParameter, Parameter
 from qcodes.validators import Numbers
 
 from config.mfli_config import MFLIConfig
@@ -316,3 +316,44 @@ class MFLIReadout:
             meta["oscillator_amplitude_output"] = float(cfg.sigout.amplitude_output)
             meta["oscillator_amplitude_device"] = float(self.excitation_at_device)
         return meta
+
+    def as_multi_parameter(self, name: str = "mfli_readout") -> "MFLIReadoutMulti":
+        """The same readout as ONE QCoDeS MultiParameter, for use with dond (see MFLIReadoutMulti)."""
+        return MFLIReadoutMulti(self, name)
+
+
+class MFLIReadoutMulti(MultiParameter):
+    """
+    MFLIReadout as a single QCoDeS MultiParameter, so QCoDeS's dond can measure it.
+
+    dond reads each measured parameter separately; packing everything into one MultiParameter keeps
+    (I or dI/dV, X, Y, R, phase) from ONE demod sample, as in the loop scripts. The dataset columns
+    have the same names as in the loop scripts.
+
+    Each get() first waits for the lock-in to settle (settling_time), or 4x settling_time at the start
+    of a line, then samples. The settling wait lives here rather than in dond's sweep delay because
+    dond skips the delay when a setpoint doesn't change. Call mark_line_start() whenever the OUTER
+    axis steps (dond: as a post_action of the outer sweep).
+    """
+
+    def __init__(self, readout: MFLIReadout, name: str = "mfli_readout"):
+        params = readout.parameters
+        super().__init__(
+            name=name,
+            names=tuple(p.name for p in params),
+            shapes=tuple(() for _ in params),
+            setpoints=tuple(() for _ in params),   # scalar values: QCoDeS still needs (empty) setpoints to save them
+            labels=tuple(p.label for p in params),
+            units=tuple(p.unit for p in params),
+        )
+        self._readout = readout
+        self._line_start = True
+
+    def mark_line_start(self) -> None:
+        """The next point is the first of a new line: wait 4x the settling time before sampling it."""
+        self._line_start = True
+
+    def get_raw(self):
+        time.sleep(self._readout.settling_time * (4 if self._line_start else 1))
+        self._line_start = False
+        return tuple(value for _, value in self._readout.read())
