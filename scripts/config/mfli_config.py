@@ -80,7 +80,7 @@ class MFLIConfig(BaseModel):
                 filter_time_constant=0.01, filter_settling_tc_multiple=5.0, sinc=False, rate=500.0
             ),
             sigout=SigoutConfig(amplitude_device=100e-3),  # with the default divider of 1 this is 100 mV at the output, as before
-            sigin=SiginConfig(coupling="ac", scaling=np.sqrt(0.5),
+            sigin=SiginConfig(coupling="ac", scaling=1.0,   # preamp gain is handled in code (amp_sensitivity)
                               range=1.0, diff=False, imp50=False, amp_sensitivity=1e-9),
             currin=CurrinConfig(),
         )

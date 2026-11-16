@@ -16,18 +16,48 @@ class UserConfig(BaseModel):
     mips: Optional[MiPSConfig] = None
 
 
+# Registry maps instrument name -> (build function, schema class)
+INSTRUMENT_REGISTRY = {
+    "mfli":   (build_mfli_config,   MFLIConfig),
+    "mips": (build_mips_config, MiPSConfig),
+}
+
+
 def load_config(path: str = DEFAULT_CONFIG_FILE) -> UserConfig:
-    """Load last config, falling back to hardcoded defaults if missing/corrupted."""
+    """
+    Load the last saved config. Each instrument's section is loaded on its own, so one unusable
+    section (e.g. an old-format preset) only affects that instrument: you'll be asked to configure
+    it again, and the other instruments keep their saved settings.
+    """
     if not os.path.exists(path):
         return UserConfig()
 
-    with open(path, "r") as f:
-        try:
+    try:
+        with open(path, "r") as f:
             data = yaml.safe_load(f) or {}
-            return UserConfig(**data)
-        except (yaml.YAMLError, ValidationError, TypeError) as e:
-            print(f"\n[WARNING] Error parsing config ({e}). Falling back to defaults.")
-            return UserConfig()
+    except yaml.YAMLError as e:
+        print(f"\n[WARNING] Could not read {path} ({e}). No saved settings will be used.")
+        return UserConfig()
+    if not isinstance(data, dict):
+        print(f"\n[WARNING] {path} does not contain instrument settings. No saved settings will be used.")
+        return UserConfig()
+
+    sections = {}
+    for name, (_, schema) in INSTRUMENT_REGISTRY.items():
+        raw = data.get(name)
+        if raw is None:
+            continue
+        try:
+            sections[name] = schema(**raw)
+        except (ValidationError, TypeError) as e:
+            if isinstance(e, ValidationError):
+                err = e.errors()[0]
+                reason = f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}"
+            else:
+                reason = str(e)
+            print(f"\n[WARNING] The saved {name} settings could not be used ({reason}). "
+                  f"You will be asked to configure {name} again.")
+    return UserConfig(**sections)
 
 
 def save_config(config: UserConfig, path: str = DEFAULT_CONFIG_FILE) -> None:
@@ -39,13 +69,6 @@ def save_config(config: UserConfig, path: str = DEFAULT_CONFIG_FILE) -> None:
         print(f"\n[INFO] Configuration saved to: {path}")
     except Exception as e:
         print(f"\n[ERROR] Could not save config: {e}")
-
-
-# Registry maps instrument name -> (build function, schema class)
-INSTRUMENT_REGISTRY = {
-    "mfli":   (build_mfli_config,   MFLIConfig),
-    "mips": (build_mips_config, MiPSConfig),
-}
 
 
 def build_config(config_path: str = DEFAULT_CONFIG_FILE,
@@ -64,9 +87,15 @@ def build_config(config_path: str = DEFAULT_CONFIG_FILE,
             continue
 
         last_instrument_config = getattr(last_session, name, None)
-        status = "configured" if last_instrument_config else "no previous config"
+        if last_instrument_config is None:
+            # Nothing to carry forward, so skipping isn't an option (it used to crash later in the run)
+            print(f"No usable saved settings for {name}: please configure it now "
+                  f"(press Enter at each prompt to accept the suggested default).")
+            updated[name] = build_fn(None)
+            continue
+
         reconfigure = prompt_user(
-            f"Reconfigure {name}? [{status}] (y/n)", "n", bool
+            f"Reconfigure {name}? [configured] (y/n)", "n", bool
         )
         if reconfigure:
             updated[name] = build_fn(last_instrument_config)
