@@ -25,32 +25,30 @@ class SigoutConfig(BaseModel):
     diff: bool = False
     imp50: bool = False
     range: float = 1.0
-    # Voltage divider between sigout and the device, e.g. 1000 for 1000:1. Device voltage = output / divider.
-    # Default 1.0 (no divider) is the safe choice: if it's wrong, the device sees LESS voltage than requested, not more.
-    divider: float = Field(default=1.0, ge=1.0)
+    # The divider is NOT stored here any more: it is part of the wiring (`dividers` in main.py).
+    # (An old saved `divider` entry is simply ignored when loading.)
 
-    @property
-    def amplitude_output(self) -> float:
-        """V peak, AC amplitude actually set on the MFLI sigout (before the divider)."""
-        return self.amplitude_device * self.divider
+    def amplitude_output(self, divider: float) -> float:
+        """V peak, AC amplitude actually set on the MFLI sigout, for the sigout divider from the wiring."""
+        return self.amplitude_device * divider
 
-    def max_device_bias(self, ac_on: bool) -> float:
+    def max_device_bias(self, ac_on: bool, divider: float) -> float:
         """
-        V at the device: the largest |DC bias| that still fits in the sigout range.
+        V at the device: the largest |DC bias| that still fits in the sigout range (DC bias on the sigout).
 
         The DC offset and the AC excitation share the output: |V_DC| + V_pk <= range (at the output).
         The AC amplitude only takes up room when the oscillator is on (ac_on).
         """
-        headroom = self.range - (self.amplitude_output if ac_on else 0.0)
-        return max(headroom, 0.0) / self.divider
+        headroom = self.range - (self.amplitude_output(divider) if ac_on else 0.0)
+        return max(headroom, 0.0) / divider
 
-    @model_validator(mode="after")
-    def _amplitude_fits_in_range(self) -> "SigoutConfig":
+    def check_amplitude_fits(self, divider: float) -> None:
+        """Raise ValueError if the AC amplitude (x divider) doesn't fit in the sigout range on its own."""
         # Special case of |V_DC| + V_pk <= range with V_DC = 0; the full check is done on the V_sd parameter.
-        if self.amplitude_output > self.range:
-            raise ValueError(f"AC amplitude at device {self.amplitude_device} Vpk x divider {self.divider} "
-                             f"= {self.amplitude_output} Vpk at the output, which exceeds the sigout range ({self.range} V).")
-        return self
+        if self.amplitude_output(divider) > self.range:
+            raise ValueError(f"AC amplitude at device {self.amplitude_device} Vpk x divider {divider:g} "
+                             f"= {self.amplitude_output(divider):.6g} Vpk at the output, which exceeds the sigout "
+                             f"range ({self.range} V).")
 
 class SiginConfig(BaseModel):
     range: float = 1.0
@@ -84,47 +82,55 @@ class MFLIConfig(BaseModel):
                 input_type="sigin", harmonic=1, filter_order=4,
                 filter_time_constant=0.01, filter_settling_tc_multiple=5.0, sinc=False, rate=500.0
             ),
-            sigout=SigoutConfig(amplitude_device=100e-3),  # with the default divider of 1 this is 100 mV at the output, as before
+            sigout=SigoutConfig(amplitude_device=100e-3),  # 100 mV at the device; checked against the wiring's divider
             sigin=SiginConfig(coupling="ac", scaling=1.0,   # preamp gain is handled in code (amp_sensitivity)
                               range=1.0, diff=False, imp50=False, amp_sensitivity=1e-9),
             currin=CurrinConfig(),
         )
 
-def build_mfli_config(last: Optional[MFLIConfig]) -> MFLIConfig:
-    """Interactive MFLI configuration, using last config as defaults."""
+def build_mfli_config(last: Optional[MFLIConfig], wiring=None) -> MFLIConfig:
+    """
+    Interactive MFLI configuration, using last config as defaults.
+    `wiring` (from main.py) provides the dividers, so the output amplitude and the max DC bias can be
+    checked and shown here. Without it, those checks happen when the measurement starts.
+    """
     cfg = last or MFLIConfig.get_defaults()
+    ac_divider = wiring.divider("V_ac") if wiring is not None else None
 
     print("\n" + "="*50 + "\n    MFLI LOCK-IN CONFIGURATION\n" + "="*50)
+    if wiring is not None:
+        print(f"  Wiring (set in main.py): {wiring.describe()}")
 
     # --- Sigout ---
     print("\n--- SIGOUT ---")
     sigout_diff = prompt_user("Differential output? (y/n)", cfg.sigout.diff, bool)
     sigout_imp50 = prompt_user("50 Ω impedance? (y/n)", cfg.sigout.imp50, bool)
     sigout_range = prompt_user("Output range (V)", cfg.sigout.range, float)
-    # Divider is asked before the amplitude, because the amplitude is given at the device
-    while True:
-        sigout_divider = prompt_user("Voltage divider on sigout, e.g. 1000 for 1000:1 (1 = none)", cfg.sigout.divider, float)
-        if sigout_divider >= 1.0:
-            break
-        print("--> Divider must be >= 1.")
     while True:
         sigout_amp = prompt_user("AC excitation amplitude AT DEVICE (Vpk)", cfg.sigout.amplitude_device, float)
         try:
-            # Builds the sigout section now, so an amplitude that doesn't fit the range is caught here, not at the end
             sigout_cfg = SigoutConfig(amplitude_device=sigout_amp, diff=sigout_diff, imp50=sigout_imp50,
-                                      range=sigout_range, divider=sigout_divider)
+                                      range=sigout_range)
+            # Catch an amplitude that doesn't fit the range here, not at the end
+            if ac_divider is not None:
+                sigout_cfg.check_amplitude_fits(ac_divider)
             break
         except ValidationError as e:
             print(f"--> {e.errors()[0]['msg']}")
-    print(f"  -> MFLI sigout amplitude will be {sigout_cfg.amplitude_output:.4g} Vpk")
+        except ValueError as e:
+            print(f"--> {e}")
+    if ac_divider is not None:
+        print(f"  -> MFLI sigout amplitude will be {sigout_cfg.amplitude_output(ac_divider):.4g} Vpk "
+              f"(sigout divider {ac_divider:g}, from the wiring)")
 
     # --- Oscillator ---
     print("\n--- OSCILLATOR ---")
     osc_freq = prompt_user("Excitation frequency (Hz), 0 for DC", cfg.oscillator.frequency, float)
     # Now that we know whether the AC output is on, show how much DC bias is left in the range
     ac_on = not np.isclose(osc_freq, 0.0)
-    print(f"  -> Max DC bias at device: ±{sigout_cfg.max_device_bias(ac_on):.4g} V  "
-          f"(|V_DC| + V_pk <= {sigout_cfg.range} V at the output{'' if ac_on else '; AC output off in DC mode'})")
+    if wiring is not None and wiring.V_sd.kind == "sigout":
+        print(f"  -> Max DC bias at device: ±{sigout_cfg.max_device_bias(ac_on, wiring.divider('V_sd')):.4g} V  "
+              f"(|V_DC| + V_pk <= {sigout_cfg.range} V at the output{'' if ac_on else '; AC output off in DC mode'})")
 
     # --- Demodulator ---
     print("\n--- DEMODULATOR ---")

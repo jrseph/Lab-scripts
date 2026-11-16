@@ -72,8 +72,12 @@ def save_config(config: UserConfig, path: str = DEFAULT_CONFIG_FILE) -> None:
 
 
 def build_config(config_path: str = DEFAULT_CONFIG_FILE,
-                 required_instruments = ["mfli", "mips"]) -> UserConfig:
+                 required_instruments = ["mfli", "mips"],
+                 wiring=None) -> UserConfig:
+    """`wiring` (from main.py) lets the MFLI prompts check and show values that depend on the dividers."""
     last_session = load_config(config_path)
+    # Extra context passed to each instrument's builder
+    context = {"mfli": {"wiring": wiring}}
 
     print("\nRequired instruments for this session: " + ", ".join(required_instruments))
     print("Hit Enter to skip an instrument (carries forward last config).\n")
@@ -91,14 +95,14 @@ def build_config(config_path: str = DEFAULT_CONFIG_FILE,
             # Nothing to carry forward, so skipping isn't an option (it used to crash later in the run)
             print(f"No usable saved settings for {name}: please configure it now "
                   f"(press Enter at each prompt to accept the suggested default).")
-            updated[name] = build_fn(None)
+            updated[name] = build_fn(None, **context.get(name, {}))
             continue
 
         reconfigure = prompt_user(
             f"Reconfigure {name}? [configured] (y/n)", "n", bool
         )
         if reconfigure:
-            updated[name] = build_fn(last_instrument_config)
+            updated[name] = build_fn(last_instrument_config, **context.get(name, {}))
         else:
             updated[name] = last_instrument_config
 

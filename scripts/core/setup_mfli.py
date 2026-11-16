@@ -51,23 +51,26 @@ def apply_input_float(mfli, want_float: bool) -> None:
     currin.float(state)
 
 
-def apply_lockin_config(station, config: UserConfig) -> None:
+def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     """
-    Safely pushes configuration settings from the Pydantic model 
+    Safely pushes configuration settings from the Pydantic model
     to the MFLI hardware using zhinst-qcodes parameter mappings.
+    `wiring` (from main.py) says which outputs are used for what, and the dividers.
     """
     # Make sure the MFLI is actually connected
     if "mfli" not in station.components:
         logging.warning("MFLI is not initialized in the current station. Skipping configuration.")
         return
-    
+
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
 
+    # The AC amplitude (at the device) x the sigout divider must fit in the sigout range: refuse before sending it
+    config.mfli.sigout.check_amplitude_fits(wiring.divider("V_ac"))
+
     # Name instrument components for easier access
-    # Assume we are using 1st auxout (accessed as auxouts[0]) and 1st internal oscillator and demodulator.
+    # The 1st internal oscillator and demodulator are used; which auxout is the gate comes from the wiring.
     mfli = station.mfli
     sigout = mfli.sigouts[0]  # Bias voltage output
-    auxout = mfli.auxouts[0]  # Gate voltage output
     sigin = mfli.sigins[0]    # There is only one sigin, but this is how it is accessed
     currin = mfli.currins[0]  # There is only one currin, but this is how it is accessed
     demod = mfli.demods[0]
@@ -92,18 +95,21 @@ def apply_lockin_config(station, config: UserConfig) -> None:
     sigout.diff(config.mfli.sigout.diff)
     sigout.imp50(config.mfli.sigout.imp50)
     sigout.range(config.mfli.sigout.range)
-    # Config holds the amplitude at the device; the MFLI needs it at the output (x divider)
-    sigout.amplitudes[0].value(config.mfli.sigout.amplitude_output)  # Set the amplitude only; enabled when the measurement starts
+    # Config holds the amplitude at the device; the MFLI needs it at the output (x the wiring's sigout divider)
+    amplitude_output = config.mfli.sigout.amplitude_output(wiring.divider("V_ac"))
+    sigout.amplitudes[0].value(amplitude_output)  # Set the amplitude only; enabled when the measurement starts
 
     # -------- Oscillator settings --------
     logging.info(f"Applying oscillator settings")
     osc.freq(config.mfli.oscillator.frequency)
 
 
-    # -------- Auxout settings --------
-    logging.info(f"Applying auxiliary output settings")
-    auxout.outputselect("manual")
-    auxout.scale(1)
+    # -------- Auxout settings (the gate's auxout, from the wiring) --------
+    if wiring.V_g is not None:
+        logging.info(f"Applying auxiliary output settings (gate on aux{wiring.V_g.aux_index})")
+        gate_auxout = mfli.auxouts[wiring.V_g.aux_index]
+        gate_auxout.outputselect("manual")
+        gate_auxout.scale(1)
 
     # -------- Input grounding (sigin AND currin share it) --------
     apply_input_float(mfli, config.mfli.inputs_float)

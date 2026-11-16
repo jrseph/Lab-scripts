@@ -5,10 +5,11 @@ from qcodes import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
-from measurements.instrument_helpers.mfli import (make_device_bias_parameter, make_gate_parameter, check_gate_before_start,
-                                                  MFLIReadout, bias_output_on, bias_output_off, require_bias_zero)
+from measurements.instrument_helpers.mfli import MFLIReadout
+from measurements.instrument_helpers.outputs import MFLIOutputs
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from config.user_config import UserConfig
+from config.wiring import Wiring
 from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
                            config_metadata, optional_station_metadata)
 from core.safety import run_cleanup, ctrl_c_guard
@@ -31,17 +32,19 @@ def run(station, exp,
         voltage_steps: dict,
         extra_metadata: dict,
         config: UserConfig,
-        device_limits: dict | None = None):
+        device_limits: dict | None = None,
+        *, wiring: Wiring):
     """
     Gate traces at a series of magnetic fields: for each field (outer loop), sweep the gate (inner loop)
     at a fixed source-drain bias.
 
     device_limits: e.g. {"V_g": (-6, 6)} from main.py. Every gate value is checked against it before
     anything moves (default: the auxout's +/-10 V range).
+    wiring: which outputs are V_sd and V_g, and the dividers (from main.py).
 
     Units:
-      bias_value, voltage_steps["bias_increment"]       -> volts AT THE DEVICE (the sigout divider is applied for you)
-      gate_array, end_gate_value, gate_increment         -> volts at the MFLI auxout
+      bias_value, voltage_steps["bias_increment"]       -> volts AT THE DEVICE (the divider from the wiring is applied for you)
+      gate_array, end_gate_value, gate_increment         -> volts at the gate's auxout
       field_array, end_field_value                       -> tesla
 
     Magnet behaviour:
@@ -51,12 +54,6 @@ def run(station, exp,
         magnet is set to HOLD where it is, and you decide what to do next.
       - Bias and gate always go back to safe values (0 V bias, output off, gate to end_gate_value).
     """
-
-    gate_increment = voltage_steps.get("gate_increment", 100e-3)  # V
-    gate_pause = voltage_steps.get("gate_pause", 50e-3)  # s
-    # No fallback for the bias step: it is in device volts, and a wrong default could mean huge output steps.
-    bias_increment = voltage_steps["bias_increment"]  # V at device
-    bias_pause = voltage_steps.get("bias_pause", 50e-3)  # s
 
     # If hysteresis is selected, mirror the relevant arrays
     if field_hysteretic:
@@ -94,17 +91,14 @@ def run(station, exp,
 
     # ---------- MFLI ----------
 
-    # --- Sigout for bias voltage (device volts, range-checked) ---
-    sigout = mfli.sigouts[0]
-    V_sd = make_device_bias_parameter(mfli, config.mfli, increment=bias_increment, pause_time=bias_pause)
-    # Check the bias fits within the sigout range BEFORE anything is ramped
+    # --- Bias (device volts, range-checked) and gate (within the device limits), from the wiring ---
+    outputs = MFLIOutputs(mfli, wiring, config.mfli, voltage_steps, device_limits)
+    V_sd, V_g = outputs.V_sd, outputs.V_g
+    # Check the bias fits within the output range BEFORE anything is ramped
     V_sd.validate(float(bias_value))
-    # Bias voltage sits at a constant value, so doesn't need to be registered as a parameter, just added as metadata
-
-    # --- Auxout for gate voltage (within the device limits from main.py) ---
-    V_g = make_gate_parameter(mfli, gate_increment, gate_pause, limits=(device_limits or {}).get("V_g"))
+    # Bias voltage sits at a constant value, so doesn't need to be registered as a parameter, just added as metadata.
     # Check the gate values against the limits, and that the gate isn't already outside them, BEFORE anything moves
-    check_gate_before_start(mfli, V_g, [*gate_array, end_gate_value], increment=gate_increment, pause_time=gate_pause)
+    outputs.check_gate_before_start([*gate_array, end_gate_value])
 
     # --- Demodulated signal: X, Y, R, phase and I or dI/dV, all from one sample ---
     readout = MFLIReadout(mfli, config.mfli)
@@ -132,6 +126,7 @@ def run(station, exp,
         "field_pause": float(field_pause),
         **ramp_metadata(voltage_steps),
         **readout.metadata(),
+        **outputs.metadata(),                       # wiring, dividers, output amplitude
         **optional_station_metadata(station),       # field_at_start: the field BEFORE the initial ramp
         **config_metadata(config, "mfli", "mips"),
         **extra_metadata
@@ -158,7 +153,7 @@ def run(station, exp,
         # The gate is always 'outside' the bias: gate to its start value first (bias still off),
         # then switch the bias output on (at 0 V DC, AC enabled if lock-in) and ramp it up.
         V_g(gate_array[0])
-        bias_output_on(mfli, config.mfli)
+        outputs.bias_on()
         V_sd(bias_value)
         logging.info(f"Ready to begin measurement.")
 
@@ -191,7 +186,6 @@ def run(station, exp,
                             *readout.read(),
                         )
 
-            run_id = datasaver.dataset.run_id
         completed = True
 
     finally:
@@ -200,16 +194,8 @@ def run(station, exp,
         #    on its own after Python stops, so it must be told to HOLD explicitly.
         if not completed:
             cleanup_steps.append(("Hold magnet at its current field", lambda: hold_field(grpz)))
-        # 2. Bias and gate: always back to safe values (gate only once the bias is at 0)
-        def gate_to_end():
-            require_bias_zero(mfli)
-            V_g(end_gate_value)
-
-        cleanup_steps += [
-            ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
-            ("Switch bias output off", lambda: bias_output_off(mfli)),
-            ("Ramp gate to end value", gate_to_end),
-        ]
+        # 2. Bias and gate: always back to safe values (bias to 0 -> off -> gate, only once the bias is at 0)
+        cleanup_steps += outputs.safe_exit_steps(end_gate_value)
         # 3. Run COMPLETED: only now ramp the field to its end value. This can take minutes, so it is
         #    the one interruptible step: Ctrl+C here holds the magnet wherever it has got to.
         if completed:

@@ -20,6 +20,7 @@ from core.utils import lin, log, symmetric_sweep
 from config.user_config import build_config
 from core.setup_station import initialise_station
 from core.safety import UserAbort
+from config.wiring import resolve_wiring
 
 required_instruments = set()
 
@@ -42,9 +43,21 @@ sample_name = f"{wafer_name}_{chip_name}_{device_name}"
 # the measurement name is set in the individual measurement scripts (e.g. "IV_trace", "charge_stability").
 experiment_name = "October_2026_CBT"
 
+# ============================== WIRING ==============================
+# What each MFLI output is connected to RIGHT NOW. Change this when you re-cable.
+# Presets (and how to add your own) are in config/wiring_presets.py.
+wiring = "standard"                 # sigout = V_sd (DC offset + AC excitation); aux0 = V_g
+# wiring = "aux_dc_external"        # aux0 = V_sd DC, divided sigout = AC, summed externally; aux1 = V_g  (NOT YET IMPLEMENTED)
+# wiring = "aux_dc_add"             # aux0 -> Aux In 1, added onto the sigout by the MFLI; aux1 = V_g     (NOT YET IMPLEMENTED)
+# wiring = {"V_sd": "sigout", "V_ac": "sigout", "V_g": "aux1"}   # ...or write the roles out yourself
+
+# Divider on each output that carries V_sd or V_ac: V at the output / V at the device (1 = no divider).
+# Required for those outputs, so a missing divider can never silently put the wrong voltage on the device.
+dividers = {"sigout": 1000}
+
 # For large voltage changes, we pause between successive steps.
 voltage_steps = {
-    "gate_increment": 50e-3,  # V at MFLI auxout
+    "gate_increment": 50e-3,  # V at the gate's auxout
     "gate_pause": 50e-3,      # s
     "bias_increment": 1e-3,   # V AT DEVICE (= 1 V steps at the sigout with a 1000:1 divider)
     "bias_pause": 50e-3,      # s
@@ -53,13 +66,13 @@ voltage_steps = {
 # Device safety limits. Before anything moves, every gate value a measurement will visit (including its
 # end value) is checked against these, and a gate that is already outside them must be dealt with first.
 device_limits = {
-    "V_g": (-6.0, 6.0),   # V at the MFLI auxout. SET FOR YOUR DEVICE, e.g. dielectric breaks down ~8 V -> 6 V
+    "V_g": (-6.0, 6.0),   # V at the gate's auxout. SET FOR YOUR DEVICE, e.g. dielectric breaks down ~8 V -> 6 V
 }
 
 extra_metadata = {
     # Fill this in as needed. Recorded AUTOMATICALLY by the measurement scripts, so don't add them here:
     #   sweep ranges and points, end values, ramp steps, lock-in settings, the full instrument config,
-    #   the sigout divider (sigout_divider), and the field (field_at_start) whenever the iPS is connected.
+    #   the wiring and dividers, and the field (field_at_start) whenever the iPS is connected.
     "temperature": "12.5mK",
     "notes": "Gate excitation: 25kHz, triangle, 100mVpp",
     # We can also add sample info here for SQL filtering later
@@ -83,7 +96,7 @@ from measurements.IV_sweep import run as __run_iv_sweep__
 required_instruments.update(["mfli"])
 def run_iv_sweep(station, exp, config):
     
-    # Bias values are in volts AT THE DEVICE (divider from the MFLI config is applied automatically)
+    # Bias values are in volts AT THE DEVICE (the divider from `dividers` above is applied automatically)
     # bias_array = lin(-8e-3, +8e-3, 81)  # V at device, array
     bias_array = symmetric_sweep(8e-3, 3e-3, 40e-6, 100e-6)  # +/-8 mV; 40 uV steps within +/-3 mV, 100 uV steps beyond
 
@@ -93,7 +106,7 @@ def run_iv_sweep(station, exp, config):
     gate_value = gate_value_away  # V, single value
     end_gate_value = 2.5  # V, single value <-- to be held constant after the sweep
     hysteretic=False
-    __run_iv_sweep__(station, exp, bias_array, gate_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config)
+    __run_iv_sweep__(station, exp, bias_array, gate_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, wiring=active_wiring)
 
 # -------- Gate trace/transfer curve --------
 # from measurements.gate_trace import run as __run_gate_trace__
@@ -103,7 +116,7 @@ def run_iv_sweep(station, exp, config):
 #     bias_value = 5e-6  # V AT DEVICE, single value
 #     end_gate_value = 2.8  # V, single value <-- to be held constant after the sweep
 #     hysteretic=False
-#     __run_gate_trace__(station, exp, gate_array, bias_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config)
+#     __run_gate_trace__(station, exp, gate_array, bias_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, wiring=active_wiring)
 
 # -------- Charge stability diagram --------
 # from measurements.charge_stability import run as __run_charge_stability__
@@ -112,7 +125,7 @@ def run_iv_sweep(station, exp, config):
 #     bias_array = lin(-1.2e-3, +0.8e-3, 21)  # V AT DEVICE, array (inner loop)
 #     gate_array = lin(2.80,    2.90,    201)  # V at MFLI auxout, array (outer loop)
 #     end_gate_value = 0  # V, single value <-- to be held constant after the sweep
-#     __run_charge_stability__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config)
+#     __run_charge_stability__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, wiring=active_wiring)
 
 # -------- Charge stability diagram: dond version (TRIAL) --------
 # The same measurement through QCoDeS's dond, with a choice of which axis is swept INSIDE the other.
@@ -124,7 +137,7 @@ def run_iv_sweep(station, exp, config):
 #     gate_array = lin(2.80,    2.90,    201)  # V at MFLI auxout, array
 #     end_gate_value = 0  # V, single value <-- to be held constant after the sweep
 #     inner_axis = "bias"  # "bias": sweep the bias at each gate value (as above); "gate": sweep the gate at each bias value
-#     __run_charge_stability_dond__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, inner_axis=inner_axis)
+#     __run_charge_stability_dond__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, inner_axis=inner_axis, wiring=active_wiring)
 
 
 # =======================================================================
@@ -163,7 +176,7 @@ def run_iv_sweep(station, exp, config):
 #                                             field_array=field_array, end_field_value=end_field_value, field_pause=field_pause, field_hysteretic=field_hysteretic,
 #                                             gate_array=gate_array, end_gate_value=end_gate_value, gate_hysteretic=gate_hysteretic,
 #                                             bias_value=bias_value, voltage_steps=voltage_steps, device_limits=device_limits,
-#                                             extra_metadata=extra_metadata, config=config)
+#                                             extra_metadata=extra_metadata, config=config, wiring=active_wiring)
 
 
 
@@ -183,8 +196,21 @@ if __name__ == "__main__":
     req_inst = [inst.lower() for inst in required_instruments]
     print(f"\n[INFO] Required instruments: {req_inst}")
 
+    # Check the wiring FIRST, before any prompts or instruments: anything inconsistent stops here
+    try:
+        active_wiring = resolve_wiring(wiring, dividers)
+    except ValueError as e:
+        print(f"\n[ERROR] Problem with the WIRING section of main.py: {e}")
+        sys.exit(1)
+    print(f"[INFO] Wiring: {active_wiring.describe()}")
+    if active_wiring.V_sd.kind != "sigout":
+        # TEMPORARY: the auxout-DC-bias arrangements are defined but not implemented yet
+        print(f"\n[INFO] The wiring '{wiring}' (DC bias from {active_wiring.V_sd.label}) is not implemented yet. "
+              f"Use wiring = \"standard\" for now.")
+        sys.exit(1)
+
     # Build the configuration interactively, only prompting for required instruments
-    config = build_config(required_instruments=required_instruments)
+    config = build_config(required_instruments=required_instruments, wiring=active_wiring)
 
     # Set up QCoDeS objects, initialise instruments and apply configuration
     station = initialise_station(required_instruments=req_inst)
@@ -197,7 +223,7 @@ if __name__ == "__main__":
     # Apply the lock-in configuration if the MFLI is required
     if "mfli" in req_inst:
         from core.setup_mfli import apply_lockin_config
-        apply_lockin_config(station, config)
+        apply_lockin_config(station, config, active_wiring)
     
     if "mips" in req_inst:
         from core.setup_mips import apply_mips_config

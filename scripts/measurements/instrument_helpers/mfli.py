@@ -33,24 +33,23 @@ def ramp_DC_offset_mfli(param, target_value: float, increment: float, pause_time
 
 def make_device_bias_parameter(mfli, mfli_config: MFLIConfig,
                                increment: float, pause_time: float,
-                               name: str = "V_sd") -> Parameter:
+                               divider: float, name: str = "V_sd") -> Parameter:
     """
     QCoDeS Parameter for the DC bias on sigout, in volts AT THE DEVICE.
 
-    Setting it ramps the sigout offset to (value * divider). `increment` is also in
-    device volts. Values the sigout can't produce within its configured range are
-    refused before anything is sent to the instrument.
+    Setting it ramps the sigout offset to (value * divider), with `divider` from the wiring.
+    `increment` is also in device volts. Values the sigout can't produce within its configured
+    range are refused before anything is sent to the instrument.
     """
     sigout = mfli.sigouts[0]
-    divider = mfli_config.sigout.divider
 
     # The DC offset and the AC excitation share the output range: |V_DC| + V_pk <= range (at the output).
     # Same calculation as the "Max DC bias at device" shown when configuring the MFLI.
     ac_on = not np.isclose(mfli_config.oscillator.frequency, 0.0)
-    max_device_bias = mfli_config.sigout.max_device_bias(ac_on)
+    max_device_bias = mfli_config.sigout.max_device_bias(ac_on, divider)
     if max_device_bias <= 0:
-        raise ValueError(f"Sigout range ({mfli_config.sigout.range} V) leaves no room for a DC offset "
-                         f"alongside the AC amplitude ({mfli_config.sigout.amplitude_output} Vpk at the output).")
+        raise ValueError(f"Sigout range ({mfli_config.sigout.range} V) leaves no room for a DC offset alongside the "
+                         f"AC amplitude ({mfli_config.sigout.amplitude_output(divider):.6g} Vpk at the output).")
 
     return Parameter(
         name=name,
@@ -75,10 +74,10 @@ def make_device_bias_parameter(mfli, mfli_config: MFLIConfig,
 BIAS_ZERO_TOL = 1e-4   # V at the sigout: an offset this small counts as "at 0"
 
 
-def bias_output_on(mfli, mfli_config: MFLIConfig) -> None:
+def bias_output_on(mfli, mfli_config: MFLIConfig, divider: float) -> None:
     """
     Switch the bias output on at 0 V DC, then enable the AC excitation (AC mode only).
-    Call BEFORE ramping V_sd to its first value.
+    Call BEFORE ramping V_sd to its first value. `divider`: the sigout divider from the wiring.
 
     - Output OFF with a leftover offset: the offset is set to 0 first (nothing reaches the device
       while the output is off), so switching on causes no step.
@@ -86,7 +85,6 @@ def bias_output_on(mfli, mfli_config: MFLIConfig) -> None:
       current offset, so there is no step either.
     """
     sigout = mfli.sigouts[0]
-    divider = mfli_config.sigout.divider
     offset = sigout.offset()
 
     if sigout.on():
@@ -302,7 +300,6 @@ class MFLIReadout:
         meta = {
             "mfli_mode": "DC" if self.is_dc else "AC",
             "mfli_input": self.input_type,
-            "sigout_divider": float(cfg.sigout.divider),
             "filter_time_constant": float(cfg.demod.filter_time_constant),
             "filter_order": int(cfg.demod.filter_order),
             "filter_settling_tc_multiple": float(cfg.demod.filter_settling_tc_multiple),
@@ -313,8 +310,8 @@ class MFLIReadout:
             meta["amp_sensitivity"] = float(self.amp_sensitivity)
         if not self.is_dc:
             meta["oscillator_frequency"] = float(cfg.oscillator.frequency)
-            meta["oscillator_amplitude_output"] = float(cfg.sigout.amplitude_output)
             meta["oscillator_amplitude_device"] = float(self.excitation_at_device)
+            # (sigout_divider and oscillator_amplitude_output depend on the wiring: see MFLIOutputs.metadata)
         return meta
 
     def as_multi_parameter(self, name: str = "mfli_readout") -> "MFLIReadoutMulti":
