@@ -3,8 +3,13 @@ from config.user_config import UserConfig
 
 def apply_mips_config(station, config: UserConfig) -> None:
     """
-    Safely pushes configuration settings from the Pydantic model 
-    to the MiPS hardware using zhinst-qcodes parameter mappings.
+    Safely pushes configuration settings from the Pydantic model
+    to the MiPS hardware using the QCoDeS Mercury iPS driver.
+
+    NOTE for future users: the QCoDeS iPS driver in this environment has been edited by hand to accept
+    a serial (USB) connection and a magnet with only a Z axis. Updating qcodes removes those edits.
+    See the comment above the `mips` entry in config/station_config.yaml for what was changed and why.
+    The iPS is expected to move under Proteox (oi.DECS) control eventually, replacing this driver.
     """
     # Make sure the MiPS is actually connected
     if "mips" not in station.components:

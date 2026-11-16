@@ -6,9 +6,25 @@ instruments:
       serial: "dev4324"
       host: "192.168.67.146"
       port: 8004
+  # ---------------------------------------------------------------------------------------------
+  # Mercury iPS (one-axis Z magnet), connected directly to the lab PC by USB/serial.
+  #
+  # !! This uses a LOCALLY MODIFIED copy of the QCoDeS driver (site-packages/qcodes/instrument_drivers/
+  #    oxford/MercuryiPS_VISA.py, edited July 2026). Two edits, both marked in that file:
+  #      1. The check that only allows a TCP/IP socket address ("...::7020::SOCKET") is commented out,
+  #         so the serial address below (ASRL3::INSTR) is accepted.
+  #      2. The creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except, because
+  #         only GRPZ exists on this magnet.
+  #    Updating qcodes, or creating a new conda environment, REPLACES that file and silently removes
+  #    both edits: the iPS will then refuse the serial address. Re-apply the two edits by hand.
+  #
+  # This is temporary: the iPS should eventually be controlled through the Proteox (oi.DECS) once its
+  # software is updated, and this direct connection will no longer be needed.
+  # Field limits are NOT set here: they come from config/mips_config.py (hard ceiling 8 T) and are
+  # enforced by measurements/instrument_helpers/mips.py.
+  # ---------------------------------------------------------------------------------------------
   mips:
     type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS  # MAY BE --> qcodes.instrument_drivers.oxford.MercuryiPS_VISA.OxfordMercuryiPS
     init:
       name: mips
-      address: "ASRL3::INSTR"  # MAY BE --> "ASRL4::INSTR"
-      # Pass field limits during initialisation
+      address: "ASRL3::INSTR"  # MAY BE --> "ASRL4::INSTR" (check in NI MAX / pyvisa if the USB port changes)
