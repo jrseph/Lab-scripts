@@ -57,6 +57,10 @@ wiring = "standard"                 # sigout = V_sd (DC offset + AC excitation);
 # ("aux_dc_add" needs only the sigout's: the added DC leaves through the sigout and its divider).
 dividers = {"sigout": 1000}
 
+# Current preamp on the signal input (e.g. SR570): its sensitivity in A/V. Change this whenever you change
+# the preamp gain. (Only used when the lock-in reads sigin; with currin the MFLI measures the current itself.)
+amp_sensitivity = 1e-7
+
 # For large voltage changes, we pause between successive steps.
 voltage_steps = {
     "gate_increment": 50e-3,  # V at the gate's auxout
@@ -200,7 +204,7 @@ if __name__ == "__main__":
 
     # Check the wiring FIRST, before any prompts or instruments: anything inconsistent stops here
     try:
-        active_wiring = resolve_wiring(wiring, dividers)
+        active_wiring = resolve_wiring(wiring, dividers, amp_sensitivity)
     except ValueError as e:
         print(f"\n[ERROR] Problem with the WIRING section of main.py: {e}")
         sys.exit(1)
@@ -208,6 +212,11 @@ if __name__ == "__main__":
 
     # Build the configuration interactively, only prompting for required instruments
     config = build_config(required_instruments=required_instruments, wiring=active_wiring)
+    if config.mfli is not None and "mfli" in req_inst and config.mfli.demod.input_type == "sigin" \
+            and active_wiring.amp_sensitivity is None:
+        print("\n[ERROR] The lock-in reads the signal input (sigin): set `amp_sensitivity` (the current preamp's "
+              "sensitivity, A/V) in the WIRING section of main.py.")
+        sys.exit(1)
 
     # Set up QCoDeS objects, initialise instruments and apply configuration
     station = initialise_station(required_instruments=req_inst)

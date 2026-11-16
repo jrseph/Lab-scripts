@@ -101,7 +101,7 @@ def run(station, exp,
     outputs.check_gate_before_start([*gate_array, end_gate_value])
 
     # --- Demodulated signal: X, Y, R, phase and I or dI/dV, all from one sample ---
-    readout = MFLIReadout(mfli, config.mfli)
+    readout = MFLIReadout(mfli, config.mfli, wiring.amp_sensitivity)
     settling_time = readout.settling_time
 
     # Register parameters with setpoints

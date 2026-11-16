@@ -60,9 +60,14 @@ class Wiring(BaseModel):
     V_g: Optional[Route] = None
     dividers: dict[str, float]
     preset: Optional[str] = None
+    # Current preamp on the signal input (e.g. SR570): its sensitivity in A/V. Part of "what is connected",
+    # but changing it (a knob) is NOT a re-cable, so the re-cabling check ignores it.
+    amp_sensitivity: Optional[float] = None
 
     @model_validator(mode="after")
     def _check(self) -> "Wiring":
+        if self.amp_sensitivity is not None and not self.amp_sensitivity > 0:
+            raise ValueError(f"amp_sensitivity must be > 0 (A/V), got {self.amp_sensitivity}.")
         if self.V_ac.kind != "sigout":
             raise ValueError("V_ac (the lock-in excitation) must be 'sigout': that is where the MFLI oscillator is.")
         if self.V_g is not None and self.V_g.kind != "aux":
@@ -100,6 +105,8 @@ class Wiring(BaseModel):
                 continue
             div = self.divider(role)
             parts.append(f"{role} = {route.label}" + (f" (/{div:g})" if div != 1 else ""))
+        if self.amp_sensitivity is not None:
+            parts.append(f"preamp {self.amp_sensitivity:g} A/V")
         return " | ".join(parts) + (f"   [preset: {self.preset}]" if self.preset else "   [custom]")
 
     def metadata(self) -> dict:
@@ -108,7 +115,8 @@ class Wiring(BaseModel):
             "wiring": self.describe(),
             "wiring_json": json.dumps({"roles": {r: getattr(self, r).label for r in ("V_sd", "V_ac", "V_g")
                                                  if getattr(self, r) is not None},
-                                       "dividers": self.dividers, "preset": self.preset}, separators=(",", ":")),
+                                       "dividers": self.dividers, "preset": self.preset,
+                                       "amp_sensitivity": self.amp_sensitivity}, separators=(",", ":")),
             "V_sd_output": self.V_sd.label,
             "V_sd_divider": self.divider("V_sd"),
             "V_ac_divider": self.divider("V_ac"),
@@ -120,10 +128,11 @@ class Wiring(BaseModel):
         return meta
 
 
-def resolve_wiring(wiring, dividers: dict) -> Wiring:
+def resolve_wiring(wiring, dividers: dict, amp_sensitivity: float | None = None) -> Wiring:
     """
     `wiring`: a preset name (config/wiring_presets.py) or a dict like {"V_sd": "sigout", "V_ac": "sigout", "V_g": "aux0"}.
     `dividers`: {"sigout": 1000, ...}, V at the output / V at the device, for each output used.
+    `amp_sensitivity`: current preamp sensitivity in A/V (needed when the demod reads the signal input, sigin).
     """
     preset = None
     if isinstance(wiring, str):
@@ -149,6 +158,7 @@ def resolve_wiring(wiring, dividers: dict) -> Wiring:
             V_g=Route.parse(roles["V_g"]) if roles.get("V_g") else None,
             dividers={str(k).lower(): float(v) for k, v in (dividers or {}).items()},
             preset=preset,
+            amp_sensitivity=amp_sensitivity,
         )
     except ValidationError as e:
         # Report pydantic's message as one plain sentence, without its internal details

@@ -71,7 +71,7 @@ def run(station, exp,
 
     # --- Demodulated signal: X, Y, R, phase and I or dI/dV, all from one sample ---
     # As ONE MultiParameter for dond; it also does the settling wait before each sample (4x at a line start)
-    readout = MFLIReadout(mfli, config.mfli)
+    readout = MFLIReadout(mfli, config.mfli, wiring.amp_sensitivity)
     settling_time = readout.settling_time
     readout_param = readout.as_multi_parameter()
 

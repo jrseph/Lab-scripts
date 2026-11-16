@@ -294,7 +294,7 @@ class MFLIReadout:
     so all the values in a row of the dataset belong to the same moment in time.
 
     Usage in a measurement script:
-        readout = MFLIReadout(mfli, config.mfli)
+        readout = MFLIReadout(mfli, config.mfli, wiring.amp_sensitivity)
         readout.register(meas, setpoints=(V_g,))
         ...
         datasaver.add_result((V_g, Vg), *readout.read())
@@ -307,14 +307,21 @@ class MFLIReadout:
       With currin, the demod already reads amps, so no amp_sensitivity is applied.
     """
 
-    def __init__(self, mfli, mfli_config: MFLIConfig):
+    def __init__(self, mfli, mfli_config: MFLIConfig, amp_sensitivity: float | None = None):
+        """`amp_sensitivity`: the current preamp's sensitivity in A/V (from main.py), needed when reading sigin."""
         self._demod = mfli.demods[0]
         self._cfg = mfli_config
 
         self.input_type = mfli_config.demod.input_type
         self.is_dc = bool(np.isclose(mfli_config.oscillator.frequency, 0.0))
         # V -> A conversion for an external current preamp on sigin. With currin the demod reads amps directly.
-        self.amp_sensitivity = mfli_config.sigin.amp_sensitivity if self.input_type == "sigin" else 1.0
+        if self.input_type == "sigin":
+            if amp_sensitivity is None or not amp_sensitivity > 0:
+                raise ValueError("The demodulator reads the signal input (sigin), so the current preamp's sensitivity "
+                                 "is needed: set `amp_sensitivity` (A/V) in the WIRING section of main.py.")
+            self.amp_sensitivity = float(amp_sensitivity)
+        else:
+            self.amp_sensitivity = 1.0
         self.excitation_at_device = mfli_config.sigout.amplitude_device  # V (amplitude, not RMS)
 
         if not self.is_dc and self.excitation_at_device == 0:

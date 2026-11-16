@@ -56,7 +56,8 @@ class SiginConfig(BaseModel):
     diff: bool = False
     imp50: bool = False
     scaling: float = 1.0
-    amp_sensitivity: float = 1e-9  # Current-to-voltage amplifier sensitivity in A/V
+    # The current preamp's sensitivity (A/V) is NOT stored here any more: it is set in main.py next to the
+    # wiring (`amp_sensitivity`), because it describes what is connected. (An old saved entry is ignored.)
 
 class CurrinConfig(BaseModel):
     range: float = 1.0
@@ -83,8 +84,8 @@ class MFLIConfig(BaseModel):
                 filter_time_constant=0.01, filter_settling_tc_multiple=5.0, sinc=False, rate=500.0
             ),
             sigout=SigoutConfig(amplitude_device=100e-3),  # 100 mV at the device; checked against the wiring's divider
-            sigin=SiginConfig(coupling="ac", scaling=1.0,   # preamp gain is handled in code (amp_sensitivity)
-                              range=1.0, diff=False, imp50=False, amp_sensitivity=1e-9),
+            sigin=SiginConfig(coupling="ac", scaling=1.0,   # preamp gain is handled in code (amp_sensitivity in main.py)
+                              range=1.0, diff=False, imp50=False),
             currin=CurrinConfig(),
         )
 
@@ -162,11 +163,11 @@ def build_mfli_config(last: Optional[MFLIConfig], wiring=None) -> MFLIConfig:
         sigin_diff     = prompt_user("Differential input? (y/n)", cfg.sigin.diff, bool)
         sigin_imp50    = prompt_user("50 Ω impedance? (y/n)", cfg.sigin.imp50, bool)
         sigin_scaling  = prompt_user("Scaling factor", cfg.sigin.scaling, float)
-        sigin_amp_sensitivity = prompt_user("Amplifier sensitivity (A/V)", cfg.sigin.amp_sensitivity, float)
+        if wiring is not None:
+            print(f"  Current preamp sensitivity: {wiring.amp_sensitivity} A/V  (set `amp_sensitivity` in main.py)")
         sigin_cfg  = SiginConfig(range=sigin_range, coupling=sigin_coupling,
                                  diff=sigin_diff, imp50=sigin_imp50,
-                                 scaling=sigin_scaling,
-                                 amp_sensitivity=sigin_amp_sensitivity)
+                                 scaling=sigin_scaling)
         currin_cfg = cfg.currin
     else:
         print("\n--- CURRIN ---")
