@@ -4,8 +4,8 @@ import numpy as np
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
-from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout,
-                                                  bias_output_on, bias_output_off, require_bias_zero)
+from measurements.instrument_helpers.mfli import (make_device_bias_parameter, make_gate_parameter, check_gate_before_start,
+                                                  MFLIReadout, bias_output_on, bias_output_off, require_bias_zero)
 from config.user_config import UserConfig
 from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
                            config_metadata, optional_station_metadata)
@@ -18,13 +18,17 @@ def run(station, exp,
         end_gate_value: float, hysteretic: bool,
         voltage_steps: dict,
         extra_metadata: dict,
-        config: UserConfig):
+        config: UserConfig,
+        device_limits: dict | None = None):
     """
     IV sweep: step the source-drain bias at a fixed gate voltage.
 
     Units:
       bias_array, voltage_steps["bias_increment"]  -> volts AT THE DEVICE (the sigout divider is applied for you)
       gate_value, end_gate_value, gate_increment    -> volts at the MFLI auxout
+
+    device_limits: e.g. {"V_g": (-6, 6)} from main.py. Every gate value is checked against it before
+    anything moves (default: the auxout's +/-10 V range).
     """
 
     gate_increment = voltage_steps.get("gate_increment", 100e-3)  # V
@@ -50,15 +54,16 @@ def run(station, exp,
     # =========================================
 
     # --- Sigout for bias voltage (device volts, range-checked) ---
-    sigout = mfli.sigouts[0]
     V_sd = make_device_bias_parameter(mfli, config.mfli, increment=bias_increment, pause_time=bias_pause)
     # Check the whole sweep fits within the sigout range BEFORE anything is ramped
     V_sd.validate(float(np.min(bias_array)))
     V_sd.validate(float(np.max(bias_array)))
 
-    # --- Auxout for gate voltage ---
-    auxout = mfli.auxouts[0]
+    # --- Auxout for gate voltage (within the device limits from main.py) ---
     # Gate voltage sits at a constant value, so doesn't need to be registered as a parameter, just added as metadata
+    V_g = make_gate_parameter(mfli, gate_increment, gate_pause, limits=(device_limits or {}).get("V_g"))
+    # Check the gate values against the limits, and that the gate isn't already outside them, BEFORE anything moves
+    check_gate_before_start(mfli, V_g, [gate_value, end_gate_value], increment=gate_increment, pause_time=gate_pause)
 
     # --- Demodulated signal: X, Y, R, phase and I or dI/dV, all from one sample ---
     readout = MFLIReadout(mfli, config.mfli)
@@ -76,6 +81,8 @@ def run(station, exp,
         "hysteretic": hysteretic,
         "V_g": float(gate_value),
         "V_g_end": float(end_gate_value),
+        "V_g_limit_low": V_g.limits[0],
+        "V_g_limit_high": V_g.limits[1],
         **ramp_metadata(voltage_steps),
         **readout.metadata(),
         **optional_station_metadata(station),   # e.g. field_at_start, only if that instrument is connected
@@ -93,7 +100,7 @@ def run(station, exp,
     # The gate is always 'outside' the bias: gate first, then bias on and up; at the end, bias down and off, then gate.
     try:
         # Ramp the gate first
-        ramp_DC_offset_mfli(auxout, gate_value, increment=gate_increment, pause_time=gate_pause)
+        V_g(gate_value)
 
         # Switch the bias output on (at 0 V DC, AC enabled if lock-in), then ramp to the starting value
         bias_output_on(mfli, config.mfli)
@@ -125,7 +132,7 @@ def run(station, exp,
     finally:
         def gate_to_end():
             require_bias_zero(mfli)   # only move the gate once the bias is at 0
-            ramp_DC_offset_mfli(auxout, end_gate_value, increment=gate_increment, pause_time=gate_pause)
+            V_g(end_gate_value)
 
         run_cleanup([
             ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
@@ -133,6 +140,3 @@ def run(station, exp,
             ("Ramp gate to end value", gate_to_end),
         ])
         print_metadata(full_metadata)
-
-
-

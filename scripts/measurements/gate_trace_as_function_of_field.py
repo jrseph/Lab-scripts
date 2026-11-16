@@ -5,8 +5,8 @@ from qcodes import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
-from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout,
-                                                  bias_output_on, bias_output_off, require_bias_zero)
+from measurements.instrument_helpers.mfli import (make_device_bias_parameter, make_gate_parameter, check_gate_before_start,
+                                                  MFLIReadout, bias_output_on, bias_output_off, require_bias_zero)
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from config.user_config import UserConfig
 from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
@@ -30,10 +30,14 @@ def run(station, exp,
 
         voltage_steps: dict,
         extra_metadata: dict,
-        config: UserConfig):
+        config: UserConfig,
+        device_limits: dict | None = None):
     """
     Gate traces at a series of magnetic fields: for each field (outer loop), sweep the gate (inner loop)
     at a fixed source-drain bias.
+
+    device_limits: e.g. {"V_g": (-6, 6)} from main.py. Every gate value is checked against it before
+    anything moves (default: the auxout's +/-10 V range).
 
     Units:
       bias_value, voltage_steps["bias_increment"]       -> volts AT THE DEVICE (the sigout divider is applied for you)
@@ -97,14 +101,10 @@ def run(station, exp,
     V_sd.validate(float(bias_value))
     # Bias voltage sits at a constant value, so doesn't need to be registered as a parameter, just added as metadata
 
-    # --- Auxout for gate voltage ---
-    auxout = mfli.auxouts[0]
-    V_g = Parameter(
-        name="V_g",
-        unit="V",
-        set_cmd = lambda v : ramp_DC_offset_mfli(auxout, v, increment=gate_increment, pause_time=gate_pause),
-        get_cmd = lambda : auxout.offset()
-    )
+    # --- Auxout for gate voltage (within the device limits from main.py) ---
+    V_g = make_gate_parameter(mfli, gate_increment, gate_pause, limits=(device_limits or {}).get("V_g"))
+    # Check the gate values against the limits, and that the gate isn't already outside them, BEFORE anything moves
+    check_gate_before_start(mfli, V_g, [*gate_array, end_gate_value], increment=gate_increment, pause_time=gate_pause)
 
     # --- Demodulated signal: X, Y, R, phase and I or dI/dV, all from one sample ---
     readout = MFLIReadout(mfli, config.mfli)
@@ -125,6 +125,8 @@ def run(station, exp,
         "field_z_end": float(end_field_value),
         **sweep_metadata("V_g", gate_array),        # V_g_min, V_g_max, V_g_points (inner loop)
         "V_g_end": float(end_gate_value),
+        "V_g_limit_low": V_g.limits[0],
+        "V_g_limit_high": V_g.limits[1],
         "gate_hysteretic": gate_hysteretic,
         "field_hysteretic": field_hysteretic,
         "field_pause": float(field_pause),

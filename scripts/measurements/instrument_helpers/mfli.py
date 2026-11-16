@@ -6,6 +6,7 @@ from qcodes import Parameter
 from qcodes.validators import Numbers
 
 from config.mfli_config import MFLIConfig
+from core.safety import UserAbort
 
 
 def ramp_DC_offset_mfli(param, target_value: float, increment: float, pause_time: float):
@@ -127,6 +128,94 @@ def bias_output_off(mfli) -> None:
         raise RuntimeError(f"{e} The AC excitation is off, but the bias output has been left ON to avoid "
                            f"a DC step at the device; ramp the offset to 0 by hand, then switch the output off.") from None
     sigout.on(False)
+
+
+# ======================================================================
+#     Gate (auxout DC offset), with the user's device limits
+# ======================================================================
+
+AUXOUT_RANGE = (-10.0, 10.0)   # V, hardware range of the MFLI auxiliary outputs
+
+
+class GateParameter(Parameter):
+    """A QCoDeS Parameter for a gate output that also remembers its (low, high) limits."""
+
+    def __init__(self, *args, limits: tuple[float, float], **kwargs):
+        super().__init__(*args, **kwargs)
+        self.limits = limits
+
+
+def make_gate_parameter(mfli, increment: float, pause_time: float,
+                        limits: tuple | None = None, aux_index: int = 0, name: str = "V_g") -> GateParameter:
+    """
+    QCoDeS Parameter for the gate voltage on an auxout, in V at the auxout.
+
+    Setting it ramps in steps of `increment` (pausing `pause_time` between steps). Values outside
+    `limits` (the user's device limits from main.py; default: the auxout's +/-10 V range) are refused
+    before anything is sent to the instrument.
+    """
+    lo, hi = limits if limits is not None else AUXOUT_RANGE
+    if not (AUXOUT_RANGE[0] <= lo < hi <= AUXOUT_RANGE[1]):
+        raise ValueError(f"Gate limits {limits} must satisfy {AUXOUT_RANGE[0]} <= low < high <= {AUXOUT_RANGE[1]} V.")
+    auxout = mfli.auxouts[aux_index]
+    return GateParameter(
+        name=name,
+        label="Gate voltage",
+        unit="V",
+        vals=Numbers(lo, hi),
+        set_cmd=lambda v: ramp_DC_offset_mfli(auxout, v, increment=increment, pause_time=pause_time),
+        get_cmd=lambda: auxout.offset(),
+        limits=(lo, hi),
+    )
+
+
+def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: float, pause_time: float,
+                            aux_index: int = 0) -> None:
+    """
+    Call BEFORE anything moves.
+
+    1. Every gate value the run will visit (`targets`, including the end value) must be within the
+       limits; otherwise the run is refused (ValueError) and nothing moves.
+    2. If the gate is ALREADY outside the limits (e.g. set by hand in LabOne), the run does not start
+       until that is resolved. The user can:
+         [r] ramp it to the nearest limit, following the usual rules (only with the bias at 0);
+         [m] fix it themselves (LabOne, by hand...), then press Enter to re-check;
+         [a] abort the run.
+    """
+    lo, hi = V_g.limits
+    targets = np.asarray(targets, dtype=float)
+    for value in (float(np.min(targets)), float(np.max(targets))):
+        try:
+            V_g.validate(value)
+        except ValueError:
+            raise ValueError(f"This run would set the gate to {value:g} V, outside your gate limits ({lo:g}, {hi:g}) V "
+                             f"(device_limits in main.py). Nothing has been moved.") from None
+
+    auxout = mfli.auxouts[aux_index]
+    current = auxout.offset()
+    while not (lo <= current <= hi):
+        nearest = min(max(current, lo), hi)
+        print(f"\n[WARNING] The gate (auxout {aux_index}) is currently at {current:.6g} V, OUTSIDE your gate limits "
+              f"({lo:g}, {hi:g}) V. The run will not start until this is resolved.")
+        print(f"  [r] ramp the gate to the nearest limit, {nearest:g} V (steps of {increment:g} V, bias must be at 0)\n"
+              f"  [m] I'll fix it myself (LabOne, by hand...), then re-check\n"
+              f"  [a] abort the run")
+        choice = input("Choose r / m / a: ").strip().lower()
+        if choice == "r":
+            try:
+                require_bias_zero(mfli)
+            except RuntimeError as e:
+                print(f"--> Can't ramp the gate now: {e} The gate is only moved with the bias at 0. Choose m or a.")
+                continue
+            logging.info(f"Ramping the gate from {current:.6g} V to {nearest:g} V...")
+            ramp_DC_offset_mfli(auxout, nearest, increment=increment, pause_time=pause_time)
+        elif choice == "m":
+            input("Fix the gate, then press Enter to re-check: ")
+        elif choice == "a":
+            raise UserAbort(f"gate at {current:.6g} V is outside the gate limits ({lo:g}, {hi:g}) V")
+        else:
+            print("--> Please type r, m or a.")
+        current = auxout.offset()
 
 
 # ======================================================================

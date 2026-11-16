@@ -50,7 +50,11 @@ from typing import Callable, Optional, Sequence, Tuple, Union
 Step = Union[Tuple[str, Callable[[], object]],
              Tuple[str, Callable[[], object], Optional[Callable[[], object]]]]
 
-_CLEANUP_MESSAGE = "\n[INFO] Cleaning up - please wait. Ctrl+C is ignored until the instruments are in a safe state."
+class UserAbort(Exception):
+    """The user chose to abort (e.g. at a safety prompt). main.py prints the reason and stops the run."""
+
+
+_CLEANUP_MESSAGE ="\n[INFO] Cleaning up - please wait. Ctrl+C is ignored until the instruments are in a safe state."
 
 # "pressed": set by every handler below whenever Ctrl+C is pressed, including presses that are ignored.
 # "cleanup_not_done": steps that run_cleanup could not complete during the current run().

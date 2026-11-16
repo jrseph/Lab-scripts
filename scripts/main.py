@@ -19,6 +19,7 @@ from qcodes.dataset import initialise_or_create_database_at, load_or_create_expe
 from core.utils import lin, log, symmetric_sweep
 from config.user_config import build_config
 from core.setup_station import initialise_station
+from core.safety import UserAbort
 
 required_instruments = set()
 
@@ -47,6 +48,12 @@ voltage_steps = {
     "gate_pause": 50e-3,      # s
     "bias_increment": 1e-3,   # V AT DEVICE (= 1 V steps at the sigout with a 1000:1 divider)
     "bias_pause": 50e-3,      # s
+}
+
+# Device safety limits. Before anything moves, every gate value a measurement will visit (including its
+# end value) is checked against these, and a gate that is already outside them must be dealt with first.
+device_limits = {
+    "V_g": (-6.0, 6.0),   # V at the MFLI auxout. SET FOR YOUR DEVICE, e.g. dielectric breaks down ~8 V -> 6 V
 }
 
 extra_metadata = {
@@ -86,7 +93,7 @@ def run_iv_sweep(station, exp, config):
     gate_value = gate_value_away  # V, single value
     end_gate_value = 2.5  # V, single value <-- to be held constant after the sweep
     hysteretic=False
-    __run_iv_sweep__(station, exp, bias_array, gate_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
+    __run_iv_sweep__(station, exp, bias_array, gate_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config)
 
 # -------- Gate trace/transfer curve --------
 # from measurements.gate_trace import run as __run_gate_trace__
@@ -96,7 +103,7 @@ def run_iv_sweep(station, exp, config):
 #     bias_value = 5e-6  # V AT DEVICE, single value
 #     end_gate_value = 2.8  # V, single value <-- to be held constant after the sweep
 #     hysteretic=False
-#     __run_gate_trace__(station, exp, gate_array, bias_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
+#     __run_gate_trace__(station, exp, gate_array, bias_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config)
 
 # -------- Charge stability diagram --------
 # from measurements.charge_stability import run as __run_charge_stability__
@@ -105,7 +112,7 @@ def run_iv_sweep(station, exp, config):
 #     bias_array = lin(-1.2e-3, +0.8e-3, 21)  # V AT DEVICE, array (inner loop)
 #     gate_array = lin(2.80,    2.90,    201)  # V at MFLI auxout, array (outer loop)
 #     end_gate_value = 0  # V, single value <-- to be held constant after the sweep
-#     __run_charge_stability__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, extra_metadata=extra_metadata, config=config)
+#     __run_charge_stability__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config)
 
 
 # =======================================================================
@@ -143,7 +150,7 @@ def run_iv_sweep(station, exp, config):
 #     __run_gate_trace_as_function_of_field__(station, exp,
 #                                             field_array=field_array, end_field_value=end_field_value, field_pause=field_pause, field_hysteretic=field_hysteretic,
 #                                             gate_array=gate_array, end_gate_value=end_gate_value, gate_hysteretic=gate_hysteretic,
-#                                             bias_value=bias_value, voltage_steps=voltage_steps,
+#                                             bias_value=bias_value, voltage_steps=voltage_steps, device_limits=device_limits,
 #                                             extra_metadata=extra_metadata, config=config)
 
 
@@ -212,6 +219,9 @@ if __name__ == "__main__":
             gate_trace_as_function_of_field(station, exp, config)
     except KeyboardInterrupt:
         print("\n[INFO] Run aborted by user (Ctrl+C): remaining measurements skipped.")
+        sys.exit(1)
+    except UserAbort as e:
+        print(f"\n[INFO] Run aborted by user ({e}): remaining measurements skipped.")
         sys.exit(1)
     finally:
         # Printed whether the run completed, was stopped, or failed

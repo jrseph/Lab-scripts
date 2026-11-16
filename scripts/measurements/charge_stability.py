@@ -1,12 +1,11 @@
 import time
 import logging
 import numpy as np
-from qcodes import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
-from measurements.instrument_helpers.mfli import (ramp_DC_offset_mfli, make_device_bias_parameter, MFLIReadout,
-                                                  bias_output_on, bias_output_off, require_bias_zero)
+from measurements.instrument_helpers.mfli import (make_device_bias_parameter, make_gate_parameter, check_gate_before_start,
+                                                  MFLIReadout, bias_output_on, bias_output_off, require_bias_zero)
 from config.user_config import UserConfig
 from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
                            config_metadata, optional_station_metadata)
@@ -18,13 +17,17 @@ def run(station, exp,
         bias_array: np.ndarray, gate_array: np.ndarray,
         end_gate_value: float, voltage_steps: dict,
         extra_metadata: dict,
-        config: UserConfig):
+        config: UserConfig,
+        device_limits: dict | None = None):
     """
     Charge stability diagram: for each gate voltage (outer loop), sweep the source-drain bias (inner loop).
 
     Units:
       bias_array, voltage_steps["bias_increment"]       -> volts AT THE DEVICE (the sigout divider is applied for you)
       gate_array, end_gate_value, gate_increment         -> volts at the MFLI auxout
+
+    device_limits: e.g. {"V_g": (-6, 6)} from main.py. Every gate value is checked against it before
+    anything moves (default: the auxout's +/-10 V range).
     """
 
     gate_increment = voltage_steps.get("gate_increment", 100e-3)  # V
@@ -54,14 +57,10 @@ def run(station, exp,
     V_sd.validate(float(np.min(bias_array)))
     V_sd.validate(float(np.max(bias_array)))
 
-    # --- Auxout for gate voltage ---
-    auxout = mfli.auxouts[0]
-    V_g = Parameter(
-        name="V_g",
-        unit="V",
-        set_cmd = lambda v : ramp_DC_offset_mfli(auxout, v, increment=gate_increment, pause_time=gate_pause),
-        get_cmd = lambda : auxout.offset()
-    )
+    # --- Auxout for gate voltage (within the device limits from main.py) ---
+    V_g = make_gate_parameter(mfli, gate_increment, gate_pause, limits=(device_limits or {}).get("V_g"))
+    # Check the gate values against the limits, and that the gate isn't already outside them, BEFORE anything moves
+    check_gate_before_start(mfli, V_g, [*gate_array, end_gate_value], increment=gate_increment, pause_time=gate_pause)
 
     # --- Demodulated signal: X, Y, R, phase and I or dI/dV, all from one sample ---
     readout = MFLIReadout(mfli, config.mfli)
@@ -79,6 +78,8 @@ def run(station, exp,
         **sweep_metadata("V_sd", bias_array),   # V_sd_min, V_sd_max, V_sd_points (V at device, inner loop)
         **sweep_metadata("V_g", gate_array),    # V_g_min, V_g_max, V_g_points (outer loop)
         "V_g_end": float(end_gate_value),
+        "V_g_limit_low": V_g.limits[0],
+        "V_g_limit_high": V_g.limits[1],
         **ramp_metadata(voltage_steps),
         **readout.metadata(),
         **optional_station_metadata(station),   # e.g. field_at_start, only if that instrument is connected
@@ -96,7 +97,7 @@ def run(station, exp,
     # The gate is always 'outside' the bias: gate first, then bias on and up; at the end, bias down and off, then gate.
     try:
         # Ramp the gate first
-        ramp_DC_offset_mfli(auxout, gate_array[0], increment=gate_increment, pause_time=gate_pause)
+        V_g(gate_array[0])
 
         # Switch the bias output on (at 0 V DC, AC enabled if lock-in), then ramp to the starting value
         bias_output_on(mfli, config.mfli)
