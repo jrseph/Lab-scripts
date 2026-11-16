@@ -7,6 +7,7 @@ Measurement scripts use this instead of choosing outputs themselves:
     V_sd, V_g = outputs.V_sd, outputs.V_g          # QCoDeS parameters, whichever outputs play these roles
     outputs.check_gate_before_start([...])         # gate limits, before anything moves
     ...
+    outputs.prepare()                                         # first, before anything else moves
     V_g(first_gate); outputs.bias_on(); V_sd(first_bias)      # gate outside the bias
     ...
     finally:
@@ -14,13 +15,24 @@ Measurement scripts use this instead of choosing outputs themselves:
 
 So a new wiring arrangement (or, later, a different instrument as the gate) needs no change to the
 measurement scripts.
+
+Where the DC bias comes from (wiring.V_sd.kind):
+  "sigout"   the sigout's DC offset, together with the AC (wiring "standard")
+  "aux"      an auxout, summed EXTERNALLY with the divided sigout AC ("aux_dc_external"); the sigout
+             carries only the AC, so its DC offset is kept at 0
+  "aux_add"  an auxout cabled into Aux In 1 and ADDED onto the sigout by the MFLI ("aux_dc_add");
+             the sigout's own DC offset is kept at 0. Whether the added DC still reaches the device
+             with the sigout switched off is not assumed: the aux DC is always ramped, never jumped.
 """
+
+import logging
 
 import numpy as np
 
 from config.mfli_config import MFLIConfig
 from config.wiring import Wiring
-from measurements.instrument_helpers.mfli import (GateParameter, make_device_bias_parameter, make_gate_parameter,
+from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, GateParameter, make_device_bias_parameter,
+                                                  make_aux_bias_parameter, make_gate_parameter,
                                                   check_gate_before_start, bias_output_on, bias_output_off,
                                                   require_bias_zero)
 
@@ -32,6 +44,8 @@ class MFLIOutputs:
         self.wiring = wiring
         self._cfg = mfli_config
         self.ac_on = not np.isclose(mfli_config.oscillator.frequency, 0.0)
+        self.kind = wiring.V_sd.kind
+        self._sigout = mfli.sigouts[0]
 
         self.gate_increment = voltage_steps.get("gate_increment", 100e-3)   # V
         self.gate_pause = voltage_steps.get("gate_pause", 50e-3)            # s
@@ -39,17 +53,22 @@ class MFLIOutputs:
         bias_increment = voltage_steps["bias_increment"]                    # V at device
         bias_pause = voltage_steps.get("bias_pause", 50e-3)                 # s
 
-        if wiring.V_sd.kind != "sigout":
-            raise NotImplementedError(f"DC bias from {wiring.V_sd.label!r} is not implemented yet. "
-                                      f"Use the 'standard' wiring (V_sd on the sigout) for now.")
-
-        # The AC excitation must fit in the sigout range on its own (|V_DC| + V_pk is checked by V_sd)
+        # The AC excitation must fit in the sigout range on its own (with the DC on the sigout, |V_DC| + V_pk
+        # is checked by V_sd; with the DC on an auxout, the sigout only carries the AC)
         if self.ac_on:
             mfli_config.sigout.check_amplitude_fits(wiring.divider("V_ac"))
 
-        # --- V_sd: DC offset on the sigout, in volts AT THE DEVICE ---
-        self.V_sd = make_device_bias_parameter(mfli, mfli_config, increment=bias_increment, pause_time=bias_pause,
-                                               divider=wiring.divider("V_sd"))
+        # --- V_sd, in volts AT THE DEVICE ---
+        if self.kind == "sigout":
+            self.V_sd = make_device_bias_parameter(mfli, mfli_config, increment=bias_increment, pause_time=bias_pause,
+                                                   divider=wiring.divider("V_sd"))
+            self._dc_aux = None
+        else:
+            self._dc_aux = mfli.auxouts[wiring.V_sd.aux_index]
+            self.V_sd = make_aux_bias_parameter(mfli, wiring.V_sd.aux_index, increment=bias_increment,
+                                                pause_time=bias_pause, divider=wiring.divider("V_sd"))
+            # The sigout must carry no DC of its own in these wirings: refuse NOW, before anything moves
+            self._sigout_dc_must_be_zero()
 
         # --- V_g: an auxout, within the device limits ---
         self._V_g = None
@@ -67,21 +86,93 @@ class MFLIOutputs:
     def check_gate_before_start(self, targets) -> None:
         """Gate limits for every gate value of the run (incl. the end value), before anything moves."""
         check_gate_before_start(self.mfli, self.V_g, targets, increment=self.gate_increment,
-                                pause_time=self.gate_pause, aux_index=self.wiring.V_g.aux_index)
+                                pause_time=self.gate_pause, aux_index=self.wiring.V_g.aux_index,
+                                bias_zero_check=self.require_bias_zero)
+
+    # ---------------------------------------------------------------- switching on and off
+
+    def _sigout_dc_must_be_zero(self) -> None:
+        """With the DC bias on an auxout, the sigout must carry no DC of its own while it is on."""
+        if self._sigout.on() and abs(self._sigout.offset()) > BIAS_ZERO_TOL:
+            raise RuntimeError(f"The sigout is ON with a DC offset of {self._sigout.offset():.6g} V, but in this "
+                               f"wiring ({self.wiring.V_sd.label} carries the DC bias) the sigout must carry no DC. "
+                               f"Ramp it to 0 first (e.g. run make_safe.py).")
+
+    def prepare(self) -> None:
+        """
+        Call FIRST in the measurement (before the gate moves).
+
+        "aux_dc_add" with the sigout off: a DC left on the aux may or may not reach the device (it depends on
+        whether the MFLI's adder is cut by the sigout switch, which isn't assumed), so it is ramped to 0
+        before the gate moves. In every other case the bias is carried on from wherever it is.
+        """
+        if self.kind == "aux_add" and not self._sigout.on() and abs(self._dc_aux.offset()) > BIAS_ZERO_TOL:
+            logging.info(f"Ramping {self.wiring.V_sd.label} ({self._dc_aux.offset():.6g} V, left over) to 0 V "
+                         f"before the gate moves.")
+            self.V_sd(0.0)
 
     def bias_on(self) -> None:
-        """Switch the bias output on at 0 V DC (AC enabled in lock-in mode). Call BEFORE ramping V_sd up."""
-        bias_output_on(self.mfli, self._cfg, divider=self.wiring.divider("V_sd"))
+        """Get the bias path ready, at 0 V DC, with the AC enabled in lock-in mode. Call BEFORE ramping V_sd up."""
+        s = self._sigout
+        if self.kind == "sigout":
+            bias_output_on(self.mfli, self._cfg, divider=self.wiring.divider("V_sd"))
+            return
+
+        self._sigout_dc_must_be_zero()
+        if self.kind == "aux":
+            # External summing: the DC is on the auxout (no switch: ramping V_sd does it); the sigout only
+            # carries the AC, so it is only needed in lock-in mode.
+            if self.ac_on:
+                if not s.on():
+                    if abs(s.offset()) > BIAS_ZERO_TOL:
+                        s.offset(0.0)          # output off: nothing reaches the device
+                    s.on(True)
+                s.enables[0].value(True)
+            return
+
+        # "aux_add": the aux DC is added onto the sigout. Never let the aux DC jump: if it isn't at 0 with the
+        # sigout off, ramp it to 0 BEFORE switching the sigout on (safe whether or not the adder is switched).
+        if s.on():
+            if abs(self._dc_aux.offset()) > BIAS_ZERO_TOL:
+                logging.warning(f"The sigout is already ON with {self._dc_aux.offset():.6g} V on "
+                                f"{self.wiring.V_sd.label} ({self.V_sd():.6g} V at the device). Carrying on from there.")
+        else:
+            if abs(s.offset()) > BIAS_ZERO_TOL:
+                s.offset(0.0)                  # output off: the sigout's own offset doesn't reach the device
+            if abs(self._dc_aux.offset()) > BIAS_ZERO_TOL:
+                logging.info(f"Ramping {self.wiring.V_sd.label} to 0 V before switching the sigout on.")
+                self.V_sd(0.0)
+            s.on(True)
+        if self.ac_on:
+            s.enables[0].value(True)
 
     def bias_off(self) -> None:
-        """AC off, then the bias output off (only if the DC is at 0). Call AFTER ramping V_sd to 0."""
-        bias_output_off(self.mfli)
+        """AC off, then the sigout off (only with no DC on the bias path). Call AFTER ramping V_sd to 0."""
+        if self.kind == "sigout":
+            bias_output_off(self.mfli)
+            return
+        s = self._sigout
+        s.enables[0].value(False)              # AC excitation off
+        try:
+            self.require_bias_zero()
+        except RuntimeError as e:
+            raise RuntimeError(f"{e} The AC excitation is off, but the sigout has been left as it is to avoid a "
+                               f"DC step at the device; ramp the DC to 0 by hand, then switch the sigout off.") from None
+        s.on(False)
 
     def require_bias_zero(self) -> None:
-        require_bias_zero(self.mfli)
+        """Raise if any DC is on the bias path (used to keep the gate 'outside' the bias)."""
+        if self.kind == "sigout":
+            require_bias_zero(self.mfli)
+            return
+        dc = self._dc_aux.offset()
+        if abs(dc) > BIAS_ZERO_TOL:
+            raise RuntimeError(f"The DC bias output {self.wiring.V_sd.label} is at {dc:.6g} V, not 0.")
+        if abs(self._sigout.offset()) > BIAS_ZERO_TOL:
+            raise RuntimeError(f"The sigout has a DC offset of {self._sigout.offset():.6g} V, not 0.")
 
     def safe_exit_steps(self, end_gate_value: float | None = None) -> list:
-        """The run_cleanup steps for these outputs: bias to 0 -> bias off -> gate to its end value."""
+        """The run_cleanup steps for these outputs: bias to 0 -> bias output off -> gate to its end value."""
         steps = [
             ("Ramp bias to 0 V",       lambda: self.V_sd(0.0)),
             ("Switch bias output off", self.bias_off),
@@ -96,6 +187,8 @@ class MFLIOutputs:
     def metadata(self) -> dict:
         """Wiring and the output-side values that depend on it."""
         meta = self.wiring.metadata()
+        meta["dc_bias_route"] = {"sigout": "sigout offset", "aux": "auxout, summed externally",
+                                 "aux_add": "auxout via Aux In 1, added inside the MFLI"}[self.kind]
         if self.ac_on:
             meta["oscillator_amplitude_output"] = float(self._cfg.sigout.amplitude_output(self.wiring.divider("V_ac")))
         return meta

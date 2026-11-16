@@ -168,7 +168,7 @@ def make_gate_parameter(mfli, increment: float, pause_time: float,
 
 
 def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: float, pause_time: float,
-                            aux_index: int = 0) -> None:
+                            aux_index: int = 0, bias_zero_check=None) -> None:
     """
     Call BEFORE anything moves.
 
@@ -179,7 +179,9 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
          [r] ramp it to the nearest limit, following the usual rules (only with the bias at 0);
          [m] fix it themselves (LabOne, by hand...), then press Enter to re-check;
          [a] abort the run.
+    `bias_zero_check`: raises if the DC bias isn't at 0 (from the wiring; default: the sigout offset).
     """
+    bias_zero_check = bias_zero_check or (lambda: require_bias_zero(mfli))
     lo, hi = V_g.limits
     targets = np.asarray(targets, dtype=float)
     for value in (float(np.min(targets)), float(np.max(targets))):
@@ -201,7 +203,7 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
         choice = input("Choose r / m / a: ").strip().lower()
         if choice == "r":
             try:
-                require_bias_zero(mfli)
+                bias_zero_check()
             except RuntimeError as e:
                 print(f"--> Can't ramp the gate now: {e} The gate is only moved with the bias at 0. Choose m or a.")
                 continue
@@ -214,6 +216,72 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
         else:
             print("--> Please type r, m or a.")
         current = auxout.offset()
+
+
+# ======================================================================
+#     DC bias from an auxout (wirings "aux_dc_external" and "aux_dc_add")
+# ======================================================================
+
+def make_aux_bias_parameter(mfli, aux_index: int, increment: float, pause_time: float,
+                            divider: float, name: str = "V_sd") -> Parameter:
+    """
+    QCoDeS Parameter for a DC bias on an auxout, in volts AT THE DEVICE.
+
+    Setting it ramps the auxout offset to (value * divider), in steps of (increment * divider);
+    `increment` is in device volts, `divider` is the DC path's divider from the wiring (for "add":
+    the sigout's). Values beyond the auxout's +/-10 V range are refused before anything is sent.
+    """
+    auxout = mfli.auxouts[aux_index]
+    max_device_bias = AUXOUT_RANGE[1] / divider
+    return Parameter(
+        name=name,
+        label="Source-drain bias (at device)",
+        unit="V",
+        vals=Numbers(-max_device_bias, max_device_bias),
+        set_cmd=lambda v: ramp_DC_offset_mfli(auxout, v * divider,
+                                              increment=increment * divider, pause_time=pause_time),
+        get_cmd=lambda: auxout.offset() / divider,
+    )
+
+
+def _aux_is_manual(auxout) -> bool:
+    """True if the auxout is in manual mode (zhinst-toolkit may return an enum, an int or a string)."""
+    value = auxout.outputselect()
+    if isinstance(value, str):
+        return value.strip().lower() in ("manual", "-1")
+    return int(value) == -1
+
+
+def take_manual_control(mfli, aux_index: int) -> None:
+    """
+    Put an auxout in manual mode (needed for any role), without letting its output jump.
+
+    LabOne starts the auxouts on demodulator signals. In that mode the output is
+    (signal + preoffset) x scale + offset, so it can't be handed over without a jump in general.
+    The switch is therefore only made automatically if the present output, the stored manual offset
+    and the preoffset are all ~0 V (nothing can jump); otherwise this raises and asks for it to be done
+    in LabOne. Afterwards the output is read back to confirm it is still ~0 V.
+    """
+    auxout = mfli.auxouts[aux_index]
+    if _aux_is_manual(auxout):
+        return
+    ask = f"Set aux{aux_index} to manual, 0 V, in LabOne (Aux tab), then run again."
+    try:
+        present, stored, preoffset = float(auxout.value()), float(auxout.offset()), float(auxout.preoffset())
+    except Exception as e:
+        raise RuntimeError(f"aux{aux_index} is in demodulator mode and its state could not be read "
+                           f"({type(e).__name__}: {e}). {ask}") from None
+    if max(abs(present), abs(stored), abs(preoffset)) > BIAS_ZERO_TOL:
+        raise RuntimeError(f"aux{aux_index} is in demodulator mode, outputting {present:.6g} V (manual offset "
+                           f"{stored:.6g} V, preoffset {preoffset:.6g} V): switching it to manual now could make it "
+                           f"jump. {ask}")
+    logging.info(f"Switching aux{aux_index} from demodulator mode to manual (output, offset and preoffset all ~0 V).")
+    auxout.outputselect("manual")
+    auxout.scale(1)
+    after = float(auxout.value())
+    if abs(after) > BIAS_ZERO_TOL:
+        raise RuntimeError(f"aux{aux_index} reads {after:.6g} V after switching to manual (expected ~0 V). "
+                           f"Check it in LabOne before going on.")
 
 
 # ======================================================================

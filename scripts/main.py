@@ -47,12 +47,14 @@ experiment_name = "October_2026_CBT"
 # What each MFLI output is connected to RIGHT NOW. Change this when you re-cable.
 # Presets (and how to add your own) are in config/wiring_presets.py.
 wiring = "standard"                 # sigout = V_sd (DC offset + AC excitation); aux0 = V_g
-# wiring = "aux_dc_external"        # aux0 = V_sd DC, divided sigout = AC, summed externally; aux1 = V_g  (NOT YET IMPLEMENTED)
-# wiring = "aux_dc_add"             # aux0 -> Aux In 1, added onto the sigout by the MFLI; aux1 = V_g     (NOT YET IMPLEMENTED)
+# wiring = "aux_dc_external"        # aux0 = V_sd DC + divided sigout = AC, summed externally; aux1 = V_g
+# wiring = "aux_dc_add"             # aux0 cabled into Aux In 1, added onto the sigout by the MFLI; aux1 = V_g
 # wiring = {"V_sd": "sigout", "V_ac": "sigout", "V_g": "aux1"}   # ...or write the roles out yourself
 
 # Divider on each output that carries V_sd or V_ac: V at the output / V at the device (1 = no divider).
 # Required for those outputs, so a missing divider can never silently put the wrong voltage on the device.
+# For external summing, give each path's EFFECTIVE ratio through the summing box, e.g. {"sigout": 1e5, "aux0": 2}
+# ("aux_dc_add" needs only the sigout's: the added DC leaves through the sigout and its divider).
 dividers = {"sigout": 1000}
 
 # For large voltage changes, we pause between successive steps.
@@ -203,11 +205,6 @@ if __name__ == "__main__":
         print(f"\n[ERROR] Problem with the WIRING section of main.py: {e}")
         sys.exit(1)
     print(f"[INFO] Wiring: {active_wiring.describe()}")
-    if active_wiring.V_sd.kind != "sigout":
-        # TEMPORARY: the auxout-DC-bias arrangements are defined but not implemented yet
-        print(f"\n[INFO] The wiring '{wiring}' (DC bias from {active_wiring.V_sd.label}) is not implemented yet. "
-              f"Use wiring = \"standard\" for now.")
-        sys.exit(1)
 
     # Build the configuration interactively, only prompting for required instruments
     config = build_config(required_instruments=required_instruments, wiring=active_wiring)

@@ -143,6 +143,8 @@ def run(station, exp,
 
     completed = False
     try:
+        outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
+
         # Ramp the magnet to the first field value, then wait for the fridge to recover
         logging.info(f"Ramping field to the starting value {field_array[0]} T...")
         B_z(field_array[0])

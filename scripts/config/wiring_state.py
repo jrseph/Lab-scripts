@@ -52,6 +52,7 @@ def load_record() -> tuple[Optional[WiringRecord], str]:
         if data.get("computer") != this_computer():
             return None, f"the saved record was made on another computer ({data.get('computer')!r})"
         wiring = resolve_wiring(data["roles"], data["dividers"])
+        wiring.preset = data.get("preset")
         return WiringRecord(wiring, data.get("voltage_steps") or {}, str(data.get("confirmed", "?")),
                             data["computer"]), ""
     except Exception as e:
@@ -68,6 +69,7 @@ def save_record(wiring: Wiring, voltage_steps: dict, confirmed: Optional[str] = 
         "confirmed": confirmed or datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "roles": {r: getattr(wiring, r).label for r in ("V_sd", "V_ac", "V_g") if getattr(wiring, r) is not None},
         "dividers": dict(wiring.dividers),
+        "preset": wiring.preset,
         "voltage_steps": {k: float(v) for k, v in voltage_steps.items()},
     }
     with open(path, "w") as f:

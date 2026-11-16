@@ -131,6 +131,10 @@ def build_mfli_config(last: Optional[MFLIConfig], wiring=None) -> MFLIConfig:
     if wiring is not None and wiring.V_sd.kind == "sigout":
         print(f"  -> Max DC bias at device: ±{sigout_cfg.max_device_bias(ac_on, wiring.divider('V_sd')):.4g} V  "
               f"(|V_DC| + V_pk <= {sigout_cfg.range} V at the output{'' if ac_on else '; AC output off in DC mode'})")
+    elif wiring is not None:
+        # DC bias from an auxout: limited by the auxout's +/-10 V range and its path's divider
+        print(f"  -> Max DC bias at device: ±{10.0 / wiring.divider('V_sd'):.4g} V  "
+              f"({wiring.V_sd.label}: +/-10 V, divider {wiring.divider('V_sd'):g})")
 
     # --- Demodulator ---
     print("\n--- DEMODULATOR ---")

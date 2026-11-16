@@ -91,6 +91,8 @@ def run(station, exp,
     # Ctrl+C is NOT caught here: the cleanup runs, then main.py stops the whole run.
     # The gate is always 'outside' the bias: gate first, then bias on and up; at the end, bias down and off, then gate.
     try:
+        outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
+
         # Ramp the gate first
         V_g(gate_array[0])
 

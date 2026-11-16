@@ -1,15 +1,20 @@
 import logging
 import numpy as np
 from config.user_config import UserConfig
-from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL
+from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, take_manual_control
 
 
-def _is_floating(node) -> bool:
-    """Read a sigin/currin 'float' node (zhinst-toolkit may return an enum, an int or a string)."""
+def _reads_on(node) -> bool:
+    """Read an on/off node (zhinst-toolkit may return an enum, an int, a bool or a string)."""
     value = node()
     if isinstance(value, str):
         return value.strip().lower() in ("on", "1", "true")
     return bool(int(value))
+
+
+def _is_floating(node) -> bool:
+    """Read a sigin/currin 'float' node."""
+    return _reads_on(node)
 
 
 def apply_input_float(mfli, want_float: bool) -> None:
@@ -91,7 +96,6 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     for i in range(4):
         sigout.enables[i].value(False)
         sigout.amplitudes[i].value(0)
-    sigout.add(False)
     sigout.diff(config.mfli.sigout.diff)
     sigout.imp50(config.mfli.sigout.imp50)
     sigout.range(config.mfli.sigout.range)
@@ -104,12 +108,26 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     osc.freq(config.mfli.oscillator.frequency)
 
 
-    # -------- Auxout settings (the gate's auxout, from the wiring) --------
-    if wiring.V_g is not None:
-        logging.info(f"Applying auxiliary output settings (gate on aux{wiring.V_g.aux_index})")
-        gate_auxout = mfli.auxouts[wiring.V_g.aux_index]
-        gate_auxout.outputselect("manual")
-        gate_auxout.scale(1)
+    # -------- Auxout settings: every auxout with a role must be in manual mode --------
+    # LabOne starts them on demodulator signals; take_manual_control only switches one automatically if
+    # nothing can jump, otherwise it stops and asks for it to be done in LabOne.
+    role_auxes = sorted({r.aux_index for r in (wiring.V_sd, wiring.V_g) if r is not None and r.kind != "sigout"})
+    for i in role_auxes:
+        logging.info(f"Applying auxiliary output settings (aux{i}: manual mode)")
+        take_manual_control(mfli, i)
+
+    # -------- 'add': Aux In 1 added onto the sigout, only for the "aux_dc_add" wiring --------
+    # Changing it while the sigout is on could make the device's bias jump, so that is refused.
+    want_add = wiring.V_sd.kind == "aux_add"
+    try:
+        add_now = _reads_on(sigout.add)
+    except Exception:
+        add_now = None
+    if add_now is not None and add_now != want_add and sigout.on():
+        raise RuntimeError(f"The sigout 'add' setting needs to change ({'on' if add_now else 'off'} -> "
+                           f"{'on' if want_add else 'off'}) for this wiring, but the sigout is ON. Switch it off "
+                           f"first (e.g. run make_safe.py), then run again.")
+    sigout.add(want_add)
 
     # -------- Input grounding (sigin AND currin share it) --------
     apply_input_float(mfli, config.mfli.inputs_float)
