@@ -220,6 +220,17 @@ if __name__ == "__main__":
         sample_name=sample_name
     )
 
+    # Check the cables match the wiring above, BEFORE any MFLI setting is changed. If the wiring changed
+    # since it was last confirmed on this PC, the outputs involved are made safe and you re-cable.
+    if "mfli" in req_inst:
+        from measurements.instrument_helpers.rewiring import check_wiring
+        try:
+            check_wiring(station.mfli, active_wiring, voltage_steps)
+        except (UserAbort, KeyboardInterrupt) as e:
+            print(f"\n[INFO] Run aborted before any measurement ({e or 'Ctrl+C'}). "
+                  f"Check the MFLI outputs before touching any cables.")
+            sys.exit(1)
+
     # Apply the lock-in configuration if the MFLI is required
     if "mfli" in req_inst:
         from core.setup_mfli import apply_lockin_config

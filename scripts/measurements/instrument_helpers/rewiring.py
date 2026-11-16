@@ -1,0 +1,286 @@
+"""
+Re-cabling safety for the MFLI outputs.
+
+check_wiring() runs at the start of every main.py run (after connecting to the MFLI, before any
+setting is changed). It compares the wiring in main.py with the wiring last CONFIRMED on this PC:
+
+  - unchanged:  one line, nothing else happens;
+  - changed:    shows before/now, reads every output LIVE, makes the outputs whose role changes safe
+                (DC ramped to 0, sigout off) before any cable is touched, tells you what to re-cable,
+                and waits for you to type 'rewired';
+  - unknown (first run on this PC, or a record from another computer): shows the wiring and the live
+                outputs, and asks whether the cables already match ([c]) or you need to re-cable ([r]).
+
+Rules, as for the measurements:
+  - output voltages are always read from the instrument, never assumed;
+  - each ramp uses the most cautious step size of what that output WAS and WILL BE
+    (unknown: the smallest configured step, as output volts);
+  - the gate stays 'outside' the bias: bias outputs go to 0 before gate outputs.
+"""
+
+import logging
+import math
+
+from config.wiring import Wiring
+from config.wiring_state import load_record, output_roles, same_cabling, save_record
+from core.safety import UserAbort, ctrl_c_guard
+from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, ramp_DC_offset_mfli
+
+OUTPUTS = ("sigout", "aux0", "aux1", "aux2", "aux3")
+
+
+# ---------------------------------------------------------------- reading the outputs
+
+def _is_manual(auxout) -> bool:
+    """True if the auxout is in manual mode (zhinst-toolkit may return an enum, an int or a string)."""
+    value = auxout.outputselect()
+    if isinstance(value, str):
+        return value.strip().lower() in ("manual", "-1")
+    return int(value) == -1
+
+
+def read_outputs(mfli) -> dict:
+    """The live state of every MFLI output."""
+    s = mfli.sigouts[0]
+    state = {"sigout": {"on": bool(s.on()), "offset": float(s.offset()), "ac": bool(s.enables[0].value())}}
+    for i in range(4):
+        a = mfli.auxouts[i]
+        try:
+            manual = _is_manual(a)
+        except Exception:
+            manual = None
+        state[f"aux{i}"] = {"manual": manual, "offset": float(a.offset())}
+    return state
+
+
+def describe_output(name: str, st: dict) -> str:
+    if name == "sigout":
+        if not st["on"]:
+            return "OFF"
+        return f"ON, offset {st['offset']:.4g} V, AC {'on' if st['ac'] else 'off'}"
+    if st["manual"] is False:
+        return "demodulator mode (voltage not known)"
+    return f"manual, {st['offset']:.4g} V"
+
+
+def is_safe(name: str, st: dict) -> bool:
+    """Safe to (un)plug: the sigout is OFF; an auxout is in manual mode at 0 V."""
+    if name == "sigout":
+        return not st["on"]
+    return st["manual"] is True and abs(st["offset"]) <= BIAS_ZERO_TOL
+
+
+# ---------------------------------------------------------------- step sizes and order
+
+def _role_step(role: str, wiring: Wiring, steps: dict):
+    """(step, pause) in OUTPUT volts for the DC of a role, or None if the role has no DC (V_ac)."""
+    if role == "V_g" and "gate_increment" in steps:
+        return float(steps["gate_increment"]), float(steps.get("gate_pause", 0.05))
+    if role == "V_sd" and "bias_increment" in steps:
+        return float(steps["bias_increment"]) * wiring.divider("V_sd"), float(steps.get("bias_pause", 0.05))
+    return None
+
+
+def cautious_step(steps: dict):
+    """The smallest configured step (taken as output volts) and the longest pause: for outputs of unknown role."""
+    values = [float(steps[k]) for k in ("gate_increment", "bias_increment") if k in steps] or [0.01]
+    pauses = [float(steps[k]) for k in ("gate_pause", "bias_pause") if k in steps] or [0.05]
+    return min(values), max(pauses)
+
+
+def ramp_plan(output: str, old_wiring, old_steps: dict, new_wiring, new_steps: dict):
+    """(step, pause) for ramping `output` to 0: the most cautious of what it was and what it will be."""
+    candidates = []
+    for wiring, steps in ((old_wiring, old_steps), (new_wiring, new_steps)):
+        if wiring is None:
+            continue
+        for role in output_roles(wiring)[output]:
+            rs = _role_step(role, wiring, steps)
+            if rs is not None and rs[0] > 0:
+                candidates.append(rs)
+    if old_wiring is None or not candidates:
+        candidates.append(cautious_step(new_steps or old_steps))
+    return min(c[0] for c in candidates), max(c[1] for c in candidates)
+
+
+def order_outputs(outputs, old_wiring) -> list:
+    """Bias outputs first, gate outputs last (the gate stays 'outside' the bias). Unknown: sigout first."""
+    roles = output_roles(old_wiring)
+    def key(o):
+        if old_wiring is None:
+            return (0 if o == "sigout" else 1, o)
+        r = roles[o]
+        return (0 if "V_sd" in r else (2 if "V_g" in r else 1), o)
+    return sorted(outputs, key=key)
+
+
+def make_outputs_safe(mfli, outputs, plan: dict) -> list[str]:
+    """
+    Ramp the DC of each output to 0 in the given order; for the sigout, then switch the AC and the
+    output off. Returns a list of problems (outputs that could not be made safe).
+    """
+    problems = []
+    for name in outputs:
+        step, pause = plan[name]
+        if name == "sigout":
+            s = mfli.sigouts[0]
+            if s.on():
+                logging.info(f"Ramping the sigout offset to 0 V (steps of {step:g} V)...")
+                ramp_DC_offset_mfli(s, 0.0, increment=step, pause_time=pause)
+                s.enables[0].value(False)
+                s.on(False)
+        else:
+            a = mfli.auxouts[int(name[3])]
+            if not _is_manual(a):
+                problems.append(f"{name} is in demodulator mode: set it to manual, 0 V, in LabOne (Aux tab)")
+                continue
+            logging.info(f"Ramping {name} to 0 V (steps of {step:g} V)...")
+            ramp_DC_offset_mfli(a, 0.0, increment=step, pause_time=pause)
+    return problems
+
+
+# ---------------------------------------------------------------- what to show the user
+
+def _route_text(wiring, role) -> str:
+    if wiring is None:
+        return "unknown"
+    route = getattr(wiring, role)
+    if route is None:
+        return "-"
+    div = wiring.divider(role)
+    return route.label + (f" /{div:g}" if div != 1 else "")
+
+
+def _wiring_table(old, new, old_label: str) -> str:
+    rows = [f"    {'':12s} {old_label:40s} now (main.py)"]
+    for role, desc in (("V_sd", "V_sd (DC)"), ("V_ac", "V_ac (AC)"), ("V_g", "V_g")):
+        rows.append(f"    {desc:12s} {_route_text(old, role):40s} {_route_text(new, role)}")
+    return "\n".join(rows)
+
+
+def _connect_text(output: str, wiring: Wiring) -> str:
+    """What a (new) output should be connected to."""
+    roles = output_roles(wiring)[output]
+    if not roles:
+        return "nothing (disconnect it, or leave it unused at 0 V)"
+    parts = []
+    if "V_sd" in roles:
+        route, div = wiring.V_sd, wiring.divider("V_sd")
+        through = f" through the /{div:g} divider" if div != 1 else ""
+        if route.kind == "aux_add" and output != "sigout":
+            parts.append("Aux In 1 on the MFLI (its DC is added onto the sigout)")
+        elif route.kind == "aux":
+            parts.append(f"the DC input of the summing box (the DC bias){through}")
+        else:
+            parts.append(f"the device's bias (source) line{through}" +
+                         (" - carries both the DC bias and the AC excitation" if "V_ac" in roles else ""))
+    if "V_ac" in roles and "V_sd" not in roles:
+        div = wiring.divider("V_ac")
+        parts.append(f"the AC input of the summing box (the excitation)" + (f", through the /{div:g} divider" if div != 1 else ""))
+    if "V_g" in roles:
+        parts.append("the gate")
+    return "; ".join(parts)
+
+
+def _output_signature(output: str, wiring) -> list:
+    """Everything about an output that a re-cable would change: its roles, how they're routed, dividers."""
+    if wiring is None:
+        return None
+    return sorted((role, getattr(wiring, role).label, wiring.divider(role)) for role in output_roles(wiring)[output])
+
+
+def _bring_to_safe(mfli, must_be_safe, old_wiring, old_steps, new_wiring, new_steps) -> None:
+    """Loop until every output in must_be_safe is safe: [r] ramp, [m] fix by hand, [a] abort."""
+    while True:
+        state = read_outputs(mfli)
+        unsafe = [o for o in must_be_safe if not is_safe(o, state[o])]
+        # Gate outside the bias: if a gate output has to move, its bias output must be made safe first
+        old_roles = output_roles(old_wiring)
+        added_for_gate = []
+        if any("V_g" in old_roles[o] for o in unsafe):
+            added_for_gate = [o for o in OUTPUTS if "V_sd" in old_roles[o] and not is_safe(o, state[o]) and o not in unsafe]
+            unsafe += added_for_gate
+        if not unsafe:
+            return
+        unsafe = order_outputs(unsafe, old_wiring)
+        plan = {o: ramp_plan(o, old_wiring, old_steps, new_wiring, new_steps) for o in unsafe}
+        print("\n  Before touching any cables, these outputs must be at 0 V (the sigout OFF):")
+        for o in unsafe:
+            step, pause = plan[o]
+            n = math.ceil(abs(state[o]["offset"]) / step) if step > 0 else 0
+            why = "   (the bias: so the gate is never moved with the bias on)" if o in added_for_gate else ""
+            print(f"    {o:7s} {describe_output(o, state[o]):40s} -> ramp to 0 in steps of {step:g} V (~{n * pause:.1f} s){why}")
+        print("  [r] ramp them to 0 now, in that order\n"
+              "  [m] I'll do it myself (LabOne...), then re-check\n"
+              "  [a] abort")
+        choice = input("Choose r / m / a: ").strip().lower()
+        if choice == "r":
+            for problem in make_outputs_safe(mfli, unsafe, plan):
+                print(f"--> Could not make safe: {problem}. Choose m once you have, or a.")
+        elif choice == "m":
+            input("Make the outputs safe, then press Enter to re-check: ")
+        elif choice == "a":
+            raise UserAbort("wiring change not completed; outputs left as they are")
+        else:
+            print("--> Please type r, m or a.")
+
+
+def _ask_rewired(outputs, new_wiring) -> None:
+    print("\n  Now connect the cables to match the NEW wiring:")
+    for o in outputs:
+        print(f"    {o:7s} -> {_connect_text(o, new_wiring)}")
+    if input("Type 'rewired' when the cables match (anything else aborts): ").strip().lower() != "rewired":
+        raise UserAbort("re-cabling not confirmed")
+
+
+# ---------------------------------------------------------------- the check itself
+
+@ctrl_c_guard()   # Ctrl+C stops any ramp in progress and aborts the run; further presses are ignored
+def check_wiring(mfli, wiring: Wiring, voltage_steps: dict) -> None:
+    """Compare the wiring in main.py with the last confirmed one, and handle a change safely (see module docstring)."""
+    record, reason = load_record()
+    old = record.wiring if record is not None else None
+    old_steps = record.voltage_steps if record is not None else {}
+
+    if record is not None and same_cabling(old, wiring):
+        print(f"[INFO] Wiring unchanged since it was confirmed on {record.confirmed}.")
+        if record.voltage_steps != voltage_steps:
+            save_record(wiring, voltage_steps, confirmed=record.confirmed)   # keep the ramp settings current
+        return
+
+    state = read_outputs(mfli)
+    old_roles, new_roles = output_roles(old), output_roles(wiring)
+
+    if record is None:
+        print("\n" + "=" * 22 + " WIRING NOT YET CONFIRMED ON THIS PC " + "=" * 22)
+        print(f"  ({reason})")
+        print(_wiring_table(None, wiring, "before"))
+        print("\n  Outputs right now:")
+        for o in OUTPUTS:
+            print(f"    {o:7s} {describe_output(o, state[o]):40s} will be: {'+'.join(new_roles[o]) or 'unused'}")
+        while True:
+            print("  [c] the cables already match this wiring - continue (nothing is moved)\n"
+                  "  [r] I need to re-cable first: make the outputs safe, then re-cable\n"
+                  "  [a] abort")
+            choice = input("Choose c / r / a: ").strip().lower()
+            if choice in ("c", "r", "a"):
+                break
+            print("--> Please type c, r or a.")
+        if choice == "a":
+            raise UserAbort("wiring not confirmed")
+        if choice == "r":
+            _bring_to_safe(mfli, list(OUTPUTS), None, {}, wiring, voltage_steps)
+            _ask_rewired([o for o in OUTPUTS if new_roles[o]], wiring)
+    else:
+        involved = [o for o in OUTPUTS if _output_signature(o, old) != _output_signature(o, wiring)]
+        print("\n" + "=" * 26 + " WIRING CHANGE DETECTED " + "=" * 26)
+        print(_wiring_table(old, wiring, f"before (confirmed {record.confirmed})"))
+        print("\n  Outputs whose role changes, and what they are doing right now:")
+        for o in involved:
+            print(f"    {o:7s} {'+'.join(old_roles[o]) or 'unused':>10s} -> {'+'.join(new_roles[o]) or 'unused':10s} "
+                  f"{describe_output(o, state[o])}")
+        _bring_to_safe(mfli, involved, old, old_steps, wiring, voltage_steps)
+        _ask_rewired(involved, wiring)
+
+    save_record(wiring, voltage_steps)
+    print(f"[INFO] Wiring confirmed and saved for this PC: {wiring.describe()}")

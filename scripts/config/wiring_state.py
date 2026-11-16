@@ -1,0 +1,103 @@
+"""
+The wiring last CONFIRMED on this PC (how the MFLI outputs were actually cabled).
+
+Kept outside the project folder, in the Windows user folder of the PC:
+    %LOCALAPPDATA%\\lab_scripts_fridge\\last_wiring.yaml
+so copying the project folder (e.g. as a zip from a laptop) can never carry another computer's record
+across. It is also tagged with the computer's name: a record made elsewhere is treated as "unknown".
+
+It is written by the program after the cabling has been confirmed. Nobody should need to edit it.
+(Set the environment variable LAB_SCRIPTS_STATE_DIR to keep it somewhere else, e.g. for testing.)
+"""
+
+import datetime
+import logging
+import os
+import socket
+from typing import Optional
+
+import yaml
+
+from config.wiring import Wiring, resolve_wiring
+
+
+def state_file() -> str:
+    base = os.environ.get("LAB_SCRIPTS_STATE_DIR") or os.path.join(
+        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "lab_scripts_fridge")
+    return os.path.join(base, "last_wiring.yaml")
+
+
+def this_computer() -> str:
+    return socket.gethostname()
+
+
+class WiringRecord:
+    """The last confirmed wiring on this PC, with the ramp settings in use at the time."""
+
+    def __init__(self, wiring: Wiring, voltage_steps: dict, confirmed: str, computer: str):
+        self.wiring, self.voltage_steps, self.confirmed, self.computer = wiring, voltage_steps, confirmed, computer
+
+
+def load_record() -> tuple[Optional[WiringRecord], str]:
+    """
+    Returns (record, reason). record is None if there is no usable record for THIS computer, and
+    `reason` then says why (no file yet / made on another computer / unreadable).
+    """
+    path = state_file()
+    if not os.path.exists(path):
+        return None, "no record of the wiring on this PC yet"
+    try:
+        with open(path, "r") as f:
+            data = yaml.safe_load(f) or {}
+        if data.get("computer") != this_computer():
+            return None, f"the saved record was made on another computer ({data.get('computer')!r})"
+        wiring = resolve_wiring(data["roles"], data["dividers"])
+        return WiringRecord(wiring, data.get("voltage_steps") or {}, str(data.get("confirmed", "?")),
+                            data["computer"]), ""
+    except Exception as e:
+        logging.warning(f"Could not read the wiring record {path} ({type(e).__name__}: {e}).")
+        return None, "the saved record could not be read"
+
+
+def save_record(wiring: Wiring, voltage_steps: dict, confirmed: Optional[str] = None) -> None:
+    """Save `wiring` as the confirmed wiring on this PC. `confirmed` defaults to now."""
+    path = state_file()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = {
+        "computer": this_computer(),
+        "confirmed": confirmed or datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "roles": {r: getattr(wiring, r).label for r in ("V_sd", "V_ac", "V_g") if getattr(wiring, r) is not None},
+        "dividers": dict(wiring.dividers),
+        "voltage_steps": {k: float(v) for k, v in voltage_steps.items()},
+    }
+    with open(path, "w") as f:
+        f.write("# Written by lab_scripts_fridge: the MFLI wiring last confirmed on this PC. Do not edit.\n")
+        yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+
+
+def output_roles(wiring: Optional[Wiring]) -> dict[str, list[str]]:
+    """Which roles each MFLI output plays, e.g. {"sigout": ["V_sd", "V_ac"], "aux0": ["V_g"], ...}."""
+    roles = {name: [] for name in ("sigout", "aux0", "aux1", "aux2", "aux3")}
+    if wiring is None:
+        return roles
+    for role in ("V_sd", "V_ac", "V_g"):
+        route = getattr(wiring, role)
+        if route is not None:
+            for out in route.driven_outputs:
+                roles[out].append(role)
+    return roles
+
+
+def same_cabling(a: Optional[Wiring], b: Optional[Wiring]) -> bool:
+    """True if both wirings put the same roles on the same outputs, with the same dividers where it matters."""
+    if a is None or b is None:
+        return False
+    if output_roles(a) != output_roles(b):
+        return False
+    for role in ("V_sd", "V_ac", "V_g"):
+        ra, rb = getattr(a, role), getattr(b, role)
+        if (ra is None) != (rb is None):
+            return False
+        if ra is not None and (ra.label != rb.label or a.divider(role) != b.divider(role)):
+            return False
+    return True
