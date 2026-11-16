@@ -218,6 +218,7 @@ class MFLIReadout:
             "filter_order": int(cfg.demod.filter_order),
             "filter_settling_tc_multiple": float(cfg.demod.filter_settling_tc_multiple),
             "settling_time_s": float(self.settling_time),   # actual wait per point (first point of a line: 4x)
+            "inputs_float": bool(cfg.inputs_float),         # stored as "True" / "False"
         }
         if self.input_type == "sigin":
             meta["amp_sensitivity"] = float(self.amp_sensitivity)

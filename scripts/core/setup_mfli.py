@@ -1,6 +1,54 @@
 import logging
 import numpy as np
 from config.user_config import UserConfig
+from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL
+
+
+def _is_floating(node) -> bool:
+    """Read a sigin/currin 'float' node (zhinst-toolkit may return an enum, an int or a string)."""
+    value = node()
+    if isinstance(value, str):
+        return value.strip().lower() in ("on", "1", "true")
+    return bool(int(value))
+
+
+def apply_input_float(mfli, want_float: bool) -> None:
+    """
+    Set the signal-input grounding (floating or grounded) for BOTH sigin and currin, whose shields are
+    linked inside the MFLI. Only changes it if it differs from the instrument's current state, and
+    always says what it is doing. Refuses to change it while the bias output is live with a DC offset,
+    because shifting the input's ground reference could kick a biased device.
+    """
+    sigin, currin, sigout = mfli.sigins[0], mfli.currins[0], mfli.sigouts[0]
+    wanted = "FLOATING" if want_float else "GROUNDED"
+    try:
+        current = _is_floating(sigin.float)
+    except Exception as e:
+        logging.warning(f"Could not read the signal-input grounding ({type(e).__name__}: {e}); setting it to {wanted}.")
+        current = None
+
+    if current is not None and current == want_float:
+        if want_float:
+            logging.warning("Signal inputs (sigin AND currin) are FLOATING, as configured. Their shields must stay "
+                            "within +/-1 V of ground. Set them back to grounded before disconnecting the device.")
+        else:
+            logging.info("Signal inputs are grounded, as configured.")
+        return
+
+    if sigout.on() and abs(sigout.offset()) > BIAS_ZERO_TOL:
+        raise RuntimeError(f"Not changing the signal inputs to {wanted} while the bias output is ON with a DC offset "
+                           f"of {sigout.offset():.6g} V at the sigout. Ramp the bias to 0 first, or set "
+                           f"'Float the signal inputs?' to match the instrument's current state.")
+
+    if want_float:
+        logging.warning("Switching the signal inputs (sigin AND currin) to FLOATING. This is only safe if the device "
+                        "was connected in grounded mode, and the shields stay within +/-1 V of ground. "
+                        "Set them back to grounded before disconnecting the device.")
+    else:
+        logging.warning("Switching the signal inputs (sigin AND currin) to GROUNDED.")
+    state = "on" if want_float else "off"
+    sigin.float(state)
+    currin.float(state)
 
 
 def apply_lockin_config(station, config: UserConfig) -> None:
@@ -57,9 +105,11 @@ def apply_lockin_config(station, config: UserConfig) -> None:
     auxout.outputselect("manual")
     auxout.scale(1)
 
+    # -------- Input grounding (sigin AND currin share it) --------
+    apply_input_float(mfli, config.mfli.inputs_float)
+
     # -------- Sigin settings --------
     logging.info(f"Applying signal input settings")
-    sigin.float("off")
     sigin.on(True)
     sigin.ac(config.mfli.sigin.coupling)
     sigin.imp50(config.mfli.sigin.imp50)
@@ -69,7 +119,6 @@ def apply_lockin_config(station, config: UserConfig) -> None:
 
     # -------- Currin settings --------
     logging.info(f"Applying current input settings")
-    currin.float("off")
     currin.on(True)
     currin.range(config.mfli.currin.range)
     currin.scaling(config.mfli.currin.scaling)

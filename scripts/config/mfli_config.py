@@ -70,6 +70,11 @@ class MFLIConfig(BaseModel):
     sigout: SigoutConfig
     sigin: SiginConfig
     currin: CurrinConfig
+    # Float the signal-input BNC shields (disconnect them from instrument ground). ONE setting for both
+    # sigin and currin: their shields are linked inside the MFLI. Default False (grounded).
+    # Manual: max float voltage +/-1 V versus ground; driving the shields to different potentials can damage
+    # the instrument. Enable only with the device already connected in grounded mode.
+    inputs_float: bool = False
 
     @classmethod
     def get_defaults(cls) -> "MFLIConfig":
@@ -160,7 +165,16 @@ def build_mfli_config(last: Optional[MFLIConfig]) -> MFLIConfig:
         currin_cfg = CurrinConfig(range=currin_range, scaling=currin_scaling)
         sigin_cfg  = cfg.sigin
 
+    # --- Input grounding (applies to BOTH sigin and currin) ---
+    print("\n--- INPUT GROUNDING (sigin AND currin) ---")
+    print("  Floating disconnects the input BNC shields from the MFLI ground (e.g. to break a ground loop).\n"
+          "  Only float if the shields stay within +/-1 V of ground, both inputs' shields go to the same\n"
+          "  reference, and the device is already connected (connect in grounded mode first).\n"
+          "  Set the inputs back to grounded BEFORE disconnecting the device.")
+    inputs_float = prompt_user("Float the signal inputs? (y/n)", cfg.inputs_float, bool)
+
     return MFLIConfig(
+        inputs_float=inputs_float,
         oscillator=OscConfig(frequency=osc_freq),
         demod=DemodConfig(
             input_type=demod_input, harmonic=demod_harm, filter_order=demod_order,

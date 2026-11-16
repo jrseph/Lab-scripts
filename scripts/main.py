@@ -213,4 +213,9 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("\n[INFO] Run aborted by user (Ctrl+C): remaining measurements skipped.")
         sys.exit(1)
+    finally:
+        # Printed whether the run completed, was stopped, or failed
+        if "mfli" in req_inst and config.mfli is not None and config.mfli.inputs_float:
+            print("\n[REMINDER] The MFLI signal inputs (sigin AND currin) are FLOATING. "
+                  "Set them back to grounded BEFORE disconnecting the device.")
     
