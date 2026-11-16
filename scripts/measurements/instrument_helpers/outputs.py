@@ -33,7 +33,7 @@ import numpy as np
 
 from config.mfli_config import MFLIConfig
 from config.wiring import Wiring
-from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, GateParameter, make_device_bias_parameter,
+from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, BiasRange, GateParameter, make_device_bias_parameter,
                                                   make_aux_bias_parameter, make_gate_parameter,
                                                   check_gate_before_start, bias_output_on, bias_output_off,
                                                   require_bias_zero)
@@ -125,10 +125,12 @@ class MFLIOutputs:
             try:
                 self.V_sd.validate(present)
             except ValueError:
-                raise RuntimeError(f"The bias output is already ON with {present:.6g} V DC at the device, which "
-                                   f"leaves no room for the AC excitation (|V_DC| + V_pk would exceed the output's "
-                                   f"limit, so it would clip). Nothing has been moved. Ramp the DC down (e.g. "
-                                   f"make_safe.py) or lower the AC amplitude.") from None
+                rng = self.V_sd.vals
+                limit, why = ((f"±{rng.limit:.6g} V", f" {rng.why}.") if isinstance(rng, BiasRange)
+                              else ("range", ""))
+                raise RuntimeError(f"The bias output is already ON with {present:.6g} V DC at the device, beyond the "
+                                   f"allowed {limit}: the output would clip once the AC is enabled.{why} Nothing has "
+                                   f"been moved. Ramp the DC down first (e.g. make_safe.py).") from None
 
     def bias_on(self) -> None:
         """Get the bias path ready, at 0 V DC, with the AC enabled in lock-in mode. Call BEFORE ramping V_sd up."""

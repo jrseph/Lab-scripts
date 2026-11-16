@@ -31,6 +31,24 @@ def ramp_DC_offset_mfli(param, target_value: float, increment: float, pause_time
 #     Bias (sigout DC offset), expressed as the voltage AT THE DEVICE
 # ======================================================================
 
+class BiasRange(Numbers):
+    """
+    The allowed DC bias at the device, +/- `limit` V, with an error message that says WHY that is the
+    limit and what would allow more (the plain QCoDeS message only gives the numbers).
+    """
+
+    def __init__(self, limit: float, why: str):
+        super().__init__(-limit, limit)
+        self.limit, self.why = limit, why
+
+    def validate(self, value, context: str = "") -> None:
+        try:
+            super().validate(value, context)
+        except ValueError:
+            raise ValueError(f"V_sd = {value:.6g} V at the device is outside the allowed range of "
+                             f"±{self.limit:.6g} V. {self.why}. This value has not been sent.") from None
+
+
 def make_device_bias_parameter(mfli, mfli_config: MFLIConfig,
                                increment: float, pause_time: float,
                                divider: float, name: str = "V_sd") -> Parameter:
@@ -50,12 +68,20 @@ def make_device_bias_parameter(mfli, mfli_config: MFLIConfig,
     if max_device_bias <= 0:
         raise ValueError(f"Sigout range ({mfli_config.sigout.range} V) leaves no room for a DC offset alongside the "
                          f"AC amplitude ({mfli_config.sigout.amplitude_output(divider):.6g} Vpk at the output).")
+    rng = mfli_config.sigout.range
+    if ac_on:
+        why = (f"Why: the DC bias and the AC excitation share the sigout, so |V_DC| + V_pk <= {rng:g} V (the sigout "
+               f"range); the AC takes {mfli_config.sigout.amplitude_output(divider):.4g} Vpk of it, and the sigout "
+               f"divider is {divider:g}. To allow more: a larger sigout range, a smaller AC amplitude, or a smaller divider")
+    else:
+        why = (f"Why: the sigout range is {rng:g} V and the sigout divider is {divider:g}. "
+               f"To allow more: a larger sigout range or a smaller divider")
 
     return Parameter(
         name=name,
         label="Source-drain bias (at device)",
         unit="V",
-        vals=Numbers(-max_device_bias, max_device_bias),
+        vals=BiasRange(max_device_bias, why),
         set_cmd=lambda v: ramp_DC_offset_mfli(sigout, v * divider,
                                               increment=increment * divider, pause_time=pause_time),
         get_cmd=lambda: sigout.offset() / divider,
@@ -244,11 +270,18 @@ def make_aux_bias_parameter(mfli, aux_index: int, increment: float, pause_time: 
         raise ValueError(f"The AC amplitude ({ac_peak_output:.6g} Vpk at the sigout) leaves no room for a DC bias "
                          f"with 'add' (|V_DC| + V_pk <= {SIGOUT_ADD_LIMIT:g} V at the sigout).")
     max_device_bias = max_output_dc / divider
+    if ac_peak_output:
+        why = (f"Why: the DC from aux{aux_index} and the AC excitation are added in the same sigout ('add'), so "
+               f"|V_DC| + V_pk <= {SIGOUT_ADD_LIMIT:g} V there; the AC takes {ac_peak_output:.4g} Vpk of it, and the "
+               f"divider is {divider:g}. To allow more: a smaller AC amplitude or a smaller divider")
+    else:
+        why = (f"Why: aux{aux_index} can output at most ±{AUXOUT_RANGE[1]:g} V and its divider is {divider:g}. "
+               f"To allow more: a smaller divider")
     return Parameter(
         name=name,
         label="Source-drain bias (at device)",
         unit="V",
-        vals=Numbers(-max_device_bias, max_device_bias),
+        vals=BiasRange(max_device_bias, why),
         set_cmd=lambda v: ramp_DC_offset_mfli(auxout, v * divider,
                                               increment=increment * divider, pause_time=pause_time),
         get_cmd=lambda: auxout.offset() / divider,
