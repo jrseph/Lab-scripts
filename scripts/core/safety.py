@@ -9,11 +9,10 @@ Every measurement script is laid out as:
         try:
             ...  # everything that moves an instrument
         finally:
-            run_cleanup([
-                ("Ramp bias to 0 V",       lambda: V_sd(0.0)),
-                ("Switch bias output off", lambda: bias_output_off(mfli)),
-                ("Ramp gate to end value", gate_to_end),   # checks the bias is at 0 first
-            ])
+            # = [("Ramp bias to 0 V", ...), ("Switch bias output off", ...),
+            #    ("Ramp gate to end value", ...)]   (the gate step checks the bias is at 0 first),
+            # for whichever outputs the wiring in main.py uses (see instrument_helpers/outputs.py)
+            run_cleanup(outputs.safe_exit_steps(end_gate_value))
 
 The `finally` runs whether the measurement completed, was stopped with Ctrl+C, or hit an error.
 

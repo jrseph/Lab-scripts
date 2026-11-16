@@ -78,8 +78,10 @@ device_limits = {
 extra_metadata = {
     # Fill this in as needed. Recorded AUTOMATICALLY by the measurement scripts, so don't add them here:
     #   sweep ranges and points, end values, ramp steps, lock-in settings, the full instrument config,
-    #   the wiring and dividers, and the field (field_at_start) whenever the iPS is connected.
+    #   the wiring and dividers, and field_at_start (read from the iPS, ONLY when the measurement uses the magnet).
     "temperature": "12.5mK",
+    "field": None,   # T. Field set by hand on the iPS (e.g. for an IV at constant field): type the number, e.g. 0.5.
+                     # Leave None if there's no field: then nothing is stored (an empty cell when filtering).
     "notes": "Gate excitation: 25kHz, triangle, 100mVpp",
     # We can also add sample info here for SQL filtering later
     "wafer": wafer_name if wafer_name else "unknown",

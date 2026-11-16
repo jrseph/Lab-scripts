@@ -222,17 +222,28 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
 #     DC bias from an auxout (wirings "aux_dc_external" and "aux_dc_add")
 # ======================================================================
 
+SIGOUT_ADD_LIMIT = 10.0   # V, largest |DC + AC| the sigout can produce with 'add' on (CHECK ON HARDWARE)
+
+
 def make_aux_bias_parameter(mfli, aux_index: int, increment: float, pause_time: float,
-                            divider: float, name: str = "V_sd") -> Parameter:
+                            divider: float, ac_peak_output: float = 0.0, name: str = "V_sd") -> Parameter:
     """
     QCoDeS Parameter for a DC bias on an auxout, in volts AT THE DEVICE.
 
     Setting it ramps the auxout offset to (value * divider), in steps of (increment * divider);
     `increment` is in device volts, `divider` is the DC path's divider from the wiring (for "add":
     the sigout's). Values beyond the auxout's +/-10 V range are refused before anything is sent.
+
+    `ac_peak_output` (V peak at the sigout): only for "add", where the aux DC and the AC come out of the
+    SAME sigout. Then |V_DC| + V_pk must stay within SIGOUT_ADD_LIMIT, or the output clips (the bias at
+    the device would be wrong), so the largest allowed DC is reduced by the AC peak. 0 otherwise.
     """
     auxout = mfli.auxouts[aux_index]
-    max_device_bias = AUXOUT_RANGE[1] / divider
+    max_output_dc = min(AUXOUT_RANGE[1], SIGOUT_ADD_LIMIT - ac_peak_output) if ac_peak_output else AUXOUT_RANGE[1]
+    if max_output_dc <= 0:
+        raise ValueError(f"The AC amplitude ({ac_peak_output:.6g} Vpk at the sigout) leaves no room for a DC bias "
+                         f"with 'add' (|V_DC| + V_pk <= {SIGOUT_ADD_LIMIT:g} V at the sigout).")
+    max_device_bias = max_output_dc / divider
     return Parameter(
         name=name,
         label="Source-drain bias (at device)",

@@ -17,11 +17,12 @@ def _is_floating(node) -> bool:
     return _reads_on(node)
 
 
-def apply_input_float(mfli, want_float: bool) -> None:
+def apply_input_float(mfli, want_float: bool, bias_aux_index: int | None = None) -> None:
     """
     Set the signal-input grounding (floating or grounded) for BOTH sigin and currin, whose shields are
     linked inside the MFLI. Only changes it if it differs from the instrument's current state, and
-    always says what it is doing. Refuses to change it while the bias output is live with a DC offset,
+    always says what it is doing. Refuses to change it while there is DC on the bias path (the sigout
+    offset with the output on, or the DC-bias auxout `bias_aux_index` when the wiring uses one),
     because shifting the input's ground reference could kick a biased device.
     """
     sigin, currin, sigout = mfli.sigins[0], mfli.currins[0], mfli.sigouts[0]
@@ -44,6 +45,10 @@ def apply_input_float(mfli, want_float: bool) -> None:
         raise RuntimeError(f"Not changing the signal inputs to {wanted} while the bias output is ON with a DC offset "
                            f"of {sigout.offset():.6g} V at the sigout. Ramp the bias to 0 first, or set "
                            f"'Float the signal inputs?' to match the instrument's current state.")
+    if bias_aux_index is not None and abs(mfli.auxouts[bias_aux_index].offset()) > BIAS_ZERO_TOL:
+        raise RuntimeError(f"Not changing the signal inputs to {wanted} while the DC bias output aux{bias_aux_index} "
+                           f"is at {mfli.auxouts[bias_aux_index].offset():.6g} V. Ramp the bias to 0 first (e.g. "
+                           f"make_safe.py), or set 'Float the signal inputs?' to match the instrument's current state.")
 
     if want_float:
         logging.warning("Switching the signal inputs (sigin AND currin) to FLOATING. This is only safe if the device "
@@ -130,7 +135,8 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     sigout.add(want_add)
 
     # -------- Input grounding (sigin AND currin share it) --------
-    apply_input_float(mfli, config.mfli.inputs_float)
+    apply_input_float(mfli, config.mfli.inputs_float,
+                      bias_aux_index=wiring.V_sd.aux_index if wiring.V_sd.kind != "sigout" else None)
 
     # -------- Sigin settings --------
     logging.info(f"Applying signal input settings")

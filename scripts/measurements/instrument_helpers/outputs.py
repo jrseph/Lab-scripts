@@ -19,10 +19,12 @@ measurement scripts.
 Where the DC bias comes from (wiring.V_sd.kind):
   "sigout"   the sigout's DC offset, together with the AC (wiring "standard")
   "aux"      an auxout, summed EXTERNALLY with the divided sigout AC ("aux_dc_external"); the sigout
-             carries only the AC, so its DC offset is kept at 0
+             carries only the AC, so its DC offset is kept at 0. It is switched on (at 0 V) in DC runs
+             too, so the summing network, and so the DC divider, is the same in DC and lock-in runs.
   "aux_add"  an auxout cabled into Aux In 1 and ADDED onto the sigout by the MFLI ("aux_dc_add");
              the sigout's own DC offset is kept at 0. Whether the added DC still reaches the device
              with the sigout switched off is not assumed: the aux DC is always ramped, never jumped.
+             The aux DC and the AC come out of the same sigout, so |V_DC| + V_pk <= 10 V is enforced.
 """
 
 import logging
@@ -65,8 +67,12 @@ class MFLIOutputs:
             self._dc_aux = None
         else:
             self._dc_aux = mfli.auxouts[wiring.V_sd.aux_index]
+            # "add": the aux DC and the AC share the sigout, so the AC peak takes up some of its room
+            ac_peak = (mfli_config.sigout.amplitude_output(wiring.divider("V_ac"))
+                       if self.kind == "aux_add" and self.ac_on else 0.0)
             self.V_sd = make_aux_bias_parameter(mfli, wiring.V_sd.aux_index, increment=bias_increment,
-                                                pause_time=bias_pause, divider=wiring.divider("V_sd"))
+                                                pause_time=bias_pause, divider=wiring.divider("V_sd"),
+                                                ac_peak_output=ac_peak)
             # The sigout must carry no DC of its own in these wirings: refuse NOW, before anything moves
             self._sigout_dc_must_be_zero()
 
@@ -105,11 +111,24 @@ class MFLIOutputs:
         "aux_dc_add" with the sigout off: a DC left on the aux may or may not reach the device (it depends on
         whether the MFLI's adder is cut by the sigout switch, which isn't assumed), so it is ramped to 0
         before the gate moves. In every other case the bias is carried on from wherever it is.
+
+        If the bias output is already ON with a DC on it, that DC must leave room for the AC (|V_DC| + V_pk
+        within the output's limit), or the output would clip as soon as the AC is enabled: refused here.
         """
         if self.kind == "aux_add" and not self._sigout.on() and abs(self._dc_aux.offset()) > BIAS_ZERO_TOL:
             logging.info(f"Ramping {self.wiring.V_sd.label} ({self._dc_aux.offset():.6g} V, left over) to 0 V "
                          f"before the gate moves.")
             self.V_sd(0.0)
+
+        if self.kind in ("sigout", "aux_add") and self._sigout.on():
+            present = self.V_sd()
+            try:
+                self.V_sd.validate(present)
+            except ValueError:
+                raise RuntimeError(f"The bias output is already ON with {present:.6g} V DC at the device, which "
+                                   f"leaves no room for the AC excitation (|V_DC| + V_pk would exceed the output's "
+                                   f"limit, so it would clip). Nothing has been moved. Ramp the DC down (e.g. "
+                                   f"make_safe.py) or lower the AC amplitude.") from None
 
     def bias_on(self) -> None:
         """Get the bias path ready, at 0 V DC, with the AC enabled in lock-in mode. Call BEFORE ramping V_sd up."""
@@ -121,12 +140,13 @@ class MFLIOutputs:
         self._sigout_dc_must_be_zero()
         if self.kind == "aux":
             # External summing: the DC is on the auxout (no switch: ramping V_sd does it); the sigout only
-            # carries the AC, so it is only needed in lock-in mode.
+            # carries the AC. The sigout is switched on (at 0 V DC) in DC mode TOO, so the summing network
+            # always sees the same, live sigout: the DC divider is then the same in DC and lock-in runs.
+            if not s.on():
+                if abs(s.offset()) > BIAS_ZERO_TOL:
+                    s.offset(0.0)              # output off: nothing reaches the device
+                s.on(True)
             if self.ac_on:
-                if not s.on():
-                    if abs(s.offset()) > BIAS_ZERO_TOL:
-                        s.offset(0.0)          # output off: nothing reaches the device
-                    s.on(True)
                 s.enables[0].value(True)
             return
 

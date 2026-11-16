@@ -27,8 +27,14 @@ def clean_value(value):
 
 
 def add_metadata(dataset, metadata: dict) -> None:
-    """Add every entry of `metadata` to a QCoDeS dataset (values cleaned by clean_value)."""
+    """
+    Add every entry of `metadata` to a QCoDeS dataset (values cleaned by clean_value).
+    Entries that are None are skipped: QCoDeS refuses None (it would stop the run), and leaving the
+    entry out gives an empty cell in the runs table, so e.g. `field > 0.1` only matches real values.
+    """
     for key, value in metadata.items():
+        if value is None:
+            continue
         dataset.add_metadata(key, clean_value(value))
 
 
@@ -36,6 +42,9 @@ def print_metadata(metadata: dict) -> None:
     """Print the metadata to the console, one entry per line. Long entries (the config JSON) are summarised."""
     print("\nMetadata:\n")
     for key, value in metadata.items():
+        if value is None:
+            print(f"    {key}: None (not stored)")
+            continue
         value = clean_value(value)
         if isinstance(value, str) and len(value) > 120:
             value = f"<stored in the dataset, {len(value)} characters>"
