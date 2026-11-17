@@ -1,0 +1,173 @@
+"""
+A simulated MFLI for the tests (no instrument needed). It behaves like a resistor R_DEVICE behind the
+configured divider, and logs every output command in mfli.events together with what the DEVICE then sees,
+so tests can check the safety rules (check_rules below) and compare two pieces of code command by command.
+It only has the parts of the zhinst MFLI that this project uses.
+"""
+import numpy as np
+
+R_DEVICE = 1e6  # ohms
+
+
+class FakeNode:
+    def __init__(self, mfli, label, value=0.0):
+        self.mfli, self.label, self._v = mfli, label, value
+    def value(self, v=None):
+        if v is None:
+            return self._v
+        self._v = v
+        self.mfli._log(self.label, v)
+
+
+class FakeOutput:
+    def __init__(self, name, mfli=None):
+        self.name = name
+        self.mfli = mfli
+        self._offset = 0.0
+        self._on = False
+        self._add = False
+        self._scale = 1.0
+        self._preoffset = 0.0
+        self._demod_value = 0.0        # what an auxout outputs while in demodulator mode
+        self.history = []          # every offset value sent, to check ramp step sizes
+        self.enables = [FakeNode(mfli, f"{name}.enables[{i}]", False) for i in range(4)]
+        self.amplitudes = [FakeNode(mfli, f"{name}.amplitudes[{i}]", 0.0) for i in range(4)]
+        self.fail_offset_when = None   # callable(v) -> True to raise a comms error on that set
+        self._outputselect = -1        # auxouts: -1 = manual; 0..3 = demodulator X/Y/R/Theta (LabOne's start-up default)
+    def outputselect(self, v=None):
+        if v is None:
+            return self._outputselect
+        self._outputselect = -1 if v == "manual" else v
+        if self.mfli: self.mfli._log(f"{self.name}.outputselect", v)
+    def value(self):
+        """auxouts/n/value: the voltage actually on the output."""
+        return self._offset + self._preoffset * self._scale if self._outputselect == -1 else self._demod_value
+    def scale(self, v=None):
+        if v is None:
+            return self._scale
+        self._scale = float(v)
+        if self.mfli: self.mfli._log(f"{self.name}.scale", v)
+    def preoffset(self, v=None):
+        if v is None:
+            return self._preoffset
+        self._preoffset = float(v)
+    def add(self, v=None):
+        if v is None:
+            return self._add
+        self._add = bool(v)
+        if self.mfli: self.mfli._log(f"{self.name}.add", bool(v))
+    # Other sigout settings (diff, 50 ohm, range): just remembered
+    def diff(self, v=None): return self.__dict__.setdefault("_diff", False) if v is None else self.__dict__.__setitem__("_diff", v)
+    def imp50(self, v=None): return self.__dict__.setdefault("_imp50", False) if v is None else self.__dict__.__setitem__("_imp50", v)
+    def range(self, v=None): return self.__dict__.setdefault("_range", 10.0) if v is None else self.__dict__.__setitem__("_range", v)
+    def offset(self, v=None):
+        if v is None:
+            return self._offset
+        if self.fail_offset_when is not None and self.fail_offset_when(float(v)):
+            raise ConnectionError(f"simulated comms error setting {self.name} offset to {v}")
+        self._offset = float(v)
+        self.history.append(self._offset)
+        if self.mfli: self.mfli._log(f"{self.name}.offset", float(v))
+    def on(self, v=None):
+        if v is None:
+            return self._on
+        self._on = bool(v)
+        if self.mfli: self.mfli._log(f"{self.name}.on", bool(v))
+
+
+class FakeDemod:
+    """sigin voltage from a resistor: AC -> R from the excitation, DC -> Y from the DC at the device."""
+    def __init__(self, mfli, cfg):
+        self.mfli, self.cfg = mfli, cfg
+    def sample(self):
+        sens = self.mfli.amp_sensitivity
+        if self.cfg.oscillator.frequency == 0:
+            i_dc = self.mfli.device_dc() / R_DEVICE
+            x, y = 0.0, i_dc / sens                      # DC signal appears in Y (as on the real setup)
+        else:
+            i_rms = (self.cfg.sigout.amplitude_device / R_DEVICE) / np.sqrt(2)
+            x, y = i_rms / sens, 0.0
+        return {"x": np.array([x]), "y": np.array([y]), "phase": np.array([0.7])}
+
+
+class FakeMFLI:
+    """
+    route: how the DC reaches the device
+      ("sigout",)                  sigout offset / divider (wiring "standard")
+      ("aux", i, aux_divider)      aux i / aux_divider, plus any sigout DC through the AC path ("aux_dc_external")
+      ("aux_add", i)               (sigout offset + aux i if 'add') / divider ("aux_dc_add")
+    add_gated: for "aux_add", whether the added DC is cut when the sigout is OFF (unknown on the real MFLI,
+               so tests run both ways)
+    gate_aux: which auxout is the gate (for the event log)
+    """
+    def __init__(self, cfg, divider=None, route=("sigout",), add_gated=True, gate_aux=0, amp_sensitivity=None):
+        self.cfg = cfg
+        self.amp_sensitivity = amp_sensitivity or 1e-7                # A/V, as in main.py
+        self.divider = divider if divider is not None else 1000.0      # the 'standard' wiring's sigout divider
+        self.route, self.add_gated, self.gate_aux = route, add_gated, gate_aux
+        self.events = []   # (command, value, sigout offset, device_dc_V, ac_at_device, gate_V)
+        self.sigouts = [FakeOutput("sigout0", self)]
+        self.auxouts = [FakeOutput(f"auxout{i}", self) for i in range(4)]
+        self.demods = [FakeDemod(self, cfg)]
+
+    def device_dc(self):
+        s = self.sigouts[0]
+        sig_dc = s._offset if s._on else 0.0
+        kind = self.route[0]
+        if kind == "sigout":
+            return sig_dc / self.divider
+        if kind == "aux":
+            a = self.auxouts[self.route[1]]
+            return a.value() / self.route[2] + sig_dc / self.divider
+        a = self.auxouts[self.route[1]]
+        added = a.value() if (s._add and (s._on or not self.add_gated)) else 0.0
+        return (sig_dc + added) / self.divider
+
+    def _log(self, command, value):
+        if not hasattr(self, "sigouts") or not hasattr(self, "auxouts"):
+            return
+        s = self.sigouts[0]
+        ac = s._on and bool(s.enables[0]._v)
+        # (command, value, sigout offset after the command, DC at the device, AC reaching device?, gate V)
+        self.events.append((command, value, s._offset, self.device_dc(), ac, self.auxouts[self.gate_aux]._offset))
+
+def check_rules(mfli, gate_start, gate_end, bias_step_device, initial_device_dc=0.0, started_on=False,
+                expect_gate_end=True):
+    """Check the switching rules on mfli.events. Returns a list of violations (empty = all good)."""
+    ev, problems = mfli.events, []
+    on_events = [(i, e) for i, e in enumerate(ev) if e[0] == "sigout0.on"]
+    # 1. master switch only changes state while the sigout offset is 0
+    for i, e in on_events:
+        if abs(e[2]) > 1e-4:
+            problems.append(f"master switched {'ON' if e[1] else 'OFF'} with the offset at {e[2]} V")
+    # 2. DC at the device never jumps by more than one ramp step
+    dc = np.array([initial_device_dc] + [e[3] for e in ev])
+    if len(dc) > 1 and np.abs(np.diff(dc)).max() > bias_step_device + 1e-12:
+        problems.append(f"device DC jumped by {np.abs(np.diff(dc)).max() * 1e3:.3f} mV (> {bias_step_device * 1e3} mV step)")
+    # 3. gate outside the bias
+    gate_sets = [i for i, e in enumerate(ev) if e[0] == "auxout0.offset"]
+    first_on = next((i for i, e in on_events if e[1]), None)
+    if not started_on:
+        if first_on is None:
+            problems.append("bias output never switched on")
+        else:
+            before = [ev[i][1] for i in gate_sets if i < first_on]
+            if not before or abs(before[-1] - gate_start) > 1e-12:
+                problems.append(f"gate was not at its start value {gate_start} V before the bias switched on")
+    last_off = max((i for i, e in on_events if not e[1]), default=None)
+    if expect_gate_end:
+        if last_off is None:
+            problems.append("bias output never switched off")
+        else:
+            after = [i for i in gate_sets if i > last_off]
+            if not after or abs(ev[after[-1]][1] - gate_end) > 1e-12:
+                problems.append(f"gate did not go to {gate_end} V after the bias was off")
+    # 4. AC only while the master is on, and not reaching the device at the end
+    for i, e in enumerate(ev):
+        if e[0] == "sigout0.enables[0]" and e[1] and not mfli.sigouts[0]._on and not started_on:
+            pass  # enabling with master off is harmless; what matters is what reaches the device
+    if ev and ev[-1][4]:
+        problems.append("AC still reaching the device at the end")
+    if mfli.sigouts[0].enables[0]._v and not mfli.sigouts[0]._on and expect_gate_end:
+        problems.append("AC enable left on (would reappear if the output is switched on in LabOne)")
+    return problems
