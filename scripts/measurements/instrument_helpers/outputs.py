@@ -41,7 +41,11 @@ from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, BiasRange, Gate
 
 class MFLIOutputs:
     def __init__(self, mfli, wiring: Wiring, mfli_config: MFLIConfig, voltage_steps: dict,
-                 device_limits: dict | None = None):
+                 device_limits: dict | None = None, *, offline: bool = False):
+        """
+        offline=True: only build the parameters and their limits, without reading the instrument (for the
+        pre-flight check, engine/preflight.py). Such an object must not be used to move anything.
+        """
         self.mfli = mfli
         self.wiring = wiring
         self._cfg = mfli_config
@@ -54,6 +58,7 @@ class MFLIOutputs:
         # No fallback for the bias step: it is in device volts, and a wrong default could mean huge output steps.
         bias_increment = voltage_steps["bias_increment"]                    # V at device
         bias_pause = voltage_steps.get("bias_pause", 50e-3)                 # s
+        self.bias_increment, self.bias_pause = bias_increment, bias_pause
 
         # The AC excitation must fit in the sigout range on its own (with the DC on the sigout, |V_DC| + V_pk
         # is checked by V_sd; with the DC on an auxout, the sigout only carries the AC)
@@ -74,7 +79,8 @@ class MFLIOutputs:
                                                 pause_time=bias_pause, divider=wiring.divider("V_sd"),
                                                 ac_peak_output=ac_peak)
             # The sigout must carry no DC of its own in these wirings: refuse NOW, before anything moves
-            self._sigout_dc_must_be_zero()
+            if not offline:
+                self._sigout_dc_must_be_zero()
 
         # --- V_g: an auxout, within the device limits ---
         self._V_g = None

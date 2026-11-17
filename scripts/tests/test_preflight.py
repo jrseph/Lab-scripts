@@ -1,0 +1,186 @@
+"""
+The pre-flight check (engine/preflight.py), against what the engine really does on simulated instruments.
+No instruments needed.
+
+Run from the scripts folder:      python tests/test_preflight.py
+
+Checked:
+  - its duration estimate equals the waits the engine actually makes (exactly, apart from the magnet's
+    own polling), for every wiring, mode and kind of sweep, with non-zero ramp pauses;
+  - it refuses exactly what the engine refuses, and accepts what the engine runs;
+  - it reports every problem at once, without touching an instrument;
+  - in a queue, each measurement starts from where the one before ended.
+"""
+
+import numpy as np
+
+import helpers  # noqa: F401  (sets up the import path)
+from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, run_tests, temporary_experiment
+
+import qcodes as qc  # noqa: E402
+
+from config.wiring import resolve_wiring  # noqa: E402
+from core.utils import lin  # noqa: E402
+import engine.sweep as eng  # noqa: E402
+from engine.preflight import format_preflight, preflight, preflight_queue  # noqa: E402
+from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
+import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
+import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
+from measurements.instrument_helpers.outputs import MFLIOutputs  # noqa: E402
+from engine.preflight import _NoInstrument  # noqa: E402
+from fake_mfli import FakeMFLI  # noqa: E402
+from fake_mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
+
+no_waiting(eng, mfli_mod)
+mips_mod.time = clock
+EXP = temporary_experiment("preflight")
+STEPS = {"gate_increment": 0.05, "gate_pause": 0.05, "bias_increment": 1e-3, "bias_pause": 0.02}   # pauses NOT 0
+
+STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
+WIRINGS = {
+    "standard": (STANDARD, dict(divider=1000, route=("sigout",), gate_aux=0)),
+    "external summing": (resolve_wiring("aux_dc_external", {"sigout": 1e5, "aux0": 2}, 1e-7),
+                         dict(divider=1e5, route=("aux", 0, 2.0), gate_aux=1)),
+    "add": (resolve_wiring("aux_dc_add", {"sigout": 1000}, 1e-7),
+            dict(divider=1000, route=("aux_add", 0), add_gated=False, gate_aux=1)),
+}
+G = lin(0.2, 0.5, 4)
+SWEEPS = {
+    "gate trace, there and back": Sweep(name="gt", axes=[Axis(control="V_g", values=G, hysteretic=True)],
+                                        hold={"V_sd": 3e-3}, end={"V_g": 0.1}),
+    "IV sweep": Sweep(name="iv", axes=[Axis(control="V_sd", values=lin(-4e-3, 4e-3, 9))], hold={"V_g": 0.3}, end={"V_g": 0.7}),
+    "charge stability": Sweep(name="cs", axes=[Axis(control="V_g", values=G), Axis(control="V_sd", values=lin(-2e-3, 2e-3, 5))],
+                              end={"V_g": 0.0}),
+    "charge stability, zigzag": Sweep(name="cs", axes=[Axis(control="V_g", values=G),
+                                                       Axis(control="V_sd", values=lin(-2e-3, 2e-3, 5), zigzag=True)],
+                                      end={"V_g": 0.0}),
+    "charge stability, gate inside": Sweep(name="cs", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 3)),
+                                                            Axis(control="V_g", values=G)], end={"V_g": 0.0}),
+}
+FIELD_SWEEP = Sweep(name="gtf", axes=[Axis(control="field_z", values=[0.0, 2e-3, 5e-3], pause=7, first_wait=30),
+                                      Axis(control="V_g", values=G)], hold={"V_sd": 2e-3}, end={"V_g": 0.1, "field_z": 1e-3})
+
+
+def simulate(sweep, wiring_name="standard", freq=79.0, config=None):
+    """Run the sweep through the engine on simulated instruments. Returns (outcome, engine waits, magnet clock)."""
+    wiring, routing = WIRINGS[wiring_name]
+    cfg = config or fixed_config(freq)
+    station = qc.Station()
+    station.mfli = FakeMFLI(cfg.mfli, **routing)
+    station.mfli.sigouts[0]._add = wiring.V_sd.kind == "aux_add"
+    station.mips = FakeMiPS(FakeGRPZ())
+    NoSleep.total, clock.t = 0.0, 0.0
+    with keyboard():
+        try:
+            run_sweep(station, EXP, sweep, voltage_steps=STEPS, extra_metadata={}, config=cfg,
+                      device_limits=LIMITS, wiring=wiring)
+            outcome = "completed"
+        except BaseException as e:
+            outcome = f"{type(e).__name__}"
+    return outcome, NoSleep.total, clock.t
+
+
+def test_estimate_equals_the_engines_waits():
+    mismatches = []
+    for wiring_name, (wiring, _) in WIRINGS.items():
+        for sweep_name, sweep in SWEEPS.items():
+            for freq in (79.0, 0.0):
+                report = preflight(sweep, wiring=wiring, config=fixed_config(freq), voltage_steps=STEPS, device_limits=LIMITS)
+                outcome, waited, _ = simulate(sweep, wiring_name, freq)
+                estimate = report.seconds["settling"] + report.seconds["voltage ramps"]
+                if outcome != "completed" or not report.ok or abs(estimate - waited) > 1e-9 * max(1.0, waited):
+                    mismatches.append(f"{wiring_name} | {sweep_name} | {freq} Hz: estimate {estimate:.6f} s, "
+                                      f"engine waited {waited:.6f} s ({outcome}, problems {report.problems})")
+    assert not mismatches, "\n   ".join(mismatches)
+    assert report.seconds["voltage ramps"] > 0, "the ramps must actually be tested (non-zero pauses)"
+
+
+def test_estimate_for_a_field_sweep():
+    """Engine waits (settling, ramps, field pauses, the first wait) exactly; the magnet within its polling."""
+    report = preflight(FIELD_SWEEP, wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+    outcome, waited, magnet_clock = simulate(FIELD_SWEEP)
+    s = report.seconds
+    assert outcome == "completed" and report.ok and report.instruments == {"mfli", "mips"}
+    assert abs(s["settling"] + s["voltage ramps"] + s["magnet pauses"] - waited) < 1e-9, (s, waited)
+    ramps = 1 + 3 + 1        # to the first field, one per line, back to the end field
+    assert 0 <= magnet_clock - s["magnet ramps"] <= 0.6 * ramps, f"magnet: estimate {s['magnet ramps']:.1f} s, simulated {magnet_clock:.1f} s"
+    assert s["magnet pauses"] == 30 + 3 * 7
+
+
+def test_it_refuses_exactly_what_the_engine_refuses():
+    cfg_add = fixed_config(79.0)
+    cfg_add.mfli.sigout.amplitude_device = 1e-3                                  # 1 Vpk at the sigout
+    cfg_big_ac = fixed_config(79.0)
+    cfg_big_ac.mfli.sigout.amplitude_device = 0.02                               # 20 V at the sigout: too big
+    iv = lambda top, end=0.1: Sweep(name="iv", axes=[Axis(control="V_sd", values=lin(-top, top, 3))], hold={"V_g": 0.3},
+                                    end={"V_g": end})
+    cases = [("fits", "standard", iv(4e-3), None, True),
+             ("bias beyond the output range", "standard", iv(20e-3), None, False),
+             ("gate beyond its limits", "standard", Sweep(name="gt", axes=[Axis(control="V_g", values=[1.0, 7.0])],
+                                                          hold={"V_sd": 1e-3}, end={"V_g": 0.0}), None, False),
+             ("end gate beyond its limits", "standard", iv(4e-3, end=9.0), None, False),
+             ("AC amplitude doesn't fit the range", "standard", iv(1e-3), cfg_big_ac, False),
+             ("add mode: 9 V DC + 1 Vpk fits", "add", iv(9e-3), cfg_add, True),
+             ("add mode: 9.5 V DC + 1 Vpk clips", "add", iv(9.5e-3), cfg_add, False),
+             ("field beyond the magnet's limit", "standard", Sweep(name="f", axes=[Axis(control="field_z", values=[0, 9.0]),
+                                                                                   Axis(control="V_g", values=G)],
+                                                                   hold={"V_sd": 1e-3}, end={"V_g": 0, "field_z": 0}), None, False)]
+    disagreements = []
+    for label, wiring_name, sweep, cfg, should_run in cases:
+        cfg = cfg or fixed_config()
+        report = preflight(sweep, wiring=WIRINGS[wiring_name][0], config=cfg, voltage_steps=STEPS, device_limits=LIMITS)
+        outcome, _, _ = simulate(sweep, wiring_name, config=cfg)
+        engine_ran = outcome == "completed"
+        if report.ok != should_run or engine_ran != should_run:
+            disagreements.append(f"{label}: pre-flight ok={report.ok}, engine {outcome}, expected {'run' if should_run else 'refusal'}")
+    no_sensitivity = resolve_wiring("standard", {"sigout": 1000}, None)
+    report = preflight(iv(1e-3), wiring=no_sensitivity, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+    if report.ok or "amp_sensitivity" not in report.problems[0]:
+        disagreements.append(f"missing preamp sensitivity not reported: {report.problems}")
+    assert not disagreements, "\n   ".join(disagreements)
+
+
+def test_every_problem_is_reported_at_once():
+    sweep = Sweep(name="bad", axes=[Axis(control="field_z", values=[0, 9.0]),
+                                    Axis(control="V_sd", values=lin(-30e-3, 30e-3, 3))],
+                  hold={"V_g": 7.0}, end={"V_g": 0.0, "field_z": 0.0})
+    report = preflight(sweep, wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+    text = " | ".join(report.problems)
+    assert len(report.problems) == 4, report.problems           # bias too low, bias too high, gate, field
+    assert "V_sd = -0.03 V" in text and "V_sd = 0.03 V" in text and "gate to 7 V" in text and "Field 9 T" in text, text
+
+
+def test_offline_outputs_cannot_move_anything():
+    outputs = MFLIOutputs(_NoInstrument(), STANDARD, fixed_config().mfli, STEPS, LIMITS, offline=True)
+    try:
+        outputs.V_sd(1e-3)
+    except Exception:
+        return
+    raise AssertionError("an offline outputs object moved something")
+
+
+def test_a_queue_starts_each_measurement_where_the_last_one_ended():
+    first = Sweep(name="gt1", axes=[Axis(control="V_g", values=[0.2, 0.3])], hold={"V_sd": 1e-3}, end={"V_g": 2.0})
+    second = Sweep(name="gt2", axes=[Axis(control="V_g", values=[2.0, 2.1])], hold={"V_sd": 1e-3}, end={"V_g": 0.0})
+    reports = preflight_queue([first, second], wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+    alone = preflight(second, wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+    assert reports[1].starts_from["V_g"] == 2.0 and alone.starts_from["V_g"] == 0.0
+    assert reports[1].seconds["voltage ramps"] < alone.seconds["voltage ramps"], \
+        "starting at 2 V, the second needs no ramp up to 2 V"
+    text = format_preflight(reports)
+    assert "PRE-FLIGHT CHECK: 2 measurements" in text and "No problems found." in text and "2 points" in text, text
+
+
+def test_the_printed_report():
+    bad = Sweep(name="bad", axes=[Axis(control="V_g", values=[1.0, 7.0])], hold={"V_sd": 1e-3}, end={"V_g": 0.0})
+    reports = preflight_queue([SWEEPS["IV sweep"], bad, FIELD_SWEEP], wiring=STANDARD, config=fixed_config(),
+                              voltage_steps=STEPS, device_limits=LIMITS)
+    text = format_preflight(reports)
+    print("   " + text.replace("\n", "\n   "))
+    assert "PROBLEM: This run would set the gate to 7 V" in text
+    assert "1 problem: nothing will run until it is fixed." in text
+    assert "Instruments needed: mfli, mips." in text and "(not counting those with problems)" in text
+
+
+if __name__ == "__main__":
+    run_tests(globals())

@@ -1,0 +1,242 @@
+"""
+Pre-flight check: everything about one measurement, or a whole queue of them, that can be checked BEFORE
+any instrument is touched.
+
+    from engine.preflight import preflight_queue, format_preflight
+    reports = preflight_queue([sweep_1, sweep_2], wiring=active_wiring, config=config,
+                              voltage_steps=voltage_steps, device_limits=device_limits)
+    print(format_preflight(reports))
+    if not all(r.ok for r in reports): ...   # don't start
+
+For each measurement it reports:
+  - every PROBLEM at once (not just the first): bias values beyond the output range, gate values (or the end
+    value) beyond your gate limits, fields beyond the magnet's limit, an AC amplitude that doesn't fit,
+    a missing preamp sensitivity or magnet configuration;
+  - the number of points, and how long it should take, with where the time goes (settling, ramps, magnet);
+  - which instruments it needs.
+
+It uses the SAME checks and limits as the engine (it builds the same parameters, on a stand-in with no
+instrument behind it), so the two can't disagree. The engine still makes its own checks when it runs,
+including the ones that depend on what the instruments are doing at that moment (e.g. a gate already
+outside its limits, a bias output already on): those can't be known in advance.
+
+DURATIONS are the waits and ramps the code makes (settling times, ramp steps x pauses, magnet ramps at the
+configured rate, pauses). Talking to the instruments adds a little per point on top, so the real time
+is somewhat longer. Each measurement is assumed to start from where the one before ended (the first: the
+gate and field at the `start` values, default 0, and the bias at 0 V, off).
+"""
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from config.user_config import UserConfig
+from config.wiring import Wiring
+from engine.sweep import Sweep
+from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
+from measurements.instrument_helpers.mips import make_field_parameter
+from measurements.instrument_helpers.outputs import MFLIOutputs
+
+FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
+
+
+class _NoInstrument:
+    """Stands in for the lock-in and the magnet: the parameters can be built, but nothing can be read or sent."""
+    sigouts = [None]
+    auxouts = [None, None, None, None]
+    demods = [None]
+    GRPZ = None
+
+
+@dataclass
+class Preflight:
+    """The pre-flight report for one measurement."""
+    sweep: Sweep
+    problems: list[str] = field(default_factory=list)
+    points: int = 0
+    seconds: dict = field(default_factory=dict)   # where the time goes: settling, voltage ramps, magnet ramps, magnet pauses
+    instruments: set = field(default_factory=set)
+    starts_from: dict = field(default_factory=dict)
+    ends_at: dict = field(default_factory=dict)   # where the gate (and field) are left: the next measurement starts there
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+    @property
+    def total_seconds(self) -> float | None:
+        return sum(self.seconds.values()) if self.seconds else None
+
+
+def _dc_ramp_seconds(current: float, target: float, increment: float, pause: float) -> float:
+    """Time ramp_DC_offset_mfli waits to go from current to target (all in output volts): one step per increment."""
+    diff = abs(target - current)
+    if diff < increment:
+        return 0.0
+    return math.ceil(diff / increment) * pause
+
+
+def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps: dict,
+              device_limits: dict | None = None, start: dict | None = None) -> Preflight:
+    """
+    Check one measurement without touching any instrument (see the module docstring).
+    start: where the gate and field are when it begins, e.g. {"V_g": 2.8, "field_z": 0.0} (default 0).
+    """
+    start = {"V_g": 0.0, "field_z": 0.0, **(start or {})}
+    uses_field = "field_z" in [axis.control for axis in sweep.axes]
+    report = Preflight(sweep=sweep, instruments={"mfli", "mips"} if uses_field else {"mfli"},
+                       starts_from={"V_g": start["V_g"], **({"field_z": start["field_z"]} if uses_field else {})})
+    report.ends_at = {"V_g": sweep.end["V_g"], "field_z": sweep.end.get("field_z", start["field_z"])}
+    inner, outer = sweep.axes[-1], (sweep.axes[0] if len(sweep.axes) == 2 else None)
+    report.points = len(inner.points()) * (len(outer.points()) if outer else 1)
+
+    if config.mfli is None:
+        report.problems.append("No lock-in (MFLI) settings.")
+        return report
+
+    # --- The same parameters and limits the engine builds, with no instrument behind them ---
+    try:
+        outputs = MFLIOutputs(_NoInstrument(), wiring, config.mfli, voltage_steps, device_limits, offline=True)
+    except ValueError as e:
+        report.problems.append(str(e))
+        return report
+
+    bias_values = sweep.values_of("V_sd")
+    for value in sorted({float(np.min(bias_values)), float(np.max(bias_values))}):
+        try:
+            outputs.V_sd.validate(value)
+        except ValueError as e:
+            report.problems.append(str(e).replace(" This value has not been sent.", ""))
+
+    gate = None
+    try:
+        gate = outputs.V_g
+        check_gate_targets(gate, [*sweep.values_of("V_g"), sweep.end["V_g"]])
+    except ValueError as e:
+        report.problems.append(str(e))
+
+    field_parameter = None
+    if uses_field:
+        if config.mips is None:
+            report.problems.append("This measurement sweeps the field, but there are no magnet (MiPS) settings.")
+        else:
+            field_parameter = make_field_parameter(_NoInstrument(), config.mips)
+            limit = config.mips.max_field_z
+            for value in sorted({float(np.min(sweep.values_of("field_z"))), float(np.max(sweep.values_of("field_z"))),
+                                 float(sweep.end["field_z"])}):
+                try:
+                    field_parameter.validate(value)
+                except ValueError:
+                    report.problems.append(f"Field {value:g} T is beyond the magnet's limit of +/-{limit:g} T "
+                                           f"(max_field_z in the magnet settings).")
+
+    try:
+        settling = MFLIReadout(_NoInstrument(), config.mfli, wiring.amp_sensitivity).settling_time
+    except ValueError as e:
+        report.problems.append(str(e))
+        return report
+    if report.problems:          # no duration for a measurement that can't run as written
+        return report
+
+    report.seconds = _estimate(sweep, outputs, wiring, config, settling, start)
+    return report
+
+
+def _estimate(sweep: Sweep, outputs: MFLIOutputs, wiring: Wiring, config: UserConfig, settling: float,
+              start: dict) -> dict:
+    """Walk through the run in the engine's order (engine/sweep.py), adding up its waits."""
+    t = {"settling": 0.0, "voltage ramps": 0.0, "magnet ramps": 0.0, "magnet pauses": 0.0}
+    divider = wiring.divider("V_sd")
+    rate = (config.mips.ramp_rate / 60.0) if config.mips is not None else None     # T/s
+    now = {"V_g": float(start["V_g"]), "V_sd": 0.0, "field_z": float(start["field_z"])}
+
+    def set_control(control: str, value: float) -> None:
+        value = float(value)
+        if control == "V_g":        # in volts at the auxout
+            t["voltage ramps"] += _dc_ramp_seconds(now["V_g"], value, outputs.gate_increment, outputs.gate_pause)
+        elif control == "V_sd":     # the engine ramps in output volts: device volts x divider
+            t["voltage ramps"] += _dc_ramp_seconds(now["V_sd"] * divider, value * divider,
+                                                   outputs.bias_increment * divider, outputs.bias_pause)
+        else:                       # the magnet: at the configured rate, then the settle pause
+            t["magnet ramps"] += abs(value - now["field_z"]) / rate + FIELD_SETTLE_S
+        now[control] = value
+
+    inner, outer = sweep.axes[-1], (sweep.axes[0] if len(sweep.axes) == 2 else None)
+    if outer is not None and outer.control == "field_z":
+        set_control("field_z", outer.points()[0])
+        t["magnet pauses"] += outer.first_wait
+    set_control("V_g", sweep.values_of("V_g")[0])      # gate first (the bias is still off)
+    set_control("V_sd", sweep.values_of("V_sd")[0])    # then the bias on and up
+
+    lines = [(None, inner.points())] if outer is None else [(value, inner.points()) for value in outer.points()]
+    for line_number, (outer_value, line) in enumerate(lines):
+        if outer is not None:
+            set_control(outer.control, outer_value)
+            if outer.control == "field_z":
+                t["magnet pauses"] += outer.pause
+            if inner.zigzag and line_number % 2 == 1:
+                line = line[::-1]
+        for i, value in enumerate(line):
+            set_control(inner.control, value)
+            t["settling"] += settling * 4 if i == 0 else settling
+
+    set_control("V_sd", 0.0)                            # cleanup: bias to 0 and off,
+    set_control("V_g", sweep.end["V_g"])                # then the gate to its end value,
+    if outer is not None and outer.control == "field_z":
+        set_control("field_z", sweep.end["field_z"])    # then the field to its end value
+    return t
+
+
+def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig, voltage_steps: dict,
+                    device_limits: dict | None = None, start: dict | None = None) -> list[Preflight]:
+    """Check every measurement of a queue; each starts from where the one before ended."""
+    reports, where = [], dict(start or {})
+    for sweep in sweeps:
+        report = preflight(sweep, wiring=wiring, config=config, voltage_steps=voltage_steps,
+                           device_limits=device_limits, start=where)
+        reports.append(report)
+        where = dict(report.ends_at)
+    return reports
+
+
+def _duration(seconds: float | None) -> str:
+    if seconds is None:
+        return "unknown"
+    seconds = int(round(seconds))
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours} h {minutes:02d} min"
+    if minutes:
+        return f"{minutes} min {secs:02d} s"
+    return f"{secs} s"
+
+
+def format_preflight(reports: list[Preflight]) -> str:
+    """The pre-flight report as text, for the console (the engine itself never prints)."""
+    n = len(reports)
+    lines = [f"PRE-FLIGHT CHECK: {n} measurement{'s' if n != 1 else ''} (nothing has been moved)"]
+    for number, report in enumerate(reports, start=1):
+        lines.append(f"  {number}. {report.sweep.dataset_name()}")
+        detail = ""
+        if report.seconds:
+            parts = [f"{name} {_duration(s)}" for name, s in (("settling", report.seconds["settling"]),
+                                                               ("voltage ramps", report.seconds["voltage ramps"]),
+                                                               ("magnet", report.seconds["magnet ramps"] + report.seconds["magnet pauses"]))
+                     if s >= 0.5]
+            detail = f"  ({', '.join(parts)})" if parts else ""
+        duration = f"about {_duration(report.total_seconds)}" if report.seconds else "duration not estimated (see below)"
+        lines.append(f"     {report.points} points, {duration}{detail}")
+        for problem in report.problems:
+            lines.append(f"     PROBLEM: {problem}")
+    known = [r.total_seconds for r in reports if r.total_seconds is not None]
+    problems = sum(len(r.problems) for r in reports)
+    instruments = sorted(set().union(*(r.instruments for r in reports))) if reports else []
+    total = f"about {_duration(sum(known))}" + ("" if len(known) == n else " (not counting those with problems)")
+    lines.append(f"  Total: {total}. Instruments needed: {', '.join(instruments)}.")
+    lines.append("  " + ("No problems found." if not problems else
+                         f"{problems} problem{'s' if problems != 1 else ''}: nothing will run until "
+                         f"{'it is' if problems == 1 else 'they are'} fixed."))
+    lines.append("  (Durations count the waits and ramps; talking to the instruments adds a little per point.)")
+    return "\n".join(lines)

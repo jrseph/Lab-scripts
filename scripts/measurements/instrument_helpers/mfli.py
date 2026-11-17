@@ -193,6 +193,19 @@ def make_gate_parameter(mfli, increment: float, pause_time: float,
     )
 
 
+def check_gate_targets(V_g: GateParameter, targets) -> None:
+    """Every gate value a run will visit (incl. the end value) must be within the limits: ValueError if not.
+    Needs no instrument (also used by the pre-flight check, engine/preflight.py)."""
+    lo, hi = V_g.limits
+    targets = np.asarray(targets, dtype=float)
+    for value in (float(np.min(targets)), float(np.max(targets))):
+        try:
+            V_g.validate(value)
+        except ValueError:
+            raise ValueError(f"This run would set the gate to {value:g} V, outside your gate limits ({lo:g}, {hi:g}) V "
+                             f"(device_limits in main.py). Nothing has been moved.") from None
+
+
 def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: float, pause_time: float,
                             aux_index: int = 0, bias_zero_check=None) -> None:
     """
@@ -209,13 +222,7 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
     """
     bias_zero_check = bias_zero_check or (lambda: require_bias_zero(mfli))
     lo, hi = V_g.limits
-    targets = np.asarray(targets, dtype=float)
-    for value in (float(np.min(targets)), float(np.max(targets))):
-        try:
-            V_g.validate(value)
-        except ValueError:
-            raise ValueError(f"This run would set the gate to {value:g} V, outside your gate limits ({lo:g}, {hi:g}) V "
-                             f"(device_limits in main.py). Nothing has been moved.") from None
+    check_gate_targets(V_g, targets)
 
     auxout = mfli.auxouts[aux_index]
     current = auxout.offset()
