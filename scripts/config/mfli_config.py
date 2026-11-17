@@ -83,7 +83,7 @@ class MFLIConfig(BaseModel):
                 input_type="sigin", harmonic=1, filter_order=4,
                 filter_time_constant=0.01, filter_settling_tc_multiple=5.0, sinc=False, rate=500.0
             ),
-            sigout=SigoutConfig(amplitude_device=100e-3),  # 100 mV at the device; checked against the wiring's divider
+            sigout=SigoutConfig(amplitude_device=30e-6),   # 30 uV at the device (x the wiring's divider at the sigout)
             sigin=SiginConfig(coupling="ac", scaling=1.0,   # preamp gain is handled in code (amp_sensitivity in main.py)
                               range=1.0, diff=False, imp50=False),
             currin=CurrinConfig(),
