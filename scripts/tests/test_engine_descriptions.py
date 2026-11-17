@@ -85,6 +85,31 @@ def test_two_axis_mistakes_are_refused_with_a_reason():
     _refused(lambda: Sweep(name="x", axes=[gate, bias], hold={"V_sd": 0}, end={"V_g": 0}), "more than once")
 
 
+def test_a_field_sweep_is_accepted():
+    """The field is the outer axis; the name uses "B" and tesla; the field stored first when plot_x says so."""
+    sweep = Sweep(name="gate_trace_vs_field",
+                  axes=[Axis(control="field_z", values=[0, 0.1], pause=5, first_wait=60),
+                        Axis(control="V_g", values=[0.2, 0.3])],
+                  hold={"V_sd": 5e-6}, end={"V_g": 0.0, "field_z": 0.0}, plot_x="field_z")
+    assert sweep.stored_order() == ["field_z", "V_g"]
+    assert sweep.dataset_name() == "gate_trace_vs_field | B = 0 to 0.1 T, V_g = 0.2 to 0.3 V, V_sd = 5e-06 V"
+    # the bias can be the inner axis too (IV sweeps against field)
+    Sweep(name="iv_vs_field", axes=[Axis(control="field_z", values=[0, 0.1]), Axis(control="V_sd", values=[0, 1e-3])],
+          hold={"V_g": 0.2}, end={"V_g": 0.0, "field_z": 0.0})
+
+
+def test_field_mistakes_are_refused_with_a_reason():
+    field, gate = Axis(control="field_z", values=[0, 0.1]), Axis(control="V_g", values=[0.2, 0.3])
+    ends = {"V_g": 0.0, "field_z": 0.0}
+    _refused(lambda: Sweep(name="x", axes=[gate, field], hold={"V_sd": 0}, end=ends), "only be the OUTER axis")
+    _refused(lambda: Sweep(name="x", axes=[field], hold={"V_sd": 0, "V_g": 0}, end=ends), "only be the OUTER axis")
+    _refused(lambda: Sweep(name="x", axes=[field, gate], hold={"V_sd": 0}, end={"V_g": 0.0}), "where the field should be left")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end=ends), "the field isn't swept")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "field_z": 0.1}, end={"V_g": 0.0}), "Holding the field isn't supported yet")
+    _refused(lambda: Sweep(name="x", axes=[field, Axis(control="V_g", values=[0, 1], pause=2)], hold={"V_sd": 0}, end=ends),
+             "pause and first_wait are for the field axis")
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0

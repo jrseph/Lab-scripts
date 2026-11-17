@@ -19,7 +19,8 @@ data and metadata, and returns the outputs to a safe state however the run ends 
 CONTROLS (the things a description can sweep or hold), so far:
     "V_sd"   source-drain bias, in volts AT THE DEVICE (the divider from the wiring is applied)
     "V_g"    gate voltage, in volts at the gate's output
-Which outputs these are comes from the wiring in main.py (see instrument_helpers/outputs.py).
+    "field_z"   magnetic field (z), in tesla. Only as the OUTER axis of a two-axis sweep, see THE MAGNET below
+Which outputs V_sd and V_g are comes from the wiring in main.py (see instrument_helpers/outputs.py).
 
 ONE OR TWO AXES. With two, the first axis is the OUTER (slow) one and the second the INNER (fast) one:
 
@@ -37,23 +38,45 @@ ONE OR TWO AXES. With two, the first axis is the OUTER (slow) one and the second
                   first value between lines. Faster, but any hysteresis shows up as stripes.
     hysteretic=True   sweep an axis there and back.
 
-SO FAR these give the same instrument commands and data as measurements/gate_trace.py, IV_sweep.py and
-charge_stability.py, which are kept until the engine has been checked on hardware. The plan for the
-rest is in docs/design_sweep_engine.md.
+THE MAGNET. A sweep against field has "field_z" as its outer axis:
+
+    gate_trace_vs_field = Sweep(
+        name="gate_trace_vs_field",
+        axes=[Axis(control="field_z", values=lin(-0.1, 0.1, 41), pause=5, first_wait=0),   # outer
+              Axis(control="V_g", values=lin(2.8, 2.9, 201))],                             # inner
+        hold={"V_sd": 5e-6},
+        end={"V_g": 2.8, "field_z": 0.0},
+        plot_x="field_z",
+    )
+
+    pause        seconds to wait after every field step (e.g. for the fridge to recover from the heating)
+    first_wait   extra seconds to wait after the ramp to the FIRST field value, before anything else moves
+    - Every field step goes through instrument_helpers/mips.py: limit check, ramp, wait for the iPS to
+      report HOLD, field check. The field read back at each step is saved as "Field_measured".
+    - The field only ramps to its end value if the run COMPLETES. On Ctrl+C or any error the magnet is set
+      to HOLD where it is, and you decide what to do next. That final ramp can itself be stopped with Ctrl+C.
+
+SO FAR these give the same instrument commands and data as measurements/gate_trace.py, IV_sweep.py,
+charge_stability.py and gate_trace_as_function_of_field.py, which are kept until the engine has been
+checked on hardware. The plan for the rest is in docs/design_sweep_engine.md.
 
 Order of events in a run (the gate is always 'outside' the bias):
     1. checks: every bias value fits the output range; every gate value (and the end value) is within
-       the gate limits; the gate isn't already outside them. Nothing has moved yet.
-    2. gate to its first value -> bias output on at 0 V -> bias to its first value
+       the gate limits; the gate isn't already outside them; every field value is within the magnet's
+       limits. Nothing has moved yet.
+    2. (field to its first value, then first_wait) -> gate to its first value -> bias output on at 0 V
+       -> bias to its first value
     3. the sweep: set, wait the settling time (4x before the first point of each line), read, save
-    4. always: bias to 0 -> bias output off -> gate to its end value
+    4. always: (hold the magnet, if the run didn't complete) -> bias to 0 -> bias output off -> gate to
+       its end value -> (field to its end value, if the run completed)
 """
 
 import logging
 import time
 
 import numpy as np
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+from qcodes import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
@@ -63,10 +86,14 @@ from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_me
                            config_metadata, optional_station_metadata)
 from core.safety import run_cleanup, ctrl_c_guard
 from measurements.instrument_helpers.mfli import MFLIReadout
+from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from measurements.instrument_helpers.outputs import MFLIOutputs
 
 # The controls a description can use, with the words used for each in progress bars and messages
-CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage"}
+CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field"}
+UNITS = {"V_sd": "V", "V_g": "V", "field_z": "T"}
+SHORT = {"V_sd": "V_sd", "V_g": "V_g", "field_z": "B"}   # as written in dataset names
+ALWAYS_NEEDED = ("V_sd", "V_g")                          # every sweep must say what these do
 
 
 # ======================================================================
@@ -79,6 +106,8 @@ class Axis(BaseModel):
     values: list[float]
     hysteretic: bool = False   # True: sweep there and back (the values, then the same values reversed)
     zigzag: bool = False       # True (inner axis of two only): every other line is swept backwards
+    pause: float = Field(default=0.0, ge=0)        # s (field axis only): wait after every step
+    first_wait: float = Field(default=0.0, ge=0)   # s (field axis only): extra wait after the ramp to the first value
 
     @field_validator("values", mode="before")
     @classmethod
@@ -120,11 +149,24 @@ class Sweep(BaseModel):
                 raise ValueError(f"The axis for {axis.control} has no values.")
         for control in CONTROLS:
             uses = swept.count(control) + (control in self.hold)
-            if uses == 0:
+            if uses == 0 and control in ALWAYS_NEEDED:
                 raise ValueError(f"{control} is neither swept nor held. If it should stay fixed, add it to hold, "
                                  f"e.g. hold={{'{control}': 0.0}}.")
             if uses > 1:
                 raise ValueError(f"{control} appears more than once: a control is either swept (one axis) or held.")
+        # The magnet: only as the outer axis of two, and it must be told where to end
+        if "field_z" in self.hold:
+            raise ValueError("Holding the field isn't supported yet: field_z can only be the outer axis of a "
+                             "two-axis sweep. (For a fixed field, set it on the iPS and note it in extra_metadata.)")
+        if "field_z" in swept and not (len(self.axes) == 2 and self.axes[0].control == "field_z"):
+            raise ValueError("field_z can only be the OUTER axis of a two-axis sweep: axes=[Axis(control='field_z', ...), "
+                             "Axis(...)].")
+        if ("field_z" in swept) != ("field_z" in self.end):
+            raise ValueError("Say where the field should be left afterwards: end={..., 'field_z': ...}." if "field_z" in swept
+                             else "end gives a value for field_z, but the field isn't swept.")
+        for axis in self.axes:
+            if axis.control != "field_z" and (axis.pause or axis.first_wait):
+                raise ValueError(f"pause and first_wait are for the field axis, not for {axis.control}.")
         if "V_sd" in self.end:
             raise ValueError("The bias always ends at 0 V with its output off, so it can't be given in end.")
         if "V_g" not in self.end:
@@ -148,8 +190,9 @@ class Sweep(BaseModel):
         "charge_stability | V_g = 2.8 to 2.9 V, V_sd = -0.001 to 0.001 V"."""
         parts = []
         if len(self.axes) == 2:
-            parts += [f"{axis.control} = {axis.values[0]:g} to {axis.values[-1]:g} V" for axis in self.axes]
-        parts += [f"{control} = {value:g} V" for control, value in self.hold.items()]
+            parts += [f"{SHORT[axis.control]} = {axis.values[0]:g} to {axis.values[-1]:g} {UNITS[axis.control]}"
+                      for axis in self.axes]
+        parts += [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in self.hold.items()]
         return f"{self.name} | {', '.join(parts)}"
 
 
@@ -175,12 +218,27 @@ def run_sweep(station, exp, sweep: Sweep, *,
     outer = sweep.axes[0] if len(sweep.axes) == 2 else None       # the slow axis, if there are two
     end_gate_value = sweep.end["V_g"]
 
+    uses_field = outer is not None and outer.control == "field_z"
+
     meas = Measurement(exp=exp, station=station, name=sweep.dataset_name())
     mfli = station.mfli
+    controls = {}
+
+    # --- The magnet (z only, via the iPS's GRPZ supply; see instrument_helpers/mips.py) ---
+    grpz = field_measured = None
+    if uses_field:
+        assert config.mips is not None, "MiPS configuration is required in the UserConfig for this measurement."
+        grpz = station.mips.GRPZ
+        controls["field_z"] = make_field_parameter(station.mips, config.mips)   # named "Field"
+        # Check the whole field sweep (and the end value) is within the limits BEFORE anything moves
+        for field in (np.min(sweep.values_of("field_z")), np.max(sweep.values_of("field_z")), sweep.end["field_z"]):
+            controls["field_z"].validate(float(field))
+        # Field as read back from the iPS once it is holding at each step (one value per field step)
+        field_measured = Parameter(name="Field_measured", label="Measured field (z)", unit="T")
 
     # --- Bias (device volts, range-checked) and gate (within the device limits), from the wiring ---
     outputs = MFLIOutputs(mfli, wiring, config.mfli, voltage_steps, device_limits)
-    controls = {"V_sd": outputs.V_sd, "V_g": outputs.V_g}
+    controls.update({"V_sd": outputs.V_sd, "V_g": outputs.V_g})
 
     # --- Checks, BEFORE anything moves ---
     bias_values = sweep.values_of("V_sd")
@@ -197,12 +255,17 @@ def run_sweep(station, exp, sweep: Sweep, *,
     for parameter in stored:
         meas.register_parameter(parameter)
     readout.register(meas, setpoints=stored)
+    if field_measured is not None:
+        meas.register_parameter(field_measured, setpoints=(controls["field_z"],))
 
     if outer is None:
         how_swept = {"hysteretic": inner.hysteretic}
     else:
         how_swept = {f"{outer.control}_hysteretic": outer.hysteretic, f"{inner.control}_hysteretic": inner.hysteretic,
                      f"{inner.control}_zigzag": inner.zigzag}
+    if outer is not None and uses_field:
+        how_swept.update({"field_z_end": float(sweep.end["field_z"]), "field_pause": float(outer.pause),
+                          "extra_initial_wait_s": float(outer.first_wait)})
     full_metadata = {
         "measurement_type": sweep.name,
         **{control: float(value) for control, value in sweep.hold.items()},
@@ -215,15 +278,24 @@ def run_sweep(station, exp, sweep: Sweep, *,
         **ramp_metadata(voltage_steps),
         **readout.metadata(),
         **outputs.metadata(),                    # wiring, dividers, output amplitude
-        **optional_station_metadata(station),    # e.g. field_at_start, only if that instrument is connected
-        **config_metadata(config, "mfli"),
+        **optional_station_metadata(station),    # e.g. field_at_start (the field BEFORE any ramp), if the iPS is connected
+        **(config_metadata(config, "mfli", "mips") if uses_field else config_metadata(config, "mfli")),
         **extra_metadata,
     }
 
     # Everything that moves an instrument is inside the try, so the cleanup in `finally` always runs.
     # Ctrl+C is NOT caught here: the cleanup runs, then main.py stops the whole run.
+    completed = False
     try:
         outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
+
+        # The magnet first: ramp to the first field value, then let the fridge recover if asked to
+        if outer is not None and uses_field:
+            logging.info(f"Ramping field to the starting value {outer.points()[0]} T...")
+            controls["field_z"](outer.points()[0])
+            if outer.first_wait:
+                logging.info(f"Waiting an extra {outer.first_wait:g} s after the initial field ramp...")
+                time.sleep(outer.first_wait)
 
         # The gate is always 'outside' the bias: gate first, then bias on (at 0 V DC) and up
         outputs.V_g(sweep.values_of("V_g")[0])
@@ -249,7 +321,10 @@ def run_sweep(station, exp, sweep: Sweep, *,
 
             for line_number, (outer_value, line) in enumerate(lines):
                 if set_outer is not None:
-                    set_outer(outer_value)
+                    set_outer(outer_value)           # (the field: limit check, ramp, wait for HOLD, field check)
+                    if outer is not None and grpz is not None and field_measured is not None:
+                        time.sleep(outer.pause)      # extra pause, e.g. for the fridge to recover from the heating
+                        datasaver.add_result((set_outer, outer_value), (field_measured, grpz.field()))
                     if inner.zigzag and line_number % 2 == 1:
                         line = line[::-1]            # every other line backwards: no fly-back between lines
                 for i, value in enumerate(line):
@@ -262,7 +337,26 @@ def run_sweep(station, exp, sweep: Sweep, *,
                         setpoints.append((set_outer, outer_value))
                     datasaver.add_result(*setpoints, *readout.read())
 
+        completed = True
+
     finally:
-        # Bias to 0 -> bias output off -> gate to its end value (only once the bias is at 0)
-        run_cleanup(outputs.safe_exit_steps(end_gate_value))
+        cleanup_steps = []
+        # 1. With a magnet, if the run did NOT complete (Ctrl+C or any error): stop the magnet FIRST. The iPS
+        #    keeps ramping on its own after Python stops, so it must be told to HOLD explicitly.
+        if grpz is not None and not completed:
+            cleanup_steps.append(("Hold magnet at its current field", lambda: hold_field(grpz)))
+        # 2. Always: bias to 0 -> bias output off -> gate to its end value (only once the bias is at 0)
+        cleanup_steps += outputs.safe_exit_steps(end_gate_value)
+        # 3. With a magnet, if the run COMPLETED: only now ramp the field to its end value. This can take
+        #    minutes, so it is the one interruptible step: Ctrl+C here holds the magnet wherever it has got to.
+        if grpz is not None and completed:
+            end_field = sweep.end["field_z"]
+            cleanup_steps.append((f"Ramp field to end value {end_field} T",
+                                  lambda: controls["field_z"](end_field),
+                                  lambda: hold_field(grpz)))
+        run_cleanup(cleanup_steps)
+
+        if grpz is not None and not completed:
+            logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
+                            "Ramp it manually when you are ready.")
         print_metadata(full_metadata)

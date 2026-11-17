@@ -217,7 +217,24 @@ def run_iv_sweep(station, exp, config):
 #                                             bias_value=bias_value, voltage_steps=voltage_steps, device_limits=device_limits,
 #                                             extra_metadata=extra_metadata, config=config, wiring=active_wiring)
 
-
+# ---------- Gate trace as function of field: sweep engine version (TRIAL) ----------
+# The same measurement as the block above, as a description run by the sweep engine (engine/sweep.py).
+# One difference: the extra wait after the first field ramp is set here (first_wait), not asked for at the keyboard.
+# required_instruments.update(["mips", "mfli"])
+# from engine.sweep import Sweep, Axis, run_sweep
+# def gate_trace_vs_field_engine(station, exp, config):
+#     sweep = Sweep(
+#         name="gate_trace_vs_field",
+#         axes=[Axis(control="field_z", values=lin(-0.1, 0.1, 401),  # T (outer loop)
+#                    pause=5,          # s, wait after every field step (heating of the MXC plate)
+#                    first_wait=0,     # s, extra wait after the ramp to the first field value
+#                    hysteretic=False),
+#               Axis(control="V_g", values=lin(2.8, 2.9, 2001), hysteretic=False)],  # V at MFLI auxout (inner loop)
+#         hold={"V_sd": 5e-6},                  # V AT DEVICE, held during the sweep
+#         end={"V_g": 2.8, "field_z": 0.0},     # where the gate (V) and the field (T) are left after the sweep
+#         plot_x="field_z",                     # the control plottr shows on the x axis (as the block above stores it)
+#     )
+#     run_sweep(station, exp, sweep, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, wiring=active_wiring)
 
 
 
@@ -311,6 +328,8 @@ if __name__ == "__main__":
             run_charge_stability_dond(station, exp, config)
         if "gate_trace_as_function_of_field" in locals():
             gate_trace_as_function_of_field(station, exp, config)
+        if "gate_trace_vs_field_engine" in locals():
+            gate_trace_vs_field_engine(station, exp, config)
     except KeyboardInterrupt:
         print("\n[INFO] Run aborted by user (Ctrl+C): remaining measurements skipped.")
         sys.exit(1)
