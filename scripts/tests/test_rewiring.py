@@ -1,0 +1,298 @@
+"""
+Re-cabling: the wiring check at start-up (instrument_helpers/rewiring.py), make_safe.py, and handing the
+auxouts over to manual mode at set-up (take_manual_control, the 'add' setting). Simulated lock-in, scripted
+keyboard answers, and a temporary folder for the per-PC wiring record. No instruments needed.
+
+Run from the scripts folder:      python tests/test_rewiring.py
+
+The rules:
+  - an unchanged wiring asks nothing; a changed or unknown one is shown, and the outputs involved are
+    made safe (0 V, sigout off) before any cable is touched: by the code [r], by hand [m], or not [a];
+  - the bias goes first, so a gate is never moved with the bias on; each output is ramped with the most
+    cautious step of its old and new roles (the smallest step of all when the old wiring is unknown);
+  - the record is only saved once the user has confirmed the re-cabling;
+  - an auxout in demodulator mode is only switched to manual if its output can't jump.
+"""
+
+import os
+import signal
+import tempfile
+
+import numpy as np
+
+import helpers  # noqa: F401  (sets up the import path)
+from helpers import STEPS, fixed_config, keyboard, no_waiting, refused, run_tests
+
+from config.wiring import resolve_wiring  # noqa: E402
+import config.wiring_state as ws  # noqa: E402
+from core.safety import UserAbort  # noqa: E402
+import core.setup_mfli as setup_mod  # noqa: E402
+import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
+from measurements.instrument_helpers.mfli import take_manual_control  # noqa: E402
+from measurements.instrument_helpers.rewiring import check_wiring  # noqa: E402
+import make_safe  # noqa: E402
+from fake_mfli import FakeMFLI  # noqa: E402
+
+no_waiting(mfli_mod)
+STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
+GATE_ON_AUX1 = resolve_wiring({"V_sd": "sigout", "V_ac": "sigout", "V_g": "aux1"}, {"sigout": 1000}, 1e-7)
+DIVIDER_100 = resolve_wiring("standard", {"sigout": 100}, 1e-7)
+EXTERNAL = resolve_wiring("aux_dc_external", {"sigout": 1e5, "aux0": 2}, 1e-7)
+ADD = resolve_wiring("aux_dc_add", {"sigout": 1000}, 1e-7)
+_real_computer = ws.this_computer
+
+
+def fresh_record(wiring=None, **kwargs):
+    """A new, empty per-PC record folder; optionally with a confirmed wiring in it."""
+    os.environ["LAB_SCRIPTS_STATE_DIR"] = tempfile.mkdtemp()
+    ws.this_computer = _real_computer
+    if wiring is not None:
+        ws.save_record(wiring, STEPS, **kwargs)
+
+
+def saved_is(wiring) -> bool:
+    """Is the saved record this wiring's cabling? (The record leaves out the preamp gain: not a re-cable.)"""
+    record, _ = ws.load_record()
+    return record is not None and ws.same_cabling(record.wiring, wiring)
+
+
+def mfli_with(bias_on_at=None, aux=(0.0, 0.0, 0.0, 0.0), demodulator_mode=()):
+    mfli = FakeMFLI(fixed_config().mfli)
+    if bias_on_at is not None:
+        mfli.sigouts[0]._on, mfli.sigouts[0]._offset = True, bias_on_at
+        mfli.sigouts[0].enables[0]._v = True
+    for i, volts in enumerate(aux):
+        mfli.auxouts[i]._offset = volts
+    for i in demodulator_mode:
+        mfli.auxouts[i]._outputselect = 0
+    mfli.events.clear()
+    return mfli
+
+
+def check(mfli, wiring, *answers, steps=STEPS):
+    """Run the wiring check. Returns (outcome, prompts, printed)."""
+    with keyboard(*answers) as (prompts, printed):
+        try:
+            check_wiring(mfli, wiring, steps)
+            outcome = "continued"
+        except UserAbort:
+            outcome = "UserAbort"
+        except KeyboardInterrupt:
+            outcome = "KeyboardInterrupt"
+    return outcome, prompts, printed
+
+
+def largest_step(mfli, output, start):
+    values = [start] + [e[1] for e in mfli.events if e[0] == f"{output}.offset"]
+    return float(np.max(np.abs(np.diff(values)))) if len(values) > 1 else 0.0
+
+
+def first_index(mfli, command, value=None):
+    return next(i for i, e in enumerate(mfli.events) if e[0] == command and (value is None or e[1] == value))
+
+
+# ---------------------------------------------------------------- the wiring check
+
+def test_first_run_on_a_pc_confirm_and_then_unchanged():
+    fresh_record()
+    mfli = mfli_with(aux=(2.5, 0, 0, 0))
+    outcome, prompts, _ = check(mfli, STANDARD, "c")
+    assert outcome == "continued" and not mfli.events and saved_is(STANDARD), outcome
+    outcome, prompts, _ = check(mfli, STANDARD)
+    assert outcome == "continued" and prompts == [], prompts
+
+
+def test_a_record_from_another_computer_counts_as_unknown():
+    fresh_record()
+    ws.this_computer = lambda: "LAB-PC"
+    ws.save_record(STANDARD, STEPS)
+    ws.this_computer = lambda: "LAPTOP"
+    outcome, prompts, printed = check(mfli_with(), STANDARD, "c")
+    ws.this_computer = _real_computer
+    assert outcome == "continued" and any("c / r / a" in p for p in prompts), prompts
+    assert any("another computer" in line for line in printed), "the reason should be shown"
+
+
+def test_moving_the_gate_ramps_the_old_gate_first():
+    fresh_record(STANDARD)
+    mfli = mfli_with(aux=(2.5, 0, 0, 0))
+    outcome, _, _ = check(mfli, GATE_ON_AUX1, "r", "rewired")
+    assert outcome == "continued" and mfli.auxouts[0]._offset == 0.0
+    assert largest_step(mfli, "auxout0", 2.5) <= STEPS["gate_increment"] + 1e-12
+    assert not any(e[0].startswith("sigout0") for e in mfli.events), "the bias was off: nothing to do there"
+    assert saved_is(GATE_ON_AUX1)
+
+
+def test_moving_the_gate_with_the_bias_on_brings_the_bias_down_first():
+    fresh_record(STANDARD)
+    mfli = mfli_with(bias_on_at=2.0, aux=(2.5, 0, 0, 0))
+    outcome, _, _ = check(mfli, GATE_ON_AUX1, "r", "rewired")
+    switched_off = first_index(mfli, "sigout0.on", False)
+    assert outcome == "continued" and switched_off < first_index(mfli, "auxout0.offset"), "bias off before the gate moves"
+    assert mfli.events[switched_off][2] == 0.0, "the output is switched off only at 0 V"
+    assert largest_step(mfli, "sigout0", 2.0) <= STEPS["bias_increment"] * 1000 + 1e-12   # device step x divider
+    assert not mfli.sigouts[0].enables[0]._v
+
+
+def test_not_confirming_the_re_cabling_aborts_and_keeps_the_record():
+    fresh_record(STANDARD)
+    outcome, _, _ = check(mfli_with(), GATE_ON_AUX1, "no")
+    assert outcome == "UserAbort" and saved_is(STANDARD)
+
+
+def test_fixing_by_hand_then_re_checking():
+    fresh_record(STANDARD)
+    mfli = mfli_with(aux=(2.5, 0, 0, 0))
+    by_hand = lambda: setattr(mfli.auxouts[0], "_offset", 0.0) or ""
+    outcome, _, _ = check(mfli, GATE_ON_AUX1, "m", by_hand, "rewired")
+    assert outcome == "continued" and not any(e[0] == "auxout0.offset" for e in mfli.events), "the code must not move it"
+
+
+def test_an_auxout_in_demodulator_mode_cannot_be_ramped():
+    fresh_record(STANDARD)
+    outcome, _, printed = check(mfli_with(demodulator_mode=(0,)), GATE_ON_AUX1, "r", "a")
+    assert outcome == "UserAbort" and any("Could not make safe" in line and "demodulator mode" in line for line in printed)
+
+
+def test_a_divider_change_involves_the_sigout():
+    fresh_record(STANDARD)
+    outcome, _, printed = check(mfli_with(), DIVIDER_100, "rewired")
+    assert outcome == "continued" and saved_is(DIVIDER_100)
+    assert any(line.strip().startswith("sigout") and "->" in line for line in printed), "the sigout should be listed"
+
+
+def test_ctrl_c_during_a_ramp_stops_it_and_saves_nothing():
+    fresh_record(STANDARD)
+    mfli = mfli_with(aux=(2.5, 0, 0, 0))
+    original, count = mfli.auxouts[0].offset, [0]
+    def offset(v=None):
+        if v is not None:
+            count[0] += 1
+            if count[0] == 10:
+                signal.raise_signal(signal.SIGINT)
+        return original(v) if v is not None else original()
+    mfli.auxouts[0].offset = offset
+    outcome, _, _ = check(mfli, GATE_ON_AUX1, "r", "rewired")
+    assert outcome == "KeyboardInterrupt" and 0.0 < mfli.auxouts[0]._offset < 2.5, (outcome, mfli.auxouts[0]._offset)
+    assert saved_is(STANDARD), "the record must not change after an interrupted re-cable"
+
+
+def test_unknown_old_wiring_uses_the_most_cautious_step():
+    fresh_record()
+    mfli = mfli_with(bias_on_at=0.5, aux=(0.2, 0, 0, 0))
+    outcome, _, _ = check(mfli, STANDARD, "r", "r", "rewired")
+    smallest = min(STEPS["gate_increment"], STEPS["bias_increment"])
+    assert outcome == "continued" and not mfli.sigouts[0]._on and mfli.auxouts[0]._offset == 0.0
+    assert largest_step(mfli, "sigout0", 0.5) <= smallest + 1e-12 and largest_step(mfli, "auxout0", 0.2) <= smallest + 1e-12
+    assert first_index(mfli, "sigout0.on", False) < first_index(mfli, "auxout0.offset"), "unknown roles: sigout first"
+
+
+def test_new_ramp_settings_only_update_the_record():
+    fresh_record(STANDARD, confirmed="2026-11-01 09:00")
+    outcome, prompts, _ = check(mfli_with(), STANDARD, steps={**STEPS, "gate_increment": 0.02})
+    record, _ = ws.load_record()
+    assert outcome == "continued" and prompts == []
+    assert record.confirmed == "2026-11-01 09:00" and record.voltage_steps["gate_increment"] == 0.02
+
+
+def test_re_cabling_to_and_between_the_auxout_wirings():
+    fresh_record(STANDARD)
+    mfli = mfli_with(aux=(2.5, 0, 0, 0))                     # the old gate at 2.5 V
+    assert check(mfli, EXTERNAL, "r", "rewired")[0] == "continued" and mfli.auxouts[0]._offset == 0.0
+    assert check(mfli, ADD, "rewired")[0] == "continued" and saved_is(ADD)
+
+
+# ---------------------------------------------------------------- make_safe.py
+
+def test_make_safe_brings_everything_to_0_bias_first():
+    fresh_record(STANDARD)
+    mfli = mfli_with(bias_on_at=2.0, aux=(2.5, 0, 0, 0))
+    class Station:
+        pass
+    station = Station()
+    station.mfli = mfli
+    make_safe.initialise_station = lambda required_instruments: station
+    with keyboard("y") as (_, printed):
+        make_safe.main()
+    assert not mfli.sigouts[0]._on and mfli.sigouts[0]._offset == 0.0 and mfli.auxouts[0]._offset == 0.0
+    assert first_index(mfli, "sigout0.on", False) < first_index(mfli, "auxout0.offset")
+    assert largest_step(mfli, "sigout0", 2.0) <= 1.0 + 1e-12 and largest_step(mfli, "auxout0", 2.5) <= 0.05 + 1e-12
+    assert any("All outputs are safe" in line for line in printed)
+
+
+def test_make_safe_changes_nothing_unless_asked():
+    fresh_record(STANDARD)
+    mfli = mfli_with(bias_on_at=2.0)
+    class Station:
+        pass
+    station = Station()
+    station.mfli = mfli
+    make_safe.initialise_station = lambda required_instruments: station
+    with keyboard("n"):
+        make_safe.main()
+    assert not mfli.events and mfli.sigouts[0]._offset == 2.0
+
+
+# ---------------------------------------------------------------- handing the auxouts to manual mode
+
+def test_take_manual_control_only_when_nothing_can_jump():
+    def attempt(mode=-1, outputting=0.0, offset=0.0, preoffset=0.0):
+        mfli = FakeMFLI(fixed_config().mfli)
+        aux = mfli.auxouts[1]
+        aux._outputselect, aux._demod_value, aux._offset, aux._preoffset = mode, outputting, offset, preoffset
+        try:
+            take_manual_control(mfli, 1)
+            return "ok", [c for c, *_ in mfli.events]
+        except RuntimeError:
+            return "refused", [c for c, *_ in mfli.events]
+    assert attempt() == ("ok", []), "already manual: nothing to send"
+    assert attempt(mode=0) == ("ok", ["auxout1.outputselect", "auxout1.scale"]), "demodulator mode, all at 0: switched (scale 1)"
+    for label, kwargs in (("outputting 0.5 V", {"outputting": 0.5}), ("offset 2.5 V stored", {"offset": 2.5}),
+                          ("preoffset 0.3", {"preoffset": 0.3})):
+        assert attempt(mode=0, **kwargs) == ("refused", []), f"demodulator mode, {label}: must be refused, nothing sent"
+
+
+class _Recorder:
+    """Stands in for every lock-in node the set-up touches other than the outputs (inputs, demodulator...)."""
+    def __init__(self, path=""):
+        self._path = path
+    def __getattr__(self, name):
+        return _Recorder(f"{self._path}.{name}")
+    def __getitem__(self, i):
+        return _Recorder(f"{self._path}[{i}]")
+    def __call__(self, *args):
+        return 0
+
+
+class _Lockin:
+    def __init__(self, fake):
+        self._fake = fake
+    def __getattr__(self, name):
+        return getattr(self._fake, name) if name in ("sigouts", "auxouts") else _Recorder(name)
+
+
+def test_set_up_sets_add_and_hands_over_the_auxouts():
+    cfg = fixed_config()
+    def set_up(wiring, add_now=False, sigout_on=False, demodulator_mode=()):
+        fake = FakeMFLI(cfg.mfli)
+        fake.sigouts[0]._add, fake.sigouts[0]._on = add_now, sigout_on
+        for i in demodulator_mode:
+            fake.auxouts[i]._outputselect = 0
+        class Station:
+            pass
+        station = Station()
+        station.mfli = _Lockin(fake)
+        station.components = {"mfli": station.mfli}
+        setup_mod.apply_lockin_config(station, cfg, wiring)
+        return fake
+    fake = set_up(STANDARD, demodulator_mode=(0,))
+    assert fake.auxouts[0]._outputselect == -1 and fake.sigouts[0]._add is False
+    fake = set_up(ADD, demodulator_mode=(0, 1))
+    assert fake.sigouts[0]._add is True and fake.auxouts[0]._outputselect == fake.auxouts[1]._outputselect == -1
+    refused(lambda: set_up(ADD, sigout_on=True), "sigout is ON", RuntimeError)
+    assert set_up(STANDARD, add_now=True).sigouts[0]._add is False, "back to standard: add switched off (sigout off)"
+    assert set_up(EXTERNAL, demodulator_mode=(0, 1)).sigouts[0]._add is False
+
+
+if __name__ == "__main__":
+    run_tests(globals())
