@@ -126,6 +126,21 @@ def run_iv_sweep(station, exp, config):
 #     hysteretic=False
 #     __run_gate_trace__(station, exp, gate_array, bias_value, end_gate_value, hysteretic=hysteretic, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, wiring=active_wiring)
 
+# -------- Gate trace: sweep engine version (TRIAL) --------
+# The same measurement, written as a short description and run by the new sweep engine (engine/sweep.py).
+# It sends the same commands and saves the same data as the block above. To go back, use the block above.
+# An IV sweep is the same with the two controls swapped: axes=[Axis(control="V_sd", ...)], hold={"V_g": ...}.
+# from engine.sweep import Sweep, Axis, run_sweep
+# required_instruments.update(["mfli"])
+# def run_gate_trace_engine(station, exp, config):
+#     gate_trace = Sweep(
+#         name="gate_trace",
+#         axes=[Axis(control="V_g", values=lin(2.8, 2.9, 2001), hysteretic=False)],  # V at MFLI auxout, array
+#         hold={"V_sd": 5e-6},   # V AT DEVICE, held during the sweep
+#         end={"V_g": 2.8},      # V, where the gate is left after the sweep
+#     )
+#     run_sweep(station, exp, gate_trace, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, wiring=active_wiring)
+
 # -------- Charge stability diagram --------
 # from measurements.charge_stability import run as __run_charge_stability__
 # required_instruments.update(["mfli"])
@@ -134,6 +149,22 @@ def run_iv_sweep(station, exp, config):
 #     gate_array = lin(2.80,    2.90,    201)  # V at MFLI auxout, array (outer loop)
 #     end_gate_value = 0  # V, single value <-- to be held constant after the sweep
 #     __run_charge_stability__(station, exp, bias_array, gate_array, end_gate_value, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, wiring=active_wiring)
+
+# -------- Charge stability diagram: sweep engine version (TRIAL) --------
+# The same measurement as the block above, as a description run by the sweep engine (engine/sweep.py).
+# Two axes are [outer, inner]: swap them to sweep the gate at each bias value instead.
+# from engine.sweep import Sweep, Axis, run_sweep
+# required_instruments.update(["mfli"])
+# def run_charge_stability_engine(station, exp, config):
+#     charge_stability = Sweep(
+#         name="charge_stability",
+#         axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)),                    # V at MFLI auxout (outer loop)
+#               Axis(control="V_sd", values=lin(-1.2e-3, +0.8e-3, 21), zigzag=False)],  # V AT DEVICE (inner loop)
+#         end={"V_g": 0},      # V, where the gate is left after the sweep
+#         plot_x="V_sd",       # the control plottr shows on the x axis ("V_sd" is how the block above stores it)
+#     )
+#     # zigzag=True on the inner axis: every other line is swept backwards (faster; hysteresis shows as stripes)
+#     run_sweep(station, exp, charge_stability, voltage_steps=voltage_steps, device_limits=device_limits, extra_metadata=extra_metadata, config=config, wiring=active_wiring)
 
 # -------- Charge stability diagram: dond version (TRIAL) --------
 # The same measurement through QCoDeS's dond, with a choice of which axis is swept INSIDE the other.
@@ -270,8 +301,12 @@ if __name__ == "__main__":
             run_iv_sweep(station, exp, config)
         if "run_gate_trace" in locals():
             run_gate_trace(station, exp, config)
+        if "run_gate_trace_engine" in locals():
+            run_gate_trace_engine(station, exp, config)
         if "run_charge_stability" in locals():
             run_charge_stability(station, exp, config)
+        if "run_charge_stability_engine" in locals():
+            run_charge_stability_engine(station, exp, config)
         if "run_charge_stability_dond" in locals():
             run_charge_stability_dond(station, exp, config)
         if "gate_trace_as_function_of_field" in locals():

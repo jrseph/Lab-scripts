@@ -61,7 +61,7 @@ class Wiring(BaseModel):
     dividers: dict[str, float]
     preset: Optional[str] = None
     # Current preamp on the signal input (e.g. SR570): its sensitivity in A/V. Part of "what is connected",
-    # but changing it (a knob) is NOT a re-cable, so the re-cabling check ignores it.
+    # but changing it (a setting) is NOT a re-cable, so the re-cabling check ignores it.
     amp_sensitivity: Optional[float] = None
 
     @model_validator(mode="after")

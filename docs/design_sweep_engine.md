@@ -14,7 +14,7 @@ A new measurement is then a description of 10-20 lines. A safety rule lives in o
 
 ## The four building blocks
 
-### 1. Knob: anything that can be set
+### 1. Control: anything that can be set
 
 A QCoDeS Parameter plus the facts the engine needs to move it safely.
 
@@ -28,16 +28,18 @@ A QCoDeS Parameter plus the facts the engine needs to move it safely.
 
 Safety classes:
 
-- **bias**: ramped to 0 before its gates move; its output is switched on and off only at 0 V.
-- **gate**: belongs to one or more named biases, and only moves while they are at 0.
+- **bias**: its output is switched on and off only at 0 V. Always ends at 0 V, switched off.
+- **gate**: belongs to one or more named biases and is 'outside' them: it goes to its first value
+  before they are switched on, and to its end value after they are back at 0 and off. During the
+  sweep itself it steps normally, with the bias on.
 - **slow**: magnet or temperature. Ramp can be interrupted; Ctrl+C means "hold".
 - **free**: no ordering rule, e.g. lock-in frequency.
 - **pulse**: a parameter of an AWG sequence (level, duration).
 
-A knob can also be a **combination** of other knobs. That is how virtual gates will work:
-one knob moves the backgate and corrects the side gate by a fixed fraction.
+A control can also be a **combination** of other controls. That is how virtual gates will work:
+one control moves the backgate and corrects the side gate by a fixed fraction.
 
-Existing code that becomes knobs: `V_sd`, `V_g` (from `MFLIOutputs`) and the field parameter.
+Existing code that becomes controls: `V_sd`, `V_g` (from `MFLIOutputs`) and the field parameter.
 
 ### 2. Acquisition: anything that returns data
 
@@ -55,7 +57,7 @@ Each has a save mode: **raw** (default) or **reduced** (averages, histograms).
 ### 3. Sequence: the AWG pulses
 
 A named pulse pattern built with broadbean. Levels are in volts **at the device**, times in
-seconds. Its parameters appear as pulse knobs, so "sweep the pulse length" is an ordinary sweep.
+seconds. Its parameters appear as pulse controls, so "sweep the pulse length" is an ordinary sweep.
 
 The sample rate is set per sequence. An edge can't be shorter than about one sample, so the
 rate is chosen from the rise time needed; the engine reports the edge time and waveform size.
@@ -115,7 +117,7 @@ pulsed_current = Sweep(
 
 ## What the engine does, in order
 
-1. Builds the knobs and acquisitions from the wiring and the description.
+1. Builds the controls and acquisitions from the wiring and the description.
 2. Checks **everything** before anything moves: every value against its limits, the sequence
    against the AWG range, the acquisition settings. Problems are reported together.
 3. Prints a summary: axes, number of points, estimated duration.
@@ -151,7 +153,7 @@ plottr is built on Qt, so Qt is the natural toolkit; that decision can wait.
 ## Where the code goes
 
 ```
-scripts/engine/        knobs, acquisitions, descriptions, the engine, the user interface layer
+scripts/engine/        controls, acquisitions, descriptions, the engine, the user interface layer
 scripts/pulses/        sequences, line descriptions, bias-tee compensation
 scripts/tests/         tests that need no instruments (run with plain Python)
 scripts/measurements/  the current scripts, kept until each port is checked on hardware
@@ -163,7 +165,7 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
 2. Engine, with the lock-in acquisition and a fake time-trace acquisition. Port the gate trace
    and prove it sends identical commands and saves identical data.
 3. Port the other measurements one at a time, each proven identical.
-4. AWG sequences as knobs; first pulsed measurement (time-averaged current against gate pulses).
+4. AWG sequences as controls; first pulsed measurement (time-averaged current against gate pulses).
 5. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates.
 6. Queue. GUI later.
 
@@ -171,8 +173,10 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
 
 1. **Where descriptions are written.** In `main.py`, as Python, as now. Files (YAML presets)
    are added when the queue arrives.
-2. **2D maps: direction of the inner sweep.** The same direction by default (as now). Each
-   axis also has a zigzag option: alternate the direction on every pass, which is faster but
-   shows hysteresis as stripes.
-3. **dond.** The engine uses QCoDeS's `Measurement` directly, as the current scripts do,
+2. **2D maps: direction of the inner sweep.** The same direction by default (as now). The
+   inner axis also has a zigzag option: alternate the direction on every pass, which is faster
+   but shows hysteresis as stripes.
+3. **2D maps: which control is on the x axis in plottr.** A setting per measurement (`plot_x`),
+   because the older scripts differ. Default: the inner axis.
+4. **dond.** The engine uses QCoDeS's `Measurement` directly, as the current scripts do,
    rather than `dond`. The dond trial stays as it is until it has been tried on hardware.
