@@ -160,6 +160,34 @@ def test_mistakes_are_refused_with_a_reason():
     assert awg.log == [], "nothing may be sent when the waveform is refused"
 
 
+def test_class_works_on_the_unmodified_driver():
+    """On QCoDeS's simulated AWG answering *IDN? as AWG5204 (tests/sim_awg5204.yaml): the plain driver refuses
+    it, the project class accepts it with 4 channels and the 0.75 Vpp limit. Skipped without pyvisa-sim."""
+    try:
+        import pyvisa_sim  # noqa: F401
+    except ImportError:
+        print("   (skipped: the pyvisa-sim package is not installed)")
+        return
+    from qcodes.instrument import Instrument
+    from instruments.awg5204 import AWG5204
+    sim = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sim_awg5204.yaml") + "@sim"
+    try:
+        try:
+            TektronixAWG70000Base("plain_driver", "GPIB::1::INSTR", num_channels=4, visalib=sim)
+            raise AssertionError("the plain QCoDeS driver accepted an AWG5204: the workaround may no longer be needed")
+        except ValueError as e:
+            assert "Unknown model type" in str(e), e
+        Instrument.close_all()
+        awg = AWG5204("sim_awg", "GPIB::1::INSTR", visalib=sim)
+        assert awg.true_model == "AWG5204" and awg.model == "5208"
+        assert [f"ch{n}" in awg.submodules for n in range(1, 6)] == [True] * 4 + [False]
+        for n in range(1, 5):
+            assert awg.submodules[f"ch{n}"].awg_amplitude.vals._max_value == MAX_VPP
+        _refused(lambda: awg.ch1.awg_amplitude(1.0), "must be between 0.25 and 0.75")
+    finally:
+        Instrument.close_all()
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0

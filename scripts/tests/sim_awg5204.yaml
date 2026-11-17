@@ -1,0 +1,27 @@
+# Simulated AWG5204 for tests/test_awg5204.py (needs the pyvisa-sim package).
+# A copy of QCoDeS's qcodes/instrument/sims/Tektronix_AWG5208.yaml (MIT licence) with ONE change: *IDN? answers AWG5204.
+# SIMULATED INSTRUMENT FOR TEKTRONIX AWG 5208
+spec: "1.0"
+
+devices:
+  device 1:  # AWG5208
+    eom:
+      GPIB INSTR:
+        q: "\n"
+        r: "\n"
+    error: ERROR
+    dialogues:
+      - q: "*IDN?"
+        r: "QCoDeS, AWG5204, 1000, 0.1"
+    properties:
+      current_directory:
+        default: "\\Users\\OEM\\Documents"
+        getter:
+          q: "MMEMory:CDIRectory?"
+          r: "{}"
+        setter:
+          q: "MMEMory:CDIRectory {}"
+
+resources:
+  GPIB::1::INSTR:
+    device: device 1
