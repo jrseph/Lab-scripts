@@ -15,7 +15,7 @@ config/station_config.yaml contains the physical connection information for each
 
 Note: for the MFLI, setting the oscillator frequency to 0Hz means it acts effectively like a low-pass filtered sourcemeter. In this case, the readout from the demodulator is directly the amplitude of the (DC) current or voltage signal. For a nonzero frequency, R gives the RMS value of the oscillating input signal and then can be converted into a differential conductance.
 
-5. Then the selected measurement loops are executed. Each measurement loop creates its own QCoDeS Measurement object with the relevant measurement name. It also adds metadata to the dataset. Not sure if plottr-inspectr supports viewing metadata directly, but SQLite DB browser will support it, or it can be loaded in Python with dataset.metadata.
+5. Then the selected measurement loops are executed. Each measurement loop creates its own QCoDeS Measurement object with the relevant measurement name. It also adds metadata to the dataset. plottr-inspectr shows each dataset's metadata; it can also be seen with an SQLite DB browser (each metadata key is a column of the `runs` table, so it can be used for filtering), or loaded in Python with dataset.metadata.
 
 6. To view the data and live plotting, open plottr-inspectr, load the relevant database and increase the refresh interval from 0 seconds.
 
