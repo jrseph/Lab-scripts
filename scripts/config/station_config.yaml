@@ -23,6 +23,17 @@ instruments:
   # Field limits are NOT set here: they come from config/mips_config.py (hard ceiling 8 T) and are
   # enforced by measurements/instrument_helpers/mips.py.
   # ---------------------------------------------------------------------------------------------
+  # ---------------------------------------------------------------------------------------------
+  # Tektronix AWG5204 (4 channels), by USB. Uses the PROJECT class instruments/awg5204.py, which works
+  # with the unmodified QCoDeS driver (no site-packages edit needed). All its voltages are INTO 50 OHM:
+  # a high-impedance load sees up to twice as much.
+  # wfmx_folder: where uploaded waveform files are kept on the AWG's C: drive (leading backslash).
+  # ---------------------------------------------------------------------------------------------
+  awg:
+    type: instruments.awg5204.AWG5204
+    init:
+      address: "USB0::0x0699::0x0503::B051276::INSTR"
+      wfmx_folder: "\\Users\\tek_local_admin\\Documents\\WFMX_files"
   mips:
     type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS  # MAY BE --> qcodes.instrument_drivers.oxford.MercuryiPS_VISA.OxfordMercuryiPS
     init:

@@ -59,6 +59,11 @@ Each has a save mode: **raw** (default) or **reduced** (averages, histograms).
 A named pulse pattern built with broadbean. Levels are in volts **at the device**, times in
 seconds. Its parameters appear as pulse controls, so "sweep the pulse length" is an ordinary sweep.
 
+Shifting the gate's DC level by the waveform's average (step 1 below) is a setting, OFF by default:
+the waveform is played as written unless asked. Beyond the instruments' own limits, the engine warns
+rather than refuses (e.g. a non-zero AWG offset, or the step when an output is switched): the user
+decides. The AWG itself is `instruments/awg5204.py`; all its voltages are into 50 ohm.
+
 The sample rate is set per sequence. An edge can't be shorter than about one sample, so the
 rate is chosen from the rise time needed; the engine reports the edge time and waveform size.
 
