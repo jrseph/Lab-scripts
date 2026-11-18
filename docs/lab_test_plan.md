@@ -197,6 +197,8 @@ queue with a wiring that uses aux1.
 - [ ] If its output is 0: switched to manual quietly.
 
 **5.4 (If you have the summing box) `aux_dc_external`.** A short DC IV and a short dI/dV.
+A summing box is needed, **not a BNC T-piece**: see the WIRING section of `main.py`. Measure the box's two
+ratios with a DMM first, and put them in `dividers`.
 
 - [ ] I = V/R, and dI/dV = 1/R, with your box's ratios in `dividers`.
 
