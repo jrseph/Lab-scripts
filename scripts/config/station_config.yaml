@@ -4,7 +4,7 @@ instruments:
     type: zhinst.qcodes.MFLI
     init:
       serial: "dev4324"
-      host: "192.168.67.146"
+      host: "169.254.130.18"   # direct Ethernet to the lab PC (2026-11; was USB at 192.168.67.146)
       port: 8004
   # ---------------------------------------------------------------------------------------------
   # Mercury iPS (one-axis Z magnet), connected directly to the lab PC by USB/serial.
