@@ -108,12 +108,12 @@ def check_switch_heater(grpz) -> bool:
     try:
         raw = grpz.heater_switch()
     except Exception as e:
-        ask.tell(f"\n[WARNING] Could not read the switch heater status ({e}). Please check it manually on the iPS.")
+        logging.warning(f"Could not read the switch heater status ({e}). Please check it manually on the iPS.")
         return True
 
     status = str(raw).strip().upper()
     if status == "ON":
-        ask.tell(f"\n[INFO] Switch heater reads ON (raw reply: {raw!r}): magnet is not persistent, "
+        logging.info(f"Switch heater reads ON (raw reply: {raw!r}): magnet is not persistent, "
                  f"so field sweeps will reach the sample.")
         return True
     if status == "OFF":
@@ -122,7 +122,7 @@ def check_switch_heater(grpz) -> bool:
                           f"\n          ramping the supply would only ramp the leads, NOT the field at the sample.",
                           options=("y", "n"), prompt="Continue anyway? (y/n): ", safe="n") == "y"
 
-    ask.tell(f"\n[WARNING] Switch heater status not understood (raw reply: {raw!r}). Please check it manually on the iPS.")
+    logging.warning(f"Switch heater status not understood (raw reply: {raw!r}). Please check it manually on the iPS.")
     return True
 
 

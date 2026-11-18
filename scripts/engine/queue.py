@@ -35,7 +35,7 @@ class Result:
 
 def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, voltage_steps: dict,
               device_limits: dict, extra_metadata: dict, unattended: bool = False, answers: Optional[dict] = None,
-              apply_settings=apply_lockin_config) -> list[Result]:
+              apply_settings=apply_lockin_config, log_file: Optional[str] = None) -> list[Result]:
     """Run each Sweep in `queue` with its Settings (from config/settings.resolve_settings). See the module docstring."""
     if len(settings) != len(queue):
         raise ValueError(f"{len(queue)} measurements but {len(settings)} sets of settings.")
@@ -45,7 +45,7 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
         with answering:
             for number, (sweep, setting) in enumerate(zip(queue, settings), start=1):
                 config = UserConfig(mfli=setting.config, mips=magnet)
-                logging.info(f"[QUEUE] Measurement {number} of {len(queue)}: {sweep.dataset_name()}")
+                logging.info(f"Measurement {number} of {len(queue)}: {sweep.dataset_name()}")
                 start = _clock.perf_counter()
                 results[number - 1].status = "stopped"
                 try:
@@ -60,7 +60,7 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
                     results[number - 1].seconds = _clock.perf_counter() - start
                 results[number - 1].status, results[number - 1].run_id = "completed", run_id
     finally:
-        ask.tell(format_results(results))
+        ask.tell(format_results(results, log_file))
     return results
 
 
@@ -71,12 +71,15 @@ def _duration(seconds: float) -> str:
     return f"{hours} h {minutes:02d} min" if hours else (f"{minutes} min {secs:02d} s" if minutes else f"{secs} s")
 
 
-def format_results(results: list[Result]) -> str:
+def format_results(results: list[Result], log_file: Optional[str] = None) -> str:
+    width = min(max((len(r.status) for r in results), default=9), 60)
     lines = ["", "=" * 30 + " QUEUE SUMMARY " + "=" * 30]
     for number, r in enumerate(results, start=1):
-        dataset = f"run id {r.run_id}" if r.run_id is not None else ""
-        took = _duration(r.seconds) if r.status != "skipped" else ""
-        lines.append(f"  {number:>2}. {r.status[:60]:60s} {dataset:12s} {took:>12s}  {r.name}")
+        dataset = f"run id {r.run_id}" if r.run_id is not None else "-"
+        took = _duration(r.seconds) if r.status != "skipped" else "-"
+        lines.append(f"  {number:>2}. {r.status[:60]:<{width}}  {dataset:<10}  {took:>10}   {r.name}")
     done = sum(r.status == "completed" for r in results)
     lines.append(f"  {done} of {len(results)} completed.")
+    if log_file:
+        lines.append(f"  Full log of this run: {log_file}")
     return "\n".join(lines)

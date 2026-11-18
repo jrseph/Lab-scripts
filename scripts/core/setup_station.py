@@ -21,14 +21,14 @@ def initialise_station(required_instruments: list[str]) -> Station:
     """
     # Instantiate the station configuration shell (does not open any connections)
     station = Station(config_file=STATION_CONFIG_PATH)
-    logging.info("QCoDeS station skeleton parsed from YAML file.")
+    logging.debug("QCoDeS station skeleton parsed from YAML file.")
 
     # Iteratively lazy-load only the required instruments
     for inst_name in required_instruments:
-        logging.info(f"Attempting connection to instrument: {inst_name}")
+        logging.debug(f"Connecting to {inst_name}...")
         try:
             station.load_instrument(inst_name)
-            logging.info(f"Successfully connected to instrument: {inst_name}")
+            logging.info(f"Connected: {inst_name}")
         except Exception as e:
             logging.error(f"Failed to connect to instrument {inst_name}: {e}")
             raise RuntimeError(f"Could not connect to {inst_name}") from e

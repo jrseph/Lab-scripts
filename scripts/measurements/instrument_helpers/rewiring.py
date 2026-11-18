@@ -248,7 +248,7 @@ def check_wiring(mfli, wiring: Wiring, voltage_steps: dict) -> None:
     old_steps = record.voltage_steps if record is not None else {}
 
     if record is not None and same_cabling(old, wiring):
-        print(f"[INFO] Wiring unchanged since it was confirmed on {record.confirmed}.")
+        logging.info(f"Wiring unchanged since it was confirmed on {record.confirmed}.")
         if record.voltage_steps != voltage_steps:
             save_record(wiring, voltage_steps, confirmed=record.confirmed)   # keep the ramp settings current
         return
@@ -286,4 +286,4 @@ def check_wiring(mfli, wiring: Wiring, voltage_steps: dict) -> None:
         _ask_rewired(involved, wiring)
 
     save_record(wiring, voltage_steps)
-    print(f"[INFO] Wiring confirmed and saved for this PC: {wiring.describe()}")
+    logging.info(f"Wiring confirmed and saved for this PC: {wiring.describe()}")

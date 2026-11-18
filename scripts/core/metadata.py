@@ -38,8 +38,17 @@ def add_metadata(dataset, metadata: dict) -> None:
         dataset.add_metadata(key, clean_value(value))
 
 
+def format_metadata(metadata: dict) -> str:
+    """The metadata as text, one entry per line (as stored; None = not stored). For the log file."""
+    lines = []
+    for key, value in metadata.items():
+        lines.append(f"    {key}: None (not stored)" if value is None else f"    {key}: {clean_value(value)}")
+    return "\n".join(lines)
+
+
 def print_metadata(metadata: dict) -> None:
-    """Print the metadata to the console, one entry per line. Long entries (the config JSON) are summarised."""
+    """Print the metadata to the console, one entry per line. Long entries (the config JSON) are summarised.
+    (Used by the original scripts in measurements/; the sweep engine writes it to the log file instead.)"""
     print("\nMetadata:\n")
     for key, value in metadata.items():
         if value is None:

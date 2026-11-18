@@ -36,10 +36,10 @@ def show(state, record):
 def main():
     record, reason = load_record()
     if record:
-        print(f"[INFO] Using the wiring confirmed on {record.confirmed}: {record.wiring.describe()}")
+        logging.info(f"Using the wiring confirmed on {record.confirmed}: {record.wiring.describe()}")
         old_wiring, steps = record.wiring, record.voltage_steps
     else:
-        print(f"[INFO] {reason.capitalize()}: using cautious steps ({CAUTIOUS_STEPS['gate_increment']:g} V).")
+        logging.info(f"{reason.capitalize()}: using cautious steps ({CAUTIOUS_STEPS['gate_increment']:g} V).")
         old_wiring, steps = None, CAUTIOUS_STEPS
 
     station = initialise_station(required_instruments=["mfli"])
@@ -50,7 +50,7 @@ def main():
     show(state, record)
     live = order_outputs([o for o in OUTPUTS if not is_safe(o, state[o])], old_wiring)
     if not live:
-        print("\n[INFO] All outputs are already safe (0 V, sigout off). You can handle the cables.")
+        logging.info("All outputs are already safe (0 V, sigout off). You can handle the cables.")
         return
 
     plan = {o: ramp_plan(o, old_wiring, steps, None, {}) for o in live}
@@ -59,22 +59,23 @@ def main():
         print(f"    {o:7s} -> 0 V in steps of {plan[o][0]:g} V" + (", then AC and output OFF" if o == "sigout" else ""))
     if ask.choose("make_safe_confirm", "", options=("y", "n"), prompt="Make these outputs safe now? (y/n): ",
                   safe="n") != "y":
-        print("[INFO] Nothing was changed.")
+        logging.info("Nothing was changed.")
         return
 
     problems = make_outputs_safe(mfli, live, plan)
     print("\n  MFLI outputs now:")
     show(read_outputs(mfli), record)
     for p in problems:
-        print(f"[WARNING] Could not make safe: {p}")
+        logging.warning(f"Could not make safe: {p}")
     if not problems:
-        print("\n[INFO] All outputs are safe. You can handle the cables.")
+        logging.info("All outputs are safe. You can handle the cables.")
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    from core.logs import setup_logging
+    setup_logging()          # the console only (no database here)
     try:
         main()
     except KeyboardInterrupt:
-        print("\n[INFO] Stopped with Ctrl+C. Check the MFLI outputs before touching any cables.")
+        logging.info("Stopped with Ctrl+C. Check the MFLI outputs before touching any cables.")
         sys.exit(1)

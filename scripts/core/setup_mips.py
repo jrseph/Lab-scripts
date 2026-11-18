@@ -23,7 +23,7 @@ def apply_mips_config(station, config: UserConfig) -> None:
     grpz = mips.GRPZ
 
     # Apply configuration settings from the UserConfig model to the MiPS instrument
-    logging.info(f"Applying MiPS configuration settings")
+    logging.debug("Applying MiPS configuration settings")
     
     # Set GRPZ ramp rate
     grpz.field_ramp_rate(config.mips.ramp_rate / 60)  # User config takes T/min since that is what is also on the physical instrument, but the driver uses T/s, so we need to convert here
@@ -41,4 +41,4 @@ def apply_mips_config(station, config: UserConfig) -> None:
         lambda x, y, z: (-1*x_lim <= x <= x_lim) and (-1*y_lim <= y <= y_lim) and (-1*z_lim <= z <= z_lim)
     )
 
-    logging.info("MiPS configuration applied successfully.")
+    logging.debug("MiPS configuration applied.")

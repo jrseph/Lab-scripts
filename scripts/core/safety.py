@@ -43,6 +43,7 @@ A step is either (description, action) or (description, action, on_interrupt).
 
 import logging
 import signal
+import time
 from contextlib import ContextDecorator
 from typing import Callable, Optional, Sequence, Tuple, Union
 
@@ -53,7 +54,13 @@ class UserAbort(Exception):
     """The user chose to abort (e.g. at a safety prompt). main.py prints the reason and stops the run."""
 
 
-_CLEANUP_MESSAGE ="\n[INFO] Cleaning up - please wait. Ctrl+C is ignored until the instruments are in a safe state."
+_CLEANUP_MESSAGE = "Cleaning up - please wait. Ctrl+C is ignored until the instruments are in a safe state."
+
+
+def _say(message: str) -> None:
+    """A console line in the same format as the log messages. (Printed, not logged: this is called from the
+    Ctrl+C handlers, where logging could deadlock if Ctrl+C arrived while a message was being written.)"""
+    print(f"\n{time.strftime('%H:%M:%S')}  {message}", flush=True)
 
 # "pressed": set by every handler below whenever Ctrl+C is pressed, including presses that are ignored.
 # "cleanup_not_done": steps that run_cleanup could not complete during the current run().
@@ -85,7 +92,7 @@ class ctrl_c_guard(ContextDecorator):
         if exc_type is None and _ctrl_c["pressed"]:
             # A press was absorbed by the cleanup (ignored, or used to stop an interruptible step).
             # The measurement itself finished, but you asked to stop, so stop the whole run now.
-            print("\n[INFO] Ctrl+C was pressed during this measurement: stopping the run.", flush=True)
+            _say("Ctrl+C was pressed during this measurement: stopping the run.")
             raise KeyboardInterrupt
         return False   # never swallow the exception: main.py needs to see the KeyboardInterrupt
 
@@ -93,9 +100,9 @@ class ctrl_c_guard(ContextDecorator):
         _ctrl_c["pressed"] = True
         if not self._stopping:
             self._stopping = True
-            print("\n[INFO] Ctrl+C: stopping the measurement and returning instruments to a safe state...", flush=True)
+            _say("Ctrl+C: stopping the measurement and returning instruments to a safe state...")
             raise KeyboardInterrupt
-        print(_CLEANUP_MESSAGE, flush=True)
+        _say(_CLEANUP_MESSAGE)
 
 
 class _IgnoreCtrlC:
@@ -113,7 +120,7 @@ class _IgnoreCtrlC:
     @staticmethod
     def _handler(signum, frame):
         _ctrl_c["pressed"] = True
-        print(_CLEANUP_MESSAGE, flush=True)
+        _say(_CLEANUP_MESSAGE)
 
 
 class _AllowCtrlC:
@@ -137,7 +144,7 @@ def run_cleanup(steps: Sequence[Step]) -> list[str]:
     not_done: list[str] = []
 
     with _IgnoreCtrlC():
-        logging.info("Returning instruments to a safe state...")
+        logging.debug("Returning instruments to a safe state...")
         for step in steps:
             description, action = step[0], step[1]
             on_interrupt = step[2] if len(step) > 2 else None
@@ -145,7 +152,7 @@ def run_cleanup(steps: Sequence[Step]) -> list[str]:
                 if on_interrupt is None:
                     action()
                 else:
-                    print(f"[INFO] {description} (press Ctrl+C to stop this step instead)", flush=True)
+                    logging.info(f"{description} (press Ctrl+C to stop this step instead)")
                     try:
                         with _AllowCtrlC():
                             action()
@@ -155,7 +162,7 @@ def run_cleanup(steps: Sequence[Step]) -> list[str]:
                         not_done.append(f"{description} (stopped with Ctrl+C)")
                         on_interrupt()
                         continue
-                logging.info(f"  done: {description}")
+                logging.debug(f"  done: {description}")
             except Exception as e:
                 logging.error(f"  FAILED: {description} ({type(e).__name__}: {e})")
                 not_done.append(f"{description} (failed: {e})")
@@ -166,5 +173,5 @@ def run_cleanup(steps: Sequence[Step]) -> list[str]:
         logging.error("Cleanup finished, but these steps were NOT completed - please check them by hand:\n    "
                       + "\n    ".join(not_done))
     else:
-        logging.info("Cleanup finished: all instruments in their safe state.")
+        logging.debug("Cleanup finished: all instruments in their safe state.")
     return not_done

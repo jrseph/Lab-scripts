@@ -21,11 +21,13 @@ import numpy as np
 from core.utils import lin, log, symmetric_sweep
 from engine.sweep import Axis, Sweep
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-
 
 # ============================== DATA ==============================
 database_path = r"C:\Users\<lab user>\Documents\2026_07 graphene quantum dots\fridge round 2\2026_11_03 Temp dependence with voltage divider\meas_MATRIX.db"
+
+# Every run also writes a full log file into a folder next to the database ("<database name>_logs").
+show_debug = False      # True: the full detail on screen too, incl. every instrument command (only for debugging)
+keep_logs_days = 180    # log files older than this are deleted when a run starts (None: keep them all)
 
 wafer_name = "wafer_1"
 chip_name = "CS2_TL_TR"
@@ -201,9 +203,11 @@ if __name__ == "__main__":
     from engine.preflight import format_preflight, preflight_queue
     from engine.queue import run_queue
     from core import ask
+    from core.logs import setup_logging
 
+    log_file = setup_logging(database_path, show_debug=show_debug, keep_logs_days=keep_logs_days)
     if not queue:
-        print("\n[INFO] The queue is empty: add measurements to `queue` in main.py.")
+        logging.info("The queue is empty: add measurements to `queue` in main.py.")
         sys.exit(0)
 
     # 1. Everything written above is checked BEFORE any instrument is connected
@@ -214,7 +218,7 @@ if __name__ == "__main__":
         magnet = magnet_settings(magnet_setup)
         ask.check_answers(unattended_answers)
     except ValueError as e:
-        print(f"\n[ERROR] {e}")
+        logging.error(str(e))
         sys.exit(1)
     configs = [UserConfig(mfli=s.config, mips=magnet) for s in settings]
     reports = preflight_queue(queue, wiring=active_wiring, config=configs, voltage_steps=voltage_steps,
@@ -233,7 +237,7 @@ if __name__ == "__main__":
     try:
         check_wiring(station.mfli, active_wiring, voltage_steps)
     except (UserAbort, KeyboardInterrupt) as e:
-        print(f"\n[INFO] Stopped before any measurement ({e or 'Ctrl+C'}). Check the MFLI outputs before touching any cables.")
+        logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Check the MFLI outputs before touching any cables.")
         sys.exit(1)
 
     start = {}
@@ -246,7 +250,7 @@ if __name__ == "__main__":
         # To remove it, delete the next three lines.
         from measurements.instrument_helpers.mips import check_switch_heater
         if not check_switch_heater(station.mips.GRPZ):
-            print("\n[INFO] Stopped: nothing has been changed."); sys.exit(0)
+            logging.info("Stopped: nothing has been changed."); sys.exit(0)
         start["field_z"] = float(station.mips.GRPZ.field())
 
     # 3. The confirmation screen, with the durations from where the gate (and field) are now
@@ -256,21 +260,21 @@ if __name__ == "__main__":
                                names=[sweep.dataset_name() for sweep in queue], settings=settings, reports=reports,
                                unattended=unattended, unattended_answers=unattended_answers)
     if not ask_to_start(screen):
-        print("\n[INFO] Stopped: nothing has been changed.")
+        logging.info("Stopped: nothing has been changed.")
         sys.exit(0)
 
     # 4. Run the queue. Ctrl+C or any error: the running measurement makes everything safe, the rest are skipped.
     try:
         run_queue(station, exp, queue, settings, wiring=active_wiring, magnet=magnet, voltage_steps=voltage_steps,
                   device_limits=device_limits, extra_metadata=extra_metadata, unattended=unattended,
-                  answers=unattended_answers)
+                  answers=unattended_answers, log_file=log_file)
     except KeyboardInterrupt:
-        print("\n[INFO] Queue stopped by Ctrl+C: the remaining measurements were skipped.")
+        logging.info("Queue stopped by Ctrl+C: the remaining measurements were skipped.")
         sys.exit(1)
     except UserAbort as e:
-        print(f"\n[INFO] Queue stopped ({e}): the remaining measurements were skipped.")
+        logging.info(f"Queue stopped ({e}): the remaining measurements were skipped.")
         sys.exit(1)
     finally:
         if lockin.get("float_inputs"):
-            print("\n[REMINDER] The MFLI signal inputs (sigin AND currin) are FLOATING. "
-                  "Set them back to grounded BEFORE disconnecting the device.")
+            logging.warning("The MFLI signal inputs (sigin AND currin) are FLOATING. "
+                            "Set them back to grounded BEFORE disconnecting the device.")

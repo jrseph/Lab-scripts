@@ -48,7 +48,7 @@ def apply_input_float(mfli, want_float: bool, bias_aux_index: int | None = None)
             logging.warning("Signal inputs (sigin AND currin) are FLOATING, as configured. Their shields must stay "
                             "within +/-1 V of ground. Set them back to grounded before disconnecting the device.")
         else:
-            logging.info("Signal inputs are grounded, as configured.")
+            logging.debug("Signal inputs are grounded, as configured.")
         return
 
     if sigout.on() and abs(sigout.offset()) > BIAS_ZERO_TOL:
@@ -99,7 +99,7 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     # Apply configuration settings from the UserConfig model to the MFLI instrument
     
     # -------- Sigout settings --------
-    logging.info(f"Applying signal output settings")
+    logging.debug("Applying signal output settings")
     # The master switch and DC offset are NOT changed here: the measurements switch the output on/off
     # (bias_output_on / bias_output_off in measurements/instrument_helpers/mfli.py). If the output is
     # already live, carry on from where it is, but say so: the settings below are applied to a live output.
@@ -119,7 +119,7 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     sigout.amplitudes[0].value(amplitude_output)  # Set the amplitude only; enabled when the measurement starts
 
     # -------- Oscillator settings --------
-    logging.info(f"Applying oscillator settings")
+    logging.debug("Applying oscillator settings")
     osc.freq(config.mfli.oscillator.frequency)
 
 
@@ -128,7 +128,7 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     # nothing can jump, otherwise it stops and asks for it to be done in LabOne.
     role_auxes = sorted({r.aux_index for r in (wiring.V_sd, wiring.V_g) if r is not None and r.kind != "sigout"})
     for i in role_auxes:
-        logging.info(f"Applying auxiliary output settings (aux{i}: manual mode)")
+        logging.debug(f"Applying auxiliary output settings (aux{i}: manual mode)")
         take_manual_control(mfli, i)
 
     # -------- 'add': Aux In 1 added onto the sigout, only for the "aux_dc_add" wiring --------
@@ -155,7 +155,7 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
                       bias_aux_index=wiring.V_sd.aux_index if wiring.V_sd.kind != "sigout" else None)
 
     # -------- Sigin settings --------
-    logging.info(f"Applying signal input settings")
+    logging.debug("Applying signal input settings")
     sigin.on(True)
     sigin.ac(config.mfli.sigin.coupling)
     sigin.imp50(config.mfli.sigin.imp50)
@@ -164,13 +164,13 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     sigin.range(config.mfli.sigin.range)
 
     # -------- Currin settings --------
-    logging.info(f"Applying current input settings")
+    logging.debug("Applying current input settings")
     currin.on(True)
     currin.range(config.mfli.currin.range)
     currin.scaling(config.mfli.currin.scaling)
 
     # -------- Demod settings --------
-    logging.info(f"Applying demod settings")
+    logging.debug("Applying demod settings")
     demod.adcselect(f"{config.mfli.demod.input_type}0")  # sigin0 or currin0
     demod.trigger("continuous")
     demod.harmonic(config.mfli.demod.harmonic)
@@ -180,7 +180,7 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     demod.rate(config.mfli.demod.rate)
     # Demod settling time is implemented by a manual pause, not a hardware setting
 
-    logging.info("Syncing MFLI session to ensure all settings are applied.")
+    logging.debug("Syncing MFLI session to ensure all settings are applied.")
     mfli.session.sync()  # Ensure all settings are applied before proceeding
 
-    logging.info("MFLI configuration applied successfully.")
+    logging.debug("MFLI configuration applied.")

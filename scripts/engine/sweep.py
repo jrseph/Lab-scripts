@@ -82,7 +82,7 @@ from tqdm import tqdm
 
 from config.user_config import UserConfig
 from config.wiring import Wiring
-from core.metadata import (add_metadata, print_metadata, sweep_metadata, ramp_metadata,
+from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_metadata,
                            config_metadata, optional_station_metadata)
 from core.safety import run_cleanup, ctrl_c_guard
 from measurements.instrument_helpers.mfli import MFLIReadout
@@ -287,34 +287,37 @@ def run_sweep(station, exp, sweep: Sweep, *,
         **extra_metadata,
     }
 
+    mfli_cfg = config.mfli
+    excitation = ("DC" if np.isclose(mfli_cfg.oscillator.frequency, 0.0) else
+                  f"{mfli_cfg.oscillator.frequency:g} Hz, {mfli_cfg.sigout.amplitude_device * 1e6:g} uV at the device")
+    logging.info(f"Lock-in: {excitation}, TC {mfli_cfg.demod.filter_time_constant:g} s, order "
+                 f"{mfli_cfg.demod.filter_order} -> {settling_time:.3g} s per point ({4 * settling_time:.3g} s before "
+                 f"the first{'' if outer is None else ' of each line'})")
+
     # Everything that moves an instrument is inside the try, so the cleanup in `finally` always runs.
     # Ctrl+C is NOT caught here: the cleanup runs, then main.py stops the whole run.
     completed = False
     run_id = None
+    points_saved = 0
     try:
         outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
 
         # The magnet first: ramp to the first field value, then let the fridge recover if asked to
         if outer is not None and uses_field:
-            logging.info(f"Ramping field to the starting value {outer.points()[0]} T...")
+            logging.info(f"Field to {outer.points()[0]:g} T" + (f", then waiting {outer.first_wait:g} s" if outer.first_wait else ""))
             controls["field_z"](outer.points()[0])
             if outer.first_wait:
-                logging.info(f"Waiting an extra {outer.first_wait:g} s after the initial field ramp...")
                 time.sleep(outer.first_wait)
 
         # The gate is always 'outside' the bias: gate first, then bias on (at 0 V DC) and up
         outputs.V_g(sweep.values_of("V_g")[0])
         outputs.bias_on()
         outputs.V_sd(sweep.values_of("V_sd")[0])
+        logging.info(f"Gate to {sweep.values_of('V_g')[0]:g} V, bias output on")
 
         with meas.run() as datasaver:
             run_id = datasaver.run_id
-            logging.debug(f"Adding metadata to the dataset: {full_metadata}")
             add_metadata(datasaver.dataset, full_metadata)
-
-            # Logged before the loop, so it doesn't break up the progress bar
-            logging.info(f"Settling {settling_time:.3f} s per point ({4*settling_time:.3f} s before the first point"
-                         f"{'' if outer is None else ' of each line'}).")
 
             # One line = one pass of the inner axis. With one axis there is a single line; with two, one
             # line per value of the outer axis. The progress bar follows the outermost axis.
@@ -342,6 +345,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
                     if set_outer is not None:
                         setpoints.append((set_outer, outer_value))
                     datasaver.add_result(*setpoints, *readout.read())
+                    points_saved += 1
 
         completed = True
 
@@ -360,10 +364,20 @@ def run_sweep(station, exp, sweep: Sweep, *,
             cleanup_steps.append((f"Ramp field to end value {end_field} T",
                                   lambda: controls["field_z"](end_field),
                                   lambda: hold_field(grpz)))
-        run_cleanup(cleanup_steps)
+        not_done = run_cleanup(cleanup_steps)
 
         if grpz is not None and not completed:
             logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
                             "Ramp it manually when you are ready.")
-        print_metadata(full_metadata)
+        if not not_done:      # (anything not done has just been reported as an ERROR by run_cleanup)
+            state = f"Bias at 0 V and off, gate at {end_gate_value:g} V"
+            if grpz is not None and completed:
+                state += f", field at {sweep.end['field_z']:g} T"
+            if completed:
+                logging.info(f"Done: run id {run_id}, {points_saved} points saved. {state}.")
+            elif run_id is not None:
+                logging.info(f"Stopped: run id {run_id} keeps the {points_saved} points measured. {state}.")
+            else:
+                logging.info(f"Stopped before any data was taken. {state}.")
+        logging.debug("Metadata of this run:\n" + format_metadata(full_metadata))
     return run_id          # the dataset's run id (only reached if the run completed)

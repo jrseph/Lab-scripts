@@ -81,12 +81,25 @@ def keyboard(*answers, capture_print: bool = True):
         return answer() if callable(answer) else answer
 
     builtins.input = fake_input
-    if capture_print:   # one entry per line ON SCREEN, however many print() calls made them
+    root, capture, previous_level = logging.getLogger(), None, logging.getLogger().level
+    if capture_print:   # one entry per line ON SCREEN, however many print() calls made them; log messages too
         builtins.print = lambda *args, **kwargs: printed.extend(" ".join(str(a) for a in args).split("\n"))
+        capture = logging.Handler(logging.INFO)
+        capture.emit = lambda record: printed.extend(record.getMessage().split("\n"))
+        quiet = [(h, h.level) for h in root.handlers]
+        for handler, _ in quiet:
+            handler.setLevel(logging.CRITICAL)
+        root.addHandler(capture)
+        root.setLevel(logging.INFO)
     try:
         yield prompts, printed
     finally:
         builtins.input, builtins.print = original_input, original_print
+        if capture is not None:
+            root.removeHandler(capture)
+            root.setLevel(previous_level)
+            for handler, level in quiet:
+                handler.setLevel(level)
 
 
 def refused(make, expected: str, error=ValueError) -> None:
