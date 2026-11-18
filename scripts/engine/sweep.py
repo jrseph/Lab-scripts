@@ -127,6 +127,8 @@ class Sweep(BaseModel):
     hold: dict[str, float] = {}   # control -> value held during the sweep
     end: dict[str, float] = {}    # control -> value it is left at afterwards (the bias always ends at 0, off)
     plot_x: str | None = None     # two axes: the control stored first (plottr's x axis). Default: the inner axis
+    lockin: str | dict | None = None   # in a queue: lock-in settings for this measurement (see config/settings.py);
+                                       # left out = the same as the measurement before
 
     @model_validator(mode="after")
     def _check(self) -> "Sweep":

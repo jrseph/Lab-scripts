@@ -26,6 +26,7 @@ THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is t
     wiring_rewired           type 'rewired' once the cables match                                       safe: "" (stops)
     switch_heater_off        the magnet looks persistent: continue anyway? y / n                        safe: n
     make_safe_confirm        make_safe.py: make these outputs safe now? y / n                           safe: n
+    start_queue              the confirmation screen: Enter starts the queue / q quits                  safe: q
 """
 
 import logging

@@ -188,12 +188,18 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs, wiring: Wiring, config: UserCo
     return t
 
 
-def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig, voltage_steps: dict,
-                    device_limits: dict | None = None, start: dict | None = None) -> list[Preflight]:
-    """Check every measurement of a queue; each starts from where the one before ended."""
+def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig | list[UserConfig],
+                    voltage_steps: dict, device_limits: dict | None = None, start: dict | None = None) -> list[Preflight]:
+    """
+    Check every measurement of a queue; each starts from where the one before ended.
+    config: the same for all, or one per measurement (each with its own lock-in settings).
+    """
+    configs = config if isinstance(config, list) else [config] * len(sweeps)
+    if len(configs) != len(sweeps):
+        raise ValueError(f"{len(sweeps)} measurements but {len(configs)} configs.")
     reports, where = [], dict(start or {})
-    for sweep in sweeps:
-        report = preflight(sweep, wiring=wiring, config=config, voltage_steps=voltage_steps,
+    for sweep, cfg in zip(sweeps, configs):
+        report = preflight(sweep, wiring=wiring, config=cfg, voltage_steps=voltage_steps,
                            device_limits=device_limits, start=where)
         reports.append(report)
         where = dict(report.ends_at)
