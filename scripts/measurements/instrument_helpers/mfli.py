@@ -160,6 +160,7 @@ def bias_output_off(mfli) -> None:
 # ======================================================================
 
 AUXOUT_RANGE = (-10.0, 10.0)   # V, hardware range of the MFLI auxiliary outputs
+GATE_LIMIT_TOL = 1e-6          # V: read-back rounding allowed at a gate limit
 
 
 class GateParameter(Parameter):
@@ -227,7 +228,8 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
 
     auxout = mfli.auxouts[aux_index]
     current = auxout.offset()
-    while not (lo <= current <= hi):
+    # A read-back a hair beyond the limit (e.g. 6.0000002 V after ramping to exactly 6 V) counts as at the limit
+    while not (lo - GATE_LIMIT_TOL <= current <= hi + GATE_LIMIT_TOL):
         nearest = min(max(current, lo), hi)
         choice = ask.choose(
             "gate_outside_limits",

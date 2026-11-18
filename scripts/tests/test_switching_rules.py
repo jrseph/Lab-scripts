@@ -287,5 +287,20 @@ def test_gate_already_outside_its_limits():
     assert outcome == "completed" and abs(first_moves[0] - (-7.95)) < 1e-9 and -6.0 in [round(v, 9) for v in first_moves]
 
 
+def test_gate_ramped_to_the_limit_with_read_back_rounding():
+    """After [r] the gate is at 6 V, but the MFLI reads back 6.0000002 V: that counts as at the limit, so it
+    must not ask again (one [r] is enough)."""
+    def rounding_read_back(mfli):
+        mfli.auxouts[0]._offset = 7.5
+        original = mfli.auxouts[0].offset
+        def offset(v=None):
+            return original(v) if v is not None else original() + 2e-7
+        mfli.auxouts[0].offset = offset
+    outcome, mfli, _, _ = run("standard (sigout /1000, gate aux0)",
+                              Sweep(name="gt", axes=[Axis(control="V_g", values=[1.0, 2.0])], hold={"V_sd": 2e-3}, end={"V_g": 0.5}),
+                              prepare=rounding_read_back, inputs=["r"])
+    assert outcome == "completed", f"{outcome}: it asked again after ramping to the limit"
+
+
 if __name__ == "__main__":
     run_tests(globals())
