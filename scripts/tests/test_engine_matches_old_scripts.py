@@ -237,7 +237,7 @@ def charge_stability(bias, gate, end, wiring=W_STD, **inner_options):
     old = lambda st, c: cs_mod.run(st, EXP, bias, gate, end, STEPS, {"note": "x"}, c, LIMITS, wiring=wiring)
     sweep = lambda: Sweep(name="charge_stability", axes=[Axis(control="V_g", values=gate),
                                                          Axis(control="V_sd", values=bias, **inner_options)],
-                          end={"V_g": end}, plot_x="V_sd")
+                          end={"V_g": end}, plot_x="V_g")      # old script: (V_sd, V_g) -> gate on x
     new = lambda st, c: run_sweep(st, EXP, sweep(), voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c,
                                   device_limits=LIMITS, wiring=wiring)
     return old, new
@@ -252,7 +252,7 @@ def field_sweep(fields, end_field, pause, field_hysteretic, gate_hysteretic, fir
     sweep = lambda: Sweep(name="gate_trace_vs_field",
                           axes=[Axis(control="field_z", values=fields, hysteretic=field_hysteretic, pause=pause, first_wait=first_wait),
                                 Axis(control="V_g", values=GATES_FIELD, hysteretic=gate_hysteretic)],
-                          hold={"V_sd": 2e-3}, end={"V_g": 0.1, "field_z": end_field}, plot_x="field_z")
+                          hold={"V_sd": 2e-3}, end={"V_g": 0.1, "field_z": end_field}, plot_x="V_g")   # old: (B_z, V_g)
     new = lambda st, c: run_sweep(st, EXP, sweep(), voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c,
                                   device_limits=LIMITS, wiring=W_STD)
     return old, new
@@ -315,7 +315,7 @@ def test_two_axis_options_plot_x_and_zigzag():
         seen, _ = observe(lambda st, c: run_sweep(st, EXP, sweep, voltage_steps=STEPS, extra_metadata={}, config=c,
                                                   device_limits=LIMITS, wiring=W_STD))
         return seen["stored order"]["dIdV"]
-    assert stored_first("V_sd") == "V_sd, V_g" and stored_first("V_g") == "V_g, V_sd" and stored_first(None) == "V_sd, V_g"
+    assert stored_first("V_sd") == "V_g, V_sd" and stored_first("V_g") == "V_sd, V_g" and stored_first(None) == "V_g, V_sd"
 
     plain, _ = observe(charge_stability(B, G4, 0.1)[1])
     zig, station = observe(charge_stability(B, G4, 0.1, zigzag=True)[1])
@@ -327,7 +327,7 @@ def test_two_axis_options_plot_x_and_zigzag():
     assert zig["metadata"]["V_sd_zigzag"] == "True"
     problems = check_rules(station.mfli, G4[0], 0.1, 1e-3, expect_gate_end=True)
     assert not problems, problems
-    print("   [PASS] plot_x stores the chosen axis first; zigzag: same points, fewer steps, switching rules hold")
+    print("   [PASS] plot_x registers the chosen axis last (plottr's x); zigzag: same points, fewer steps, switching rules hold")
 
 
 def test_field_sweeps():

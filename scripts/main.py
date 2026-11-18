@@ -162,20 +162,20 @@ queue = [
 #           hold={"V_sd": 5e-6}, end={"V_g": 2.8}),
 #
 # Charge stability: for each gate value (outer), sweep the bias (inner). zigzag=True sweeps every other line
-# backwards (faster; hysteresis shows as stripes). plot_x: the control plottr shows on the x axis.
+# backwards (faster; hysteresis shows as stripes). plot_x: the control plottr shows on the x axis (gate, the SET convention).
 #     Sweep(name="charge_stability",
 #           axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)),
 #                 Axis(control="V_sd", values=lin(-1.2e-3, 0.8e-3, 21), zigzag=False)],
-#           end={"V_g": 0}, plot_x="V_sd", lockin="dIdV"),
+#           end={"V_g": 0}, plot_x="V_g", lockin="dIdV"),
 #
 # Current map, then a dI/dV map of the same region (different lock-in settings):
-#     Sweep(name="current_map", axes=[...as above...], end={"V_g": 0}, plot_x="V_sd", lockin="current"),
-#     Sweep(name="dIdV_map",    axes=[...as above...], end={"V_g": 0}, plot_x="V_sd", lockin="dIdV"),
+#     Sweep(name="current_map", axes=[...as above...], end={"V_g": 0}, plot_x="V_g", lockin="current"),
+#     Sweep(name="dIdV_map",    axes=[...as above...], end={"V_g": 0}, plot_x="V_g", lockin="dIdV"),
 #
 # A loop: one dI/dV map per excitation amplitude (three measurements, three datasets; the value is in the name):
 #     *[Sweep(name=f"dIdV_map_{a * 1e6:g}uV",
 #             axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)), Axis(control="V_sd", values=lin(-1.2e-3, 0.8e-3, 21))],
-#             end={"V_g": 0}, plot_x="V_sd", lockin={"preset": "dIdV", "amplitude": a})
+#             end={"V_g": 0}, plot_x="V_g", lockin={"preset": "dIdV", "amplitude": a})
 #       for a in (10e-6, 20e-6, 50e-6)],
 #
 # Gate traces at a series of fields (the magnet: outer axis only). pause: s after every field step (fridge
@@ -184,7 +184,7 @@ queue = [
 #     Sweep(name="gate_trace_vs_field",
 #           axes=[Axis(control="field_z", values=lin(-0.1, 0.1, 401), pause=5, first_wait=0),
 #                 Axis(control="V_g", values=lin(2.8, 2.9, 2001))],
-#           hold={"V_sd": 5e-6}, end={"V_g": 2.8, "field_z": 0.0}, plot_x="field_z"),
+#           hold={"V_sd": 5e-6}, end={"V_g": 2.8, "field_z": 0.0}, plot_x="V_g"),
 
 
 # =======================

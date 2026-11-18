@@ -62,12 +62,12 @@ def test_mistakes_are_refused_with_a_reason():
 
 
 def test_two_axes_outer_then_inner():
-    """Two axes are [outer, inner]. plot_x chooses which control is stored first; the default is the inner one."""
+    """Two axes are [outer, inner]. plot_x (default: the inner one) is registered last: plottr shows it on x."""
     gate, bias = Axis(control="V_g", values=[0.2, 0.3]), Axis(control="V_sd", values=[-1e-3, 0, 1e-3])
     cs = Sweep(name="charge_stability", axes=[gate, bias], end={"V_g": 0.0})
-    assert cs.stored_order() == ["V_sd", "V_g"]
-    assert Sweep(name="cs", axes=[gate, bias], end={"V_g": 0.0}, plot_x="V_g").stored_order() == ["V_g", "V_sd"]
-    assert Sweep(name="cs", axes=[bias, gate], end={"V_g": 0.0}).stored_order() == ["V_g", "V_sd"]
+    assert cs.stored_order() == ["V_g", "V_sd"]
+    assert Sweep(name="cs", axes=[gate, bias], end={"V_g": 0.0}, plot_x="V_g").stored_order() == ["V_sd", "V_g"]
+    assert Sweep(name="cs", axes=[bias, gate], end={"V_g": 0.0}).stored_order() == ["V_sd", "V_g"]
     assert cs.dataset_name() == "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.001 to 0.001 V"
     one = Sweep(name="gate_trace", axes=[gate], hold={"V_sd": 5e-6}, end={"V_g": 0.0})
     assert one.stored_order() == ["V_g"] and one.dataset_name() == "gate_trace | V_sd = 5e-06 V"
@@ -86,12 +86,12 @@ def test_two_axis_mistakes_are_refused_with_a_reason():
 
 
 def test_a_field_sweep_is_accepted():
-    """The field is the outer axis; the name uses "B" and tesla; the field stored first when plot_x says so."""
+    """The field is the outer axis; the name uses "B" and tesla; the field registered last (on x) when plot_x says so."""
     sweep = Sweep(name="gate_trace_vs_field",
                   axes=[Axis(control="field_z", values=[0, 0.1], pause=5, first_wait=60),
                         Axis(control="V_g", values=[0.2, 0.3])],
                   hold={"V_sd": 5e-6}, end={"V_g": 0.0, "field_z": 0.0}, plot_x="field_z")
-    assert sweep.stored_order() == ["field_z", "V_g"]
+    assert sweep.stored_order() == ["V_g", "field_z"]
     assert sweep.dataset_name() == "gate_trace_vs_field | B = 0 to 0.1 T, V_g = 0.2 to 0.3 V, V_sd = 5e-06 V"
     # the bias can be the inner axis too (IV sweeps against field)
     Sweep(name="iv_vs_field", axes=[Axis(control="field_z", values=[0, 0.1]), Axis(control="V_sd", values=[0, 1e-3])],

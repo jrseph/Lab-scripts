@@ -29,11 +29,11 @@ ONE OR TWO AXES. With two, the first axis is the OUTER (slow) one and the second
         axes=[Axis(control="V_g", values=lin(2.8, 2.9, 201)),             # outer: one step per line
               Axis(control="V_sd", values=lin(-1e-3, 1e-3, 21))],         # inner: swept at every gate value
         end={"V_g": 0.0},
-        plot_x="V_sd",                                                 # the control plottr shows on the x axis
+        plot_x="V_g",                                                  # the control plottr shows on the x axis
     )
 
-    plot_x        which of the two controls is stored first, i.e. shown on the x axis by default in plottr.
-                  Default: the inner axis.
+    plot_x        which of the two controls plottr shows on the x axis by default (plottr puts the LAST
+                  registered setpoint on x, so this one is registered last). Default: the inner axis.
     zigzag=True   (inner axis only) sweep every other line backwards, so the control never flies back to its
                   first value between lines. Faster, but any hysteresis shows up as stripes.
     hysteretic=True   sweep an axis there and back.
@@ -46,7 +46,7 @@ THE MAGNET. A sweep against field has "field_z" as its outer axis:
               Axis(control="V_g", values=lin(2.8, 2.9, 201))],                             # inner
         hold={"V_sd": 5e-6},
         end={"V_g": 2.8, "field_z": 0.0},
-        plot_x="field_z",
+        plot_x="V_g",
     )
 
     pause        seconds to wait after every field step (e.g. for the fridge to recover from the heating)
@@ -126,7 +126,7 @@ class Sweep(BaseModel):
     axes: list[Axis]              # the swept controls: one, or two as [outer, inner]
     hold: dict[str, float] = {}   # control -> value held during the sweep
     end: dict[str, float] = {}    # control -> value it is left at afterwards (the bias always ends at 0, off)
-    plot_x: str | None = None     # two axes: the control stored first (plottr's x axis). Default: the inner axis
+    plot_x: str | None = None     # two axes: the control plottr shows on x (registered last). Default: the inner axis
     lockin: str | dict | None = None   # in a queue: lock-in settings for this measurement (see config/settings.py);
                                        # left out = the same as the measurement before
 
@@ -183,9 +183,10 @@ class Sweep(BaseModel):
         return np.array([self.hold[control]], dtype=float)
 
     def stored_order(self) -> list[str]:
-        """The swept controls in the order they are stored: plot_x (default: the inner axis) first."""
-        first = self.plot_x or self.axes[-1].control
-        return [first] + [axis.control for axis in self.axes if axis.control != first]
+        """The swept controls in the order they are registered. plottr shows the LAST one on the x axis
+        (checked in the lab), so plot_x (default: the inner axis) goes last."""
+        on_x = self.plot_x or self.axes[-1].control
+        return [axis.control for axis in self.axes if axis.control != on_x] + [on_x]
 
     def dataset_name(self) -> str:
         """e.g. "gate_trace | V_sd = 5e-06 V", or with two axes
@@ -252,7 +253,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
     readout = MFLIReadout(mfli, config.mfli, wiring.amp_sensitivity)
     settling_time = readout.settling_time
 
-    # Swept controls, in the order they are stored (the first is plottr's x axis)
+    # Swept controls, in the order they are registered (the LAST is plottr's x axis)
     stored = tuple(controls[control] for control in sweep.stored_order())
     for parameter in stored:
         meas.register_parameter(parameter)

@@ -112,15 +112,15 @@ queue = [
           hold={"V_sd": 1e-3}, end={"V_g": 0.0}, lockin="dIdV"),
     Sweep(name="test_charge_stability",
           axes=[Axis(control="V_g", values=lin(0.0, 0.4, 5)), Axis(control="V_sd", values=lin(-1e-3, 1e-3, 5))],
-          end={"V_g": 0.0}, plot_x="V_sd"),
+          end={"V_g": 0.0}, plot_x="V_g"),
     Sweep(name="test_charge_stability_zigzag",
           axes=[Axis(control="V_g", values=lin(0.0, 0.4, 5)), Axis(control="V_sd", values=lin(-1e-3, 1e-3, 5), zigzag=True)],
-          end={"V_g": 0.0}, plot_x="V_sd"),
+          end={"V_g": 0.0}, plot_x="V_g"),
 ]
 ```
 
 - [ ] Gate trace: constant dI/dV (the resistor doesn't care about the gate), and the gate ends at 0 V.
-- [ ] Charge stability: in plottr, V_sd is on the x axis by default.
+- [ ] Charge stability: in plottr, V_g is on the x axis by default (plot_x="V_g").
 - [ ] Zigzag: same picture; in LabOne the bias doesn't fly back to −1 mV between lines.
 - [ ] Queue summary: 3 of 3 completed, with three run ids.
 
