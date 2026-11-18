@@ -147,8 +147,9 @@ Four choices now make a GUI a thin layer later rather than a rewrite:
 3. **The engine never talks to the user directly.** No `input()` or `print()` inside it.
    Progress ("point 40 of 201", "ramping gate", "cleaning up") is sent as events. Questions
    ("gate is outside its limits: ramp, fix by hand or abort?") go through one "ask the user"
-   interface. The console version uses the keyboard; a GUI version shows a dialog. The existing
-   prompts in the wiring and gate-limit checks move behind this interface when they are ported.
+   interface. The console version uses the keyboard; a GUI version shows a dialog. (Done for
+   questions: `core/ask.py`. Every question has an id, its options and a safe answer; unattended,
+   it gets an answer set in advance or its safe one, which stops the run.)
 4. **Stopping is one path.** A GUI Stop button triggers the same route as Ctrl+C, so the
    cleanup is identical.
 

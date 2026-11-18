@@ -6,6 +6,7 @@ from qcodes import MultiParameter, Parameter
 from qcodes.validators import Numbers
 
 from config.mfli_config import MFLIConfig
+from core import ask
 from core.safety import UserAbort
 
 
@@ -228,26 +229,26 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
     current = auxout.offset()
     while not (lo <= current <= hi):
         nearest = min(max(current, lo), hi)
-        print(f"\n[WARNING] The gate (auxout {aux_index}) is currently at {current:.6g} V, OUTSIDE your gate limits "
-              f"({lo:g}, {hi:g}) V. The run will not start until this is resolved.")
-        print(f"  [r] ramp the gate to the nearest limit, {nearest:g} V (steps of {increment:g} V, bias must be at 0)\n"
-              f"  [m] I'll fix it myself (LabOne, by hand...), then re-check\n"
-              f"  [a] abort the run")
-        choice = input("Choose r / m / a: ").strip().lower()
+        choice = ask.choose(
+            "gate_outside_limits",
+            f"\n[WARNING] The gate (auxout {aux_index}) is currently at {current:.6g} V, OUTSIDE your gate limits "
+            f"({lo:g}, {hi:g}) V. The run will not start until this is resolved.\n"
+            f"  [r] ramp the gate to the nearest limit, {nearest:g} V (steps of {increment:g} V, bias must be at 0)\n"
+            f"  [m] I'll fix it myself (LabOne, by hand...), then re-check\n"
+            f"  [a] abort the run",
+            options=("r", "m", "a"), prompt="Choose r / m / a: ", safe="a")
         if choice == "r":
             try:
                 bias_zero_check()
             except RuntimeError as e:
-                print(f"--> Can't ramp the gate now: {e} The gate is only moved with the bias at 0. Choose m or a.")
+                ask.tell(f"--> Can't ramp the gate now: {e} The gate is only moved with the bias at 0. Choose m or a.")
                 continue
             logging.info(f"Ramping the gate from {current:.6g} V to {nearest:g} V...")
             ramp_DC_offset_mfli(auxout, nearest, increment=increment, pause_time=pause_time)
         elif choice == "m":
-            input("Fix the gate, then press Enter to re-check: ")
-        elif choice == "a":
+            ask.wait("gate_fix_by_hand", "Fix the gate, then press Enter to re-check: ")
+        else:   # "a" (ask.choose only returns one of the options)
             raise UserAbort(f"gate at {current:.6g} V is outside the gate limits ({lo:g}, {hi:g}) V")
-        else:
-            print("--> Please type r, m or a.")
         current = auxout.offset()
 
 

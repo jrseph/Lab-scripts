@@ -15,6 +15,7 @@ import logging
 import sys
 
 from config.wiring_state import load_record, output_roles
+from core import ask
 from core.safety import ctrl_c_guard
 from core.setup_station import initialise_station
 from measurements.instrument_helpers.rewiring import (OUTPUTS, describe_output, is_safe, make_outputs_safe,
@@ -56,7 +57,8 @@ def main():
     print("\n  Plan, in this order:")
     for o in live:
         print(f"    {o:7s} -> 0 V in steps of {plan[o][0]:g} V" + (", then AC and output OFF" if o == "sigout" else ""))
-    if input("Make these outputs safe now? (y/n): ").strip().lower() != "y":
+    if ask.choose("make_safe_confirm", "", options=("y", "n"), prompt="Make these outputs safe now? (y/n): ",
+                  safe="n") != "y":
         print("[INFO] Nothing was changed.")
         return
 

@@ -23,6 +23,7 @@ import math
 
 from config.wiring import Wiring
 from config.wiring_state import load_record, output_roles, same_cabling, save_record
+from core import ask
 from core.safety import UserAbort, ctrl_c_guard
 from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, ramp_DC_offset_mfli
 
@@ -204,32 +205,33 @@ def _bring_to_safe(mfli, must_be_safe, old_wiring, old_steps, new_wiring, new_st
             return
         unsafe = order_outputs(unsafe, old_wiring)
         plan = {o: ramp_plan(o, old_wiring, old_steps, new_wiring, new_steps) for o in unsafe}
-        print("\n  Before touching any cables, these outputs must be at 0 V (the sigout OFF):")
+        lines = ["\n  Before touching any cables, these outputs must be at 0 V (the sigout OFF):"]
         for o in unsafe:
             step, pause = plan[o]
             n = math.ceil(abs(state[o]["offset"]) / step) if step > 0 else 0
             why = "   (the bias: so the gate is never moved with the bias on)" if o in added_for_gate else ""
-            print(f"    {o:7s} {describe_output(o, state[o]):40s} -> ramp to 0 in steps of {step:g} V (~{n * pause:.1f} s){why}")
-        print("  [r] ramp them to 0 now, in that order\n"
-              "  [m] I'll do it myself (LabOne...), then re-check\n"
-              "  [a] abort")
-        choice = input("Choose r / m / a: ").strip().lower()
+            lines.append(f"    {o:7s} {describe_output(o, state[o]):40s} -> ramp to 0 in steps of {step:g} V (~{n * pause:.1f} s){why}")
+        lines.append("  [r] ramp them to 0 now, in that order\n"
+                     "  [m] I'll do it myself (LabOne...), then re-check\n"
+                     "  [a] abort")
+        choice = ask.choose("wiring_make_safe", "\n".join(lines), options=("r", "m", "a"), prompt="Choose r / m / a: ",
+                            safe="a")
         if choice == "r":
             for problem in make_outputs_safe(mfli, unsafe, plan):
-                print(f"--> Could not make safe: {problem}. Choose m once you have, or a.")
+                ask.tell(f"--> Could not make safe: {problem}. Choose m once you have, or a.")
         elif choice == "m":
-            input("Make the outputs safe, then press Enter to re-check: ")
-        elif choice == "a":
+            ask.wait("wiring_fix_by_hand", "Make the outputs safe, then press Enter to re-check: ")
+        else:   # "a"
             raise UserAbort("wiring change not completed; outputs left as they are")
-        else:
-            print("--> Please type r, m or a.")
 
 
 def _ask_rewired(outputs, new_wiring) -> None:
-    print("\n  Now connect the cables to match the NEW wiring:")
+    lines = ["\n  Now connect the cables to match the NEW wiring:"]
     for o in outputs:
-        print(f"    {o:7s} -> {_connect_text(o, new_wiring)}")
-    if input("Type 'rewired' when the cables match (anything else aborts): ").strip().lower() != "rewired":
+        lines.append(f"    {o:7s} -> {_connect_text(o, new_wiring)}")
+    reply = ask.text("wiring_rewired", "Type 'rewired' when the cables match (anything else aborts): ",
+                     message="\n".join(lines), safe="")
+    if reply.strip().lower() != "rewired":
         raise UserAbort("re-cabling not confirmed")
 
 
@@ -252,20 +254,17 @@ def check_wiring(mfli, wiring: Wiring, voltage_steps: dict) -> None:
     old_roles, new_roles = output_roles(old), output_roles(wiring)
 
     if record is None:
-        print("\n" + "=" * 22 + " WIRING NOT YET CONFIRMED ON THIS PC " + "=" * 22)
-        print(f"  ({reason})")
-        print(_wiring_table(None, wiring, "before"))
-        print("\n  Outputs right now:")
+        lines = ["\n" + "=" * 22 + " WIRING NOT YET CONFIRMED ON THIS PC " + "=" * 22,
+                 f"  ({reason})",
+                 _wiring_table(None, wiring, "before"),
+                 "\n  Outputs right now:"]
         for o in OUTPUTS:
-            print(f"    {o:7s} {describe_output(o, state[o]):40s} will be: {'+'.join(new_roles[o]) or 'unused'}")
-        while True:
-            print("  [c] the cables already match this wiring - continue (nothing is moved)\n"
-                  "  [r] I need to re-cable first: make the outputs safe, then re-cable\n"
-                  "  [a] abort")
-            choice = input("Choose c / r / a: ").strip().lower()
-            if choice in ("c", "r", "a"):
-                break
-            print("--> Please type c, r or a.")
+            lines.append(f"    {o:7s} {describe_output(o, state[o]):40s} will be: {'+'.join(new_roles[o]) or 'unused'}")
+        lines.append("  [c] the cables already match this wiring - continue (nothing is moved)\n"
+                     "  [r] I need to re-cable first: make the outputs safe, then re-cable\n"
+                     "  [a] abort")
+        choice = ask.choose("wiring_unknown", "\n".join(lines), options=("c", "r", "a"), prompt="Choose c / r / a: ",
+                            safe="a")
         if choice == "a":
             raise UserAbort("wiring not confirmed")
         if choice == "r":
@@ -273,12 +272,13 @@ def check_wiring(mfli, wiring: Wiring, voltage_steps: dict) -> None:
             _ask_rewired([o for o in OUTPUTS if new_roles[o]], wiring)
     else:
         involved = [o for o in OUTPUTS if _output_signature(o, old) != _output_signature(o, wiring)]
-        print("\n" + "=" * 26 + " WIRING CHANGE DETECTED " + "=" * 26)
-        print(_wiring_table(old, wiring, f"before (confirmed {record.confirmed})"))
-        print("\n  Outputs whose role changes, and what they are doing right now:")
+        lines = ["\n" + "=" * 26 + " WIRING CHANGE DETECTED " + "=" * 26,
+                 _wiring_table(old, wiring, f"before (confirmed {record.confirmed})"),
+                 "\n  Outputs whose role changes, and what they are doing right now:"]
         for o in involved:
-            print(f"    {o:7s} {'+'.join(old_roles[o]) or 'unused':>10s} -> {'+'.join(new_roles[o]) or 'unused':10s} "
-                  f"{describe_output(o, state[o])}")
+            lines.append(f"    {o:7s} {'+'.join(old_roles[o]) or 'unused':>10s} -> {'+'.join(new_roles[o]) or 'unused':10s} "
+                         f"{describe_output(o, state[o])}")
+        ask.tell("\n".join(lines))
         _bring_to_safe(mfli, involved, old, old_steps, wiring, voltage_steps)
         _ask_rewired(involved, wiring)
 

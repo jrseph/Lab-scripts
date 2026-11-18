@@ -1,0 +1,157 @@
+"""
+Every question the code asks during a run goes through here (and the messages that go with them).
+
+Why: so the same safety questions can be answered in different ways, without changing the checks:
+  - at the keyboard (the default): exactly as before;
+  - unattended (e.g. an overnight queue): a question never blocks the run. It gets the answer decided in
+    advance, or else its SAFE answer, which stops; either way it is logged;
+  - later, a GUI: it answers the same questions in a dialog, by providing its own Asker.
+
+In the code:
+    from core import ask
+    choice = ask.choose("gate_outside_limits", message, options=("r", "m", "a"), prompt="Choose r / m / a: ", safe="a")
+    ask.wait("gate_fix_by_hand", "Fix the gate, then press Enter to re-check: ")
+    ask.tell("--> Can't ramp the gate now ...")
+
+Choosing who answers (e.g. in a queue):
+    with ask.unattended({"gate_outside_limits": "r"}):    # answers decided in advance; any other question: its safe answer
+        ...
+
+THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is there)
+    gate_outside_limits      the gate is already outside its limits: r ramp / m fix by hand / a abort   safe: a
+    gate_fix_by_hand         "fix the gate, then press Enter"                                          safe: none (stops)
+    wiring_unknown           no confirmed wiring on this PC: c cables match / r re-cable / a abort      safe: a
+    wiring_make_safe         outputs must be at 0 V before re-cabling: r ramp / m by hand / a abort     safe: a
+    wiring_fix_by_hand       "make the outputs safe, then press Enter"                                  safe: none (stops)
+    wiring_rewired           type 'rewired' once the cables match                                       safe: "" (stops)
+    switch_heater_off        the magnet looks persistent: continue anyway? y / n                        safe: n
+    make_safe_confirm        make_safe.py: make these outputs safe now? y / n                           safe: n
+"""
+
+import logging
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Optional
+
+from core.safety import UserAbort
+
+
+@dataclass
+class Question:
+    id: str                              # see the list above
+    message: str                         # what the user needs to know (may be empty)
+    prompt: str                          # the line the answer is typed after
+    options: Optional[tuple] = None      # the allowed answers (lower case); None: free text, or just Enter
+    safe: Optional[str] = None           # the answer when nobody is there; None: nobody there means stop
+    kind: str = "choose"                 # "choose", "wait" (press Enter when done) or "text"
+
+
+class Asker:
+    """Answers questions. Subclass this for a new way of answering (e.g. a GUI dialog)."""
+
+    def answer(self, question: Question) -> str:
+        raise NotImplementedError
+
+    def tell(self, message: str) -> None:
+        """A message to the user that isn't a question (e.g. why an answer can't be carried out)."""
+        raise NotImplementedError
+
+
+def _please_type(options) -> str:
+    return f"--> Please type {', '.join(options[:-1])} or {options[-1]}." if len(options) > 1 else f"--> Please type {options[0]}."
+
+
+class ConsoleAsker(Asker):
+    """At the keyboard: the message is printed, then the prompt; an answer that isn't an option is asked again."""
+
+    def answer(self, question: Question) -> str:
+        if question.message:
+            print(question.message)
+        while True:
+            reply = input(question.prompt).strip()
+            if question.options is None:
+                return reply
+            reply = reply.lower()
+            if reply in question.options:
+                return reply
+            print(_please_type(question.options))
+
+    def tell(self, message: str) -> None:
+        print(message)
+
+
+@dataclass
+class UnattendedAsker(Asker):
+    """
+    Nobody at the keyboard. Each question gets the answer set in advance for its id (`answers`), or else its
+    safe answer; a question with neither stops the run (UserAbort). Every answer is logged and kept in
+    `history`. If the same question comes back with nothing changed, the answer didn't help: the run stops,
+    rather than asking for ever.
+    """
+    answers: dict = field(default_factory=dict)
+    history: list = field(default_factory=list)       # (question id, answer, "set in advance" or "safe answer")
+    _last: Optional[tuple] = None
+
+    def answer(self, question: Question) -> str:
+        if (question.id, question.message) == self._last:
+            raise UserAbort(f"unattended: '{question.id}' came back unchanged after the answer "
+                            f"'{self.history[-1][1]}', so that answer can't resolve it")
+        self._last = (question.id, question.message)
+        if question.id in self.answers:
+            reply, how = str(self.answers[question.id]).strip().lower(), "set in advance"
+            if question.options is not None and reply not in question.options:
+                raise ValueError(f"The answer set in advance for '{question.id}' is '{reply}', but the options are "
+                                 f"{', '.join(question.options)}.")
+        elif question.safe is not None:
+            reply, how = question.safe, "safe answer"
+        else:
+            raise UserAbort(f"unattended: '{question.id}' needs someone at the instrument ({question.prompt.strip()})")
+        self.history.append((question.id, reply, how))
+        first_line = next((line.strip() for line in question.message.splitlines() if line.strip()), question.prompt.strip())
+        logging.warning(f"Unattended: '{question.id}' answered '{reply}' ({how}). The question: {first_line}")
+        return reply
+
+    def tell(self, message: str) -> None:
+        logging.warning(message.strip())
+
+
+_current: Asker = ConsoleAsker()
+
+
+def current() -> Asker:
+    return _current
+
+
+@contextmanager
+def use(asker: Asker):
+    """Answer every question inside the `with` block with this Asker."""
+    global _current
+    previous, _current = _current, asker
+    try:
+        yield asker
+    finally:
+        _current = previous
+
+
+def unattended(answers: Optional[dict] = None):
+    """Nobody at the keyboard inside the `with` block: answers set in advance, or the safe ones."""
+    return use(UnattendedAsker(answers=dict(answers or {})))
+
+
+def choose(question_id: str, message: str, *, options: tuple, prompt: str, safe: Optional[str]) -> str:
+    """One of `options` (lower case)."""
+    return _current.answer(Question(question_id, message, prompt, tuple(options), safe, "choose"))
+
+
+def wait(question_id: str, prompt: str, message: str = "") -> None:
+    """Wait for the user to do something by hand and press Enter. Unattended, this stops the run."""
+    _current.answer(Question(question_id, message, prompt, None, None, "wait"))
+
+
+def text(question_id: str, prompt: str, *, message: str = "", safe: Optional[str] = None) -> str:
+    """Free text."""
+    return _current.answer(Question(question_id, message, prompt, None, safe, "text"))
+
+
+def tell(message: str) -> None:
+    _current.tell(message)

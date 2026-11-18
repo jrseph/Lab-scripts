@@ -13,6 +13,7 @@ from qcodes import Parameter
 from qcodes.validators import Numbers
 
 from config.mips_config import MiPSConfig
+from core import ask
 
 
 def hold_field(grpz) -> None:
@@ -107,20 +108,21 @@ def check_switch_heater(grpz) -> bool:
     try:
         raw = grpz.heater_switch()
     except Exception as e:
-        print(f"\n[WARNING] Could not read the switch heater status ({e}). Please check it manually on the iPS.")
+        ask.tell(f"\n[WARNING] Could not read the switch heater status ({e}). Please check it manually on the iPS.")
         return True
 
     status = str(raw).strip().upper()
     if status == "ON":
-        print(f"\n[INFO] Switch heater reads ON (raw reply: {raw!r}): magnet is not persistent, "
-              f"so field sweeps will reach the sample.")
+        ask.tell(f"\n[INFO] Switch heater reads ON (raw reply: {raw!r}): magnet is not persistent, "
+                 f"so field sweeps will reach the sample.")
         return True
     if status == "OFF":
-        print(f"\n[WARNING] Switch heater reads OFF (raw reply: {raw!r}). The magnet looks PERSISTENT:"
-              f"\n          ramping the supply would only ramp the leads, NOT the field at the sample.")
-        return input("Continue anyway? (y/n): ").strip().lower() == "y"
+        return ask.choose("switch_heater_off",
+                          f"\n[WARNING] Switch heater reads OFF (raw reply: {raw!r}). The magnet looks PERSISTENT:"
+                          f"\n          ramping the supply would only ramp the leads, NOT the field at the sample.",
+                          options=("y", "n"), prompt="Continue anyway? (y/n): ", safe="n") == "y"
 
-    print(f"\n[WARNING] Switch heater status not understood (raw reply: {raw!r}). Please check it manually on the iPS.")
+    ask.tell(f"\n[WARNING] Switch heater status not understood (raw reply: {raw!r}). Please check it manually on the iPS.")
     return True
 
 

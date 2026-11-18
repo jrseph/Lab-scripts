@@ -81,8 +81,8 @@ def keyboard(*answers, capture_print: bool = True):
         return answer() if callable(answer) else answer
 
     builtins.input = fake_input
-    if capture_print:
-        builtins.print = lambda *args, **kwargs: printed.append(" ".join(str(a) for a in args))
+    if capture_print:   # one entry per line ON SCREEN, however many print() calls made them
+        builtins.print = lambda *args, **kwargs: printed.extend(" ".join(str(a) for a in args).split("\n"))
     try:
         yield prompts, printed
     finally:
