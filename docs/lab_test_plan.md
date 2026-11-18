@@ -1,5 +1,25 @@
 # Lab test plan: checking the new code on the real setup
 
+## Re-check after the fixes (from the first lab test, November 2026)
+
+Quick checks of what changed, on the dummy device. The stages below are the full plan.
+
+- [ ] **plot_x:** a charge stability with `plot_x="V_g"` shows V_g on the x axis in plottr (and `"V_sd"` gives V_sd).
+- [ ] **aux to manual:** put aux1 in a demodulator mode in LabOne, then use it (e.g. move the gate to aux1).
+      With its output near 0 it switches to manual by itself; with a larger output it asks (s / a).
+- [ ] **Gate outside its limits, [r]:** one [r] is enough: it ramps to the limit and goes ahead.
+- [ ] **AWG folder:** set `wfmx_folder` (station_config.yaml) to a new folder name, run `python awg_check.py`:
+      the folder is created on the AWG and the upload works. (Then set it back, or keep the new one.)
+- [ ] **'add' with the sigout on:** sigout on at 0 V in LabOne, Aux In 1 at 0 V, then a queue with the
+      `aux_dc_add` wiring: it changes `add` by itself. With 1 V on Aux In 1, it refuses with a reason.
+- [ ] **unattended_answers:** `unattended = True`, `unattended_answers = {"gate_outside_limits": "r"}`, aux0 at
+      7 V: the confirmation screen lists the answer, and the queue ramps the gate to 6 V and runs.
+      A typo in the question id is refused before anything connects.
+
+**Result:**
+
+---
+
 Work through the stages **in order**: each one only uses things the earlier ones have shown to work.
 Tick each box, and write what you saw in the space after **Result:**, especially anything unexpected.
 Stages 1–4 need about half a day. Stages 5–8 can each be done separately, when convenient.

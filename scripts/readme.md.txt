@@ -90,8 +90,10 @@ Safety rules (built in, for every measurement)
 Unattended runs (e.g. overnight)
 --------------------------------
 Set unattended = True in main.py. Once the queue has started, no question waits for the keyboard: each
-gets its SAFE answer, which stops the queue, and this is logged. (Answers can also be set in advance; the
-questions, their ids and safe answers are listed in core/ask.py.) The start-up questions (re-cabling,
+gets its SAFE answer, which stops the queue, and this is logged. While setting up, YOU can choose other
+answers in advance with unattended_answers, e.g. {"gate_outside_limits": "r"} (ramp a gate that is outside
+its limits to the nearest limit, only ever with the bias at 0). They are checked before anything starts and
+shown on the confirmation screen; the code never picks them itself. The start-up questions (re-cabling,
 switch heater, the confirmation screen) are still asked at the keyboard, before the queue starts.
 
 
@@ -159,12 +161,22 @@ The QCoDeS driver only accepts the AWG5208. instruments/awg5204.py is a project 
 the UNMODIFIED driver, so no edit in site-packages is needed (an older hand edit on the lab PC can stay
 or go). All AWG voltages are into 50 ohm; a high-impedance load (e.g. a gate) sees up to twice as much.
 
+Checked on hardware (November 2026, dummy device)
+-------------------------------------------------
+- The sweep engine and the new main.py: DC I = V/R, lock-in dI/dV = 1/R, the queue and per-measurement
+  settings, Ctrl+C and the safety rules. (Not yet: the magnet, and a long unattended run.)
+- "aux_dc_add": the DC added from Aux In 1 IS cut when the sigout is switched off. With add, the sigout BNC
+  reached about 12 V on a multimeter; the code keeps a conservative 10 V limit on DC + AC (SIGOUT_ADD_LIMIT
+  in measurements/instrument_helpers/mfli.py).
+- The AWG: levels right (peak-to-peak within 1%; offsets of a few mV), output path DCHB, uploads well under
+  1 s for up to a million samples over Ethernet.
+
 Still to be checked on hardware
 -------------------------------
-- The sweep engine and the new main.py (the original scripts are kept until then: see main_classic.py).
-- "aux_dc_add" wiring: whether the DC added from Aux In 1 is cut when the sigout is switched off (the code
-  assumes neither), and the 10 V limit on DC + AC at the sigout (SIGOUT_ADD_LIMIT in
-  measurements/instrument_helpers/mfli.py).
-- The AWG (python awg_check.py with a scope): output levels, upload times, and the output-path command.
+- The magnet (stage 6 of docs/lab_test_plan.md), and a long unattended run (stage 8).
+- The changes made after the first lab test (see "Re-check after the fixes" in docs/lab_test_plan.md),
+  in particular: the AWG creating its waveform folder (MMEMory:MDIRectory), and Aux In 1 being read from
+  the demodulator sample ('auxin0') when the 'add' setting has to change with the sigout on.
 - pulses/lines.py assumes the gate end of a fast line is an open circuit (twice the 50 ohm voltage):
   check that a square pulse of height V splits a Coulomb peak by V.
+- Once the engine is trusted: delete main_classic.py and the scripts in measurements/ it uses.
