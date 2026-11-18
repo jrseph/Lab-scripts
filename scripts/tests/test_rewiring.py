@@ -148,10 +148,20 @@ def test_fixing_by_hand_then_re_checking():
     assert outcome == "continued" and not any(e[0] == "auxout0.offset" for e in mfli.events), "the code must not move it"
 
 
-def test_an_auxout_in_demodulator_mode_cannot_be_ramped():
+def test_an_auxout_in_demodulator_mode_is_switched_to_manual_when_making_safe():
+    """aux1-aux3 start in demodulator mode in LabOne: making them safe switches them to manual first."""
     fresh_record(STANDARD)
-    outcome, _, printed = check(mfli_with(demodulator_mode=(0,)), GATE_ON_AUX1, "r", "a")
-    assert outcome == "UserAbort" and any("Could not make safe" in line and "demodulator mode" in line for line in printed)
+    mfli = mfli_with(demodulator_mode=(0, 1))
+    mfli.auxouts[1]._demod_value = 2e-3                   # lock-in noise on aux1: a small change, no question
+    outcome, prompts, _ = check(mfli, GATE_ON_AUX1, "r", "rewired")
+    assert outcome == "continued" and mfli.auxouts[0]._outputselect == mfli.auxouts[1]._outputselect == -1
+    assert not any("s / a" in p for p in prompts), "small changes: switched without asking"
+    # outputting 2 V in demodulator mode: switching would make it jump, so it asks; [a] stops, nothing switched
+    fresh_record(STANDARD)
+    mfli = mfli_with(demodulator_mode=(0,))
+    mfli.auxouts[0]._demod_value = 2.0
+    outcome, prompts, _ = check(mfli, GATE_ON_AUX1, "r", "a")
+    assert outcome == "UserAbort" and any("s / a" in p for p in prompts) and mfli.auxouts[0]._outputselect == 0
 
 
 def test_a_divider_change_involves_the_sigout():
@@ -235,21 +245,29 @@ def test_make_safe_changes_nothing_unless_asked():
 
 # ---------------------------------------------------------------- handing the auxouts to manual mode
 
-def test_take_manual_control_only_when_nothing_can_jump():
-    def attempt(mode=-1, outputting=0.0, offset=0.0, preoffset=0.0):
+def test_take_manual_control_switches_unless_the_output_would_jump():
+    def attempt(mode=-1, outputting=0.0, offset=0.0, preoffset=0.0, answer="a"):
         mfli = FakeMFLI(fixed_config().mfli)
         aux = mfli.auxouts[1]
         aux._outputselect, aux._demod_value, aux._offset, aux._preoffset = mode, outputting, offset, preoffset
-        try:
-            take_manual_control(mfli, 1)
-            return "ok", [c for c, *_ in mfli.events]
-        except RuntimeError:
-            return "refused", [c for c, *_ in mfli.events]
-    assert attempt() == ("ok", []), "already manual: nothing to send"
-    assert attempt(mode=0) == ("ok", ["auxout1.outputselect", "auxout1.scale"]), "demodulator mode, all at 0: switched (scale 1)"
+        with keyboard(answer) as (prompts, _):
+            try:
+                take_manual_control(mfli, 1)
+                result = "switched" if mode != -1 else "nothing to do"
+            except UserAbort:
+                result = "aborted"
+        return result, bool(prompts), aux._outputselect, aux.value()
+    assert attempt() == ("nothing to do", False, -1, 0.0), "already manual: nothing sent"
+    assert attempt(mode=0) == ("switched", False, -1, 0.0), "demodulator mode at 0 V: switched, no question"
+    assert attempt(mode=0, outputting=4e-3) == ("switched", False, -1, 0.0), "lock-in noise (4 mV): switched, no question"
     for label, kwargs in (("outputting 0.5 V", {"outputting": 0.5}), ("offset 2.5 V stored", {"offset": 2.5}),
                           ("preoffset 0.3", {"preoffset": 0.3})):
-        assert attempt(mode=0, **kwargs) == ("refused", []), f"demodulator mode, {label}: must be refused, nothing sent"
+        result, asked, mode, _ = attempt(mode=0, **kwargs)
+        assert (result, asked, mode) == ("aborted", True, 0), f"{label}: should ask, and [a] leaves it alone"
+    result, asked, mode, volts = attempt(mode=0, outputting=0.5, offset=0.2, answer="s")
+    assert (result, asked, mode, volts) == ("switched", True, -1, 0.2), "[s]: switched; it now outputs its offset"
+    result, _, _, volts = attempt(mode=0, preoffset=1e-3, offset=0.0)
+    assert result == "switched" and volts == 0.0, "the preoffset is zeroed, so the output is the offset alone"
 
 
 class _Recorder:

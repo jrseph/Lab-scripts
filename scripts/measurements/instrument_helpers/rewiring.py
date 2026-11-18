@@ -25,7 +25,7 @@ from config.wiring import Wiring
 from config.wiring_state import load_record, output_roles, same_cabling, save_record
 from core import ask
 from core.safety import UserAbort, ctrl_c_guard
-from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, ramp_DC_offset_mfli
+from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, ramp_DC_offset_mfli, take_manual_control
 
 OUTPUTS = ("sigout", "aux0", "aux1", "aux2", "aux3")
 
@@ -133,8 +133,11 @@ def make_outputs_safe(mfli, outputs, plan: dict) -> list[str]:
         else:
             a = mfli.auxouts[int(name[3])]
             if not _is_manual(a):
-                problems.append(f"{name} is in demodulator mode: set it to manual, 0 V, in LabOne (Aux tab)")
-                continue
+                try:
+                    take_manual_control(mfli, int(name[3]))     # asks first if the switch would make it jump
+                except RuntimeError as e:
+                    problems.append(f"{name}: {e}")
+                    continue
             logging.info(f"Ramping {name} to 0 V (steps of {step:g} V)...")
             ramp_DC_offset_mfli(a, 0.0, increment=step, pause_time=pause)
     return problems

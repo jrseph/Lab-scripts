@@ -24,6 +24,7 @@ THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is t
     wiring_make_safe         outputs must be at 0 V before re-cabling: r ramp / m by hand / a abort     safe: a
     wiring_fix_by_hand       "make the outputs safe, then press Enter"                                  safe: none (stops)
     wiring_rewired           type 'rewired' once the cables match                                       safe: "" (stops)
+    aux_to_manual            an auxout in demodulator mode would jump when switched to manual: s / a    safe: a
     switch_heater_off        the magnet looks persistent: continue anyway? y / n                        safe: n
     make_safe_confirm        make_safe.py: make these outputs safe now? y / n                           safe: n
     start_queue              the confirmation screen: Enter starts the queue / q quits                  safe: q

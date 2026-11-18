@@ -304,36 +304,43 @@ def _aux_is_manual(auxout) -> bool:
     return int(value) == -1
 
 
-def take_manual_control(mfli, aux_index: int) -> None:
-    """
-    Put an auxout in manual mode (needed for any role), without letting its output jump.
+AUX_TO_MANUAL_MAX_JUMP = 10e-3   # V: switch an auxout to manual without asking if its output moves by at most this
 
-    LabOne starts the auxouts on demodulator signals. In that mode the output is
-    (signal + preoffset) x scale + offset, so it can't be handed over without a jump in general.
-    The switch is therefore only made automatically if the present output, the stored manual offset
-    and the preoffset are all ~0 V (nothing can jump); otherwise this raises and asks for it to be done
-    in LabOne. Afterwards the output is read back to confirm it is still ~0 V.
+
+def take_manual_control(mfli, aux_index: int, max_jump: float = AUX_TO_MANUAL_MAX_JUMP) -> None:
+    """
+    Put an auxout in manual mode (needed for any role): outputselect = manual (-1).
+
+    LabOne starts the auxouts on demodulator signals: output = (signal + preoffset) x scale + offset. In manual
+    mode, with the preoffset set to 0, the output is just the offset, which is what the code then ramps.
+    Switching changes the output from what it is now to that offset. If the change is at most `max_jump`
+    (e.g. an auxout showing lock-in noise), the switch is made straight away and logged; a bigger change is
+    asked about first ("aux_to_manual": switch anyway, or abort and do it in LabOne).
     """
     auxout = mfli.auxouts[aux_index]
     if _aux_is_manual(auxout):
         return
-    ask = f"Set aux{aux_index} to manual, 0 V, in LabOne (Aux tab), then run again."
     try:
-        present, stored, preoffset = float(auxout.value()), float(auxout.offset()), float(auxout.preoffset())
+        present, offset = float(auxout.value()), float(auxout.offset())
+        preoffset, scale = float(auxout.preoffset()), float(auxout.scale())
     except Exception as e:
         raise RuntimeError(f"aux{aux_index} is in demodulator mode and its state could not be read "
-                           f"({type(e).__name__}: {e}). {ask}") from None
-    if max(abs(present), abs(stored), abs(preoffset)) > BIAS_ZERO_TOL:
-        raise RuntimeError(f"aux{aux_index} is in demodulator mode, outputting {present:.6g} V (manual offset "
-                           f"{stored:.6g} V, preoffset {preoffset:.6g} V): switching it to manual now could make it "
-                           f"jump. {ask}")
-    logging.info(f"Switching aux{aux_index} from demodulator mode to manual (output, offset and preoffset all ~0 V).")
+                           f"({type(e).__name__}: {e}). Set it to manual in LabOne (Aux tab), then run again.") from None
+    # In manual mode the output is first offset + preoffset x scale, then offset once the preoffset is zeroed
+    jump = max(abs(offset + preoffset * scale - present), abs(offset - present))
+    if jump > max_jump:
+        choice = ask.choose(
+            "aux_to_manual",
+            f"\n[WARNING] aux{aux_index} is in demodulator mode (LabOne's default), outputting {present:.6g} V. In manual "
+            f"mode it will output its offset, {offset:.6g} V: a change of up to {jump:.6g} V on whatever it is "
+            f"connected to.\n  [s] switch it to manual now\n  [a] abort (set it in LabOne yourself)",
+            options=("s", "a"), prompt="Choose s / a: ", safe="a")
+        if choice == "a":
+            raise UserAbort(f"aux{aux_index} left in demodulator mode")
+    logging.info(f"aux{aux_index}: demodulator mode -> manual (output {present:.4g} V -> {offset:.4g} V).")
     auxout.outputselect("manual")
+    auxout.preoffset(0.0)
     auxout.scale(1)
-    after = float(auxout.value())
-    if abs(after) > BIAS_ZERO_TOL:
-        raise RuntimeError(f"aux{aux_index} reads {after:.6g} V after switching to manual (expected ~0 V). "
-                           f"Check it in LabOne before going on.")
 
 
 # ======================================================================
