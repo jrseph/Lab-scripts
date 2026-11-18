@@ -15,7 +15,7 @@ MAGNET_REMINDER = ("MAGNET: make sure it is in a safe state. If it is to be ramp
 
 
 def confirmation_text(*, wiring, magnet, names: list[str], settings: list, reports: list,
-                      unattended: bool = False) -> str:
+                      unattended: bool = False, unattended_answers: dict | None = None) -> str:
     uses_magnet = any("mips" in report.instruments for report in reports)
     first = settings[0].values if settings else {}
     setup = ", ".join(f"{name} {first[name]!r}" for name in SETUP if name in first)
@@ -29,8 +29,13 @@ def confirmation_text(*, wiring, magnet, names: list[str], settings: list, repor
     if uses_magnet:
         lines += ["", "  " + MAGNET_REMINDER]
     lines.append("")
-    lines.append("  Unattended: once started, no question waits for the keyboard (safe answers, logged)."
-                 if unattended else "  Attended: if a question comes up during the queue, it waits for the keyboard.")
+    if unattended:
+        chosen = ", ".join(f"{q} -> {a}" for q, a in (unattended_answers or {}).items())
+        lines.append("  Unattended: once started, no question waits for the keyboard. "
+                     + (f"Answers you set in advance: {chosen}; any other question: its safe answer (stops the queue)."
+                        if chosen else "Every question gets its safe answer, which stops the queue."))
+    else:
+        lines.append("  Attended: if a question comes up during the queue, it waits for the keyboard.")
     return "\n".join(lines)
 
 

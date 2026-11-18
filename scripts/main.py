@@ -137,6 +137,10 @@ lockin_presets = {
 # The measurements to run, in order. Copy examples from below. Values: V_sd in volts AT THE DEVICE, V_g in
 # volts at the gate's auxout, field_z in tesla. Two axes are [outer, inner].
 unattended = False     # True: once started, no question waits for the keyboard (safe answers, logged)
+# Unattended only: answers YOU choose now for questions that may come up while nobody is there. Anything not
+# listed gets its safe answer, which stops the queue. E.g. {"gate_outside_limits": "r"}: if a gate is found
+# outside its limits, ramp it to the nearest limit (only ever with the bias at 0). Question ids: core/ask.py.
+unattended_answers = {}
 
 queue = [
     Sweep(name="IV_sweep",
@@ -196,6 +200,7 @@ if __name__ == "__main__":
     from engine.confirmation import ask_to_start, confirmation_text
     from engine.preflight import format_preflight, preflight_queue
     from engine.queue import run_queue
+    from core import ask
 
     if not queue:
         print("\n[INFO] The queue is empty: add measurements to `queue` in main.py.")
@@ -207,6 +212,7 @@ if __name__ == "__main__":
         settings = resolve_settings([sweep.lockin for sweep in queue], lockin=lockin,
                                     lockin_presets=lockin_presets)
         magnet = magnet_settings(magnet_setup)
+        ask.check_answers(unattended_answers)
     except ValueError as e:
         print(f"\n[ERROR] {e}")
         sys.exit(1)
@@ -248,7 +254,7 @@ if __name__ == "__main__":
                               device_limits=device_limits, start=start)
     screen = confirmation_text(wiring=active_wiring, magnet=magnet,
                                names=[sweep.dataset_name() for sweep in queue], settings=settings, reports=reports,
-                               unattended=unattended)
+                               unattended=unattended, unattended_answers=unattended_answers)
     if not ask_to_start(screen):
         print("\n[INFO] Stopped: nothing has been changed.")
         sys.exit(0)
@@ -256,7 +262,8 @@ if __name__ == "__main__":
     # 4. Run the queue. Ctrl+C or any error: the running measurement makes everything safe, the rest are skipped.
     try:
         run_queue(station, exp, queue, settings, wiring=active_wiring, magnet=magnet, voltage_steps=voltage_steps,
-                  device_limits=device_limits, extra_metadata=extra_metadata, unattended=unattended)
+                  device_limits=device_limits, extra_metadata=extra_metadata, unattended=unattended,
+                  answers=unattended_answers)
     except KeyboardInterrupt:
         print("\n[INFO] Queue stopped by Ctrl+C: the remaining measurements were skipped.")
         sys.exit(1)

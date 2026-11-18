@@ -120,6 +120,22 @@ def test_wiring_check_unattended():
     assert [q for q, *_ in asker.history] == ["wiring_make_safe", "wiring_rewired"]
 
 
+def test_answers_set_in_advance_are_checked_and_shown():
+    """unattended_answers in main.py: only questions that can come up during a run, only valid options; shown on
+    the confirmation screen. Nothing set: every question gets its safe answer."""
+    ask.check_answers({})
+    ask.check_answers({"gate_outside_limits": "r", "aux_to_manual": "S"})
+    refused(lambda: ask.check_answers({"gate_outside_limit": "r"}), "is not a question that can come up during a run")
+    refused(lambda: ask.check_answers({"wiring_unknown": "c"}), "is not a question that can come up during a run")
+    refused(lambda: ask.check_answers({"gate_outside_limits": "ramp"}), "the options are r, m, a")
+    from engine.confirmation import confirmation_text
+    shown = confirmation_text(wiring=STANDARD, magnet=None, names=[], settings=[], reports=[], unattended=True,
+                              unattended_answers={"gate_outside_limits": "r"})
+    assert "Answers you set in advance: gate_outside_limits -> r" in shown
+    assert "Every question gets its safe answer" in confirmation_text(wiring=STANDARD, magnet=None, names=[], settings=[],
+                                                                      reports=[], unattended=True)
+
+
 def test_switch_heater_off_unattended_says_no():
     class Heater:
         def heater_switch(self):

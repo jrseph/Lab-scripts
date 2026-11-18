@@ -38,6 +38,25 @@ from typing import Optional
 from core.safety import UserAbort
 
 
+# Questions that can come up while a queue runs, with their options: the ones an answer can be set for in
+# advance (main.py: unattended_answers). The other questions are only asked before the queue starts.
+DURING_A_RUN = {
+    "gate_outside_limits": ("r", "m", "a"),
+    "aux_to_manual": ("s", "a"),
+}
+
+
+def check_answers(answers: dict) -> None:
+    """Answers set in advance (main.py: unattended_answers) must be for a known question, with a valid option."""
+    for question_id, reply in answers.items():
+        if question_id not in DURING_A_RUN:
+            raise ValueError(f"unattended_answers: '{question_id}' is not a question that can come up during a run. "
+                             f"They are: {', '.join(DURING_A_RUN)}.")
+        options = DURING_A_RUN[question_id]
+        if str(reply).strip().lower() not in options:
+            raise ValueError(f"unattended_answers['{question_id}'] = {reply!r}: the options are {', '.join(options)}.")
+
+
 @dataclass
 class Question:
     id: str                              # see the list above
