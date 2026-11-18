@@ -1,23 +1,138 @@
 ===========================================
-    Workflow for the measurement script
+    Measurement scripts: how to use them
 ===========================================
 
+Quick start
+-----------
+1. Open main.py and edit the sections at the top: DATA, WIRING, SETUP, LOCK-IN SETTINGS, and the QUEUE
+   (the list of measurements to run). Everything is set in this file; there are no start-up prompts.
+2. In the conda environment qcodes-plottr-env, from this (scripts) folder:   python main.py
+3. Check the confirmation screen, then press Enter to start (or type q to quit).
 
-config/station_config.yaml contains the physical connection information for each instrument. Should only need to be modified rarely.
+config/station_config.yaml holds each instrument's address. It should only need changing rarely.
 
-1. The user should only need to interact with the section in main.py under "User selection here". They choose their metadata (sample name etc) and then uncomment the relevant code block(s) for the measurement they wish to run. Currently there is no interactive prompting for measurement parameters such as voltage arrays; the user manually inputs these into the functions.
 
-2. Based on the requested measurements, required_instruments is updated. Upon running main.py, the script runs build_config() (in config/user_config.py) which interactively updates config/last_config.yaml for the relevant instruments. Pressing enter at any stage defaults to the last setting; skipping configuring an instrument entirely keeps all of the most recent settings.
+What happens when you run main.py
+---------------------------------
+1. Everything written in main.py is checked BEFORE any instrument is connected: the wiring, every
+   lock-in setting, and every value each measurement will visit (bias within the output range, gate
+   values and end values within device_limits, fields within the magnet limit...). All problems are
+   listed at once, and nothing runs until they are fixed. Warnings (e.g. a filter that won't have
+   settled) are shown but don't stop anything.
+2. Only the instruments the queue needs are connected.
+3. The re-cabling check: if the WIRING differs from the one last confirmed on this PC (or there is no
+   record yet), the outputs involved are brought safely to 0 V (bias first) before you touch any cable.
+4. If the magnet is used: its settings are applied and the switch heater is checked (read only).
+5. The confirmation screen: the wiring, the setup, a table of each measurement's lock-in settings
+   (changes marked with *, and how far the filter settles), the number of points and estimated duration
+   of each, and the total. Durations count the waits and ramps; talking to the instruments adds a
+   little per point.
+6. The queue runs, one measurement after another. Before each, its lock-in settings are applied (the
+   bias is at 0 V and off between measurements). A summary at the end lists what completed (with the
+   dataset run ids), what stopped and why, and what was skipped.
 
-3. The function initialise_station() then returns the QCoDeS station with the requested instruments added, using the addresses from config/station_config.yaml. The database is initialised and the QCoDeS experiment object is created.
 
-4. Then the individual instruments are configured. Currently only supports configuring the MFLI for lock-in measurements.
+Writing the queue
+-----------------
+Each measurement is a short description:
 
-Note: for the MFLI, setting the oscillator frequency to 0Hz means it acts effectively like a low-pass filtered sourcemeter. In this case, the readout from the demodulator is directly the amplitude of the (DC) current or voltage signal. For a nonzero frequency, R gives the RMS value of the oscillating input signal and then can be converted into a differential conductance.
+    Sweep(name="gate_trace",
+          axes=[Axis(control="V_g", values=lin(2.8, 2.9, 2001))],   # what is swept
+          hold={"V_sd": 5e-6},                                       # what is held during the sweep
+          end={"V_g": 2.8})                                          # where the gate is left afterwards
 
-5. Then the selected measurement loops are executed. Each measurement loop creates its own QCoDeS Measurement object with the relevant measurement name. It also adds metadata to the dataset. plottr-inspectr shows each dataset's metadata; it can also be seen with an SQLite DB browser (each metadata key is a column of the `runs` table, so it can be used for filtering), or loaded in Python with dataset.metadata.
+Controls and units:
+    V_sd      source-drain bias, in volts AT THE DEVICE (the divider is applied for you)
+    V_g       gate voltage, in volts at the gate's auxout
+    field_z   magnetic field (z), in tesla: only as the OUTER axis of a two-axis sweep
+Which MFLI outputs are V_sd and V_g comes from the WIRING section.
 
-6. To view the data and live plotting, open plottr-inspectr, load the relevant database and increase the refresh interval from 0 seconds.
+Options:
+    two axes          axes=[outer, inner], e.g. a charge stability diagram: for each gate value, sweep the bias
+    plot_x="V_sd"     which control plottr shows on the x axis (two axes; default: the inner one)
+    hysteretic=True   on an axis: sweep there and back
+    zigzag=True       on the inner axis: every other line backwards (faster; hysteresis shows as stripes)
+    pause, first_wait on the field axis: seconds to wait after every field step / after the first ramp
+The bias always ends at 0 V with its output off. end must say where the gate (and the field) are left.
+main.py has commented examples of every kind of measurement to copy into the queue.
+
+Lock-in settings per measurement:
+    (nothing)                                  the same settings as the measurement before
+    lockin="dIdV"                              the starting settings (`lockin`) + the "dIdV" preset
+    lockin={"amplitude": 50e-6}                the measurement before, with just this changed
+    lockin={"preset": "dIdV", "amplitude": a}  the starting settings + the preset + this change
+Changes carry forward. A loop in the queue gives one measurement (and one dataset) per value:
+    *[Sweep(name=f"dIdV_map_{a * 1e6:g}uV", ..., lockin={"preset": "dIdV", "amplitude": a})
+      for a in (10e-6, 20e-6, 50e-6)]
+Any lock-in setting can be changed per measurement, except float_inputs (set once, in lockin_setup).
+
+Note on the MFLI: frequency 0 means DC. The lock-in then acts like a low-pass filtered sourcemeter and the
+current is read directly (it appears in demod Y). With a non-zero frequency, R gives the RMS of the
+response, which is converted to a differential conductance using the excitation amplitude at the device.
+
+
+Safety rules (built in, for every measurement)
+----------------------------------------------
+- The gate is 'outside' the bias: it goes to its first value before the bias is switched on, and to
+  its end value only after the bias is back at 0 V and off.
+- The bias output is only switched on or off at 0 V DC. Every voltage change is ramped in the steps
+  set in voltage_steps.
+- Ctrl+C: the first press stops the measurement and returns everything to a safe state; further presses
+  are ignored until that is done. The rest of the queue is skipped.
+- Any error also stops the whole queue, after the same safe cleanup. If the bias can't be brought to
+  0 V, the gate is NOT moved, and you are told what to check by hand.
+- The magnet: if a run doesn't complete, the magnet is set to HOLD where it is (it only ramps to its
+  end value after a completed run, and that ramp can itself be stopped with Ctrl+C).
+- A gate already outside its limits when a measurement starts must be dealt with first: ramp it to the
+  nearest limit (only with the bias at 0), fix it by hand, or abort.
+
+
+Unattended runs (e.g. overnight)
+--------------------------------
+Set unattended = True in main.py. Once the queue has started, no question waits for the keyboard: each
+gets its SAFE answer, which stops the queue, and this is logged. (Answers can also be set in advance; the
+questions, their ids and safe answers are listed in core/ask.py.) The start-up questions (re-cabling,
+switch heater, the confirmation screen) are still asked at the keyboard, before the queue starts.
+
+
+Viewing the data
+----------------
+Open plottr-inspectr, load the database (database_path in main.py) and set a refresh interval above 0 s
+for live plotting. Each dataset's metadata (every setting, the wiring, sweep ranges, extra_metadata...) is
+shown in plottr-inspectr; it can also be seen with an SQLite browser (each metadata key is a column of the
+`runs` table, so it can be used for filtering) or loaded in Python with dataset.metadata.
+
+
+Other tools (run from this folder)
+----------------------------------
+    python make_safe.py        bring every MFLI output safely to 0 V (bias first), e.g. before re-cabling
+    python awg_check.py        bench check of the AWG with a scope (levels and upload times); NOT on the fridge
+    python main_classic.py     the ORIGINAL main.py (start-up prompts, config/last_config.yaml, the scripts in
+                               measurements/), kept as a fallback until the sweep engine has been checked on
+                               hardware. Delete it (and those scripts) once you are happy.
+
+
+Tests
+-----
+    python tests/run_all.py    (from this folder; about 2-3 minutes; no instruments needed)
+Run it after changing any code, and before taking the code to the lab. The tests use simulated
+instruments (tests/fake_mfli.py, tests/fake_mips.py) and check the safety rules, the checks above, and
+that the sweep engine does exactly what the original scripts did. One AWG test also needs the pyvisa-sim
+package (it is skipped without it).
+
+
+Where things are
+----------------
+    main.py                    what to measure (the only file you normally edit)
+    config/                    the wiring model and presets, the settings, instrument addresses
+    core/                      safety (Ctrl+C, cleanup), questions (ask.py), metadata, instrument set-up
+    engine/                    the sweep engine, the pre-flight check, the confirmation screen, the queue
+    measurements/              the original measurement scripts (used by main_classic.py), and
+    measurements/instrument_helpers/   the MFLI outputs and readout, the magnet, the re-cabling check
+    instruments/               project drivers (the AWG5204)
+    pulses/                    AWG pulses: compensating for the bias tee on the sample board
+    docs/design_sweep_engine.md   how the engine is designed, and what is planned
+    tests/                     the tests
 
 
 ===========================================
@@ -37,3 +152,19 @@ will then refuse to connect. Re-apply them by hand (details next to the `mips` e
 config/station_config.yaml).
 This should be temporary: the plan is to control the magnet (and fridge temperatures) through the
 Proteox / oi.DECS software once it has been updated, which would replace this driver entirely.
+
+Tektronix AWG5204
+-----------------
+The QCoDeS driver only accepts the AWG5208. instruments/awg5204.py is a project class that works with
+the UNMODIFIED driver, so no edit in site-packages is needed (an older hand edit on the lab PC can stay
+or go). All AWG voltages are into 50 ohm; a high-impedance load (e.g. a gate) sees up to twice as much.
+
+Still to be checked on hardware
+-------------------------------
+- The sweep engine and the new main.py (the original scripts are kept until then: see main_classic.py).
+- "aux_dc_add" wiring: whether the DC added from Aux In 1 is cut when the sigout is switched off (the code
+  assumes neither), and the 10 V limit on DC + AC at the sigout (SIGOUT_ADD_LIMIT in
+  measurements/instrument_helpers/mfli.py).
+- The AWG (python awg_check.py with a scope): output levels, upload times, and the output-path command.
+- pulses/lines.py assumes the gate end of a fast line is an open circuit (twice the 50 ohm voltage):
+  check that a square pulse of height V splits a Coulomb peak by V.
