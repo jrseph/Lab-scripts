@@ -24,7 +24,7 @@ import numpy as np
 
 from instruments.awg5204 import AWG5204, upload_waveform
 
-DEFAULT_ADDRESS = "USB0::0x0699::0x0503::B051276::INSTR"
+DEFAULT_ADDRESS = "TCPIP0::169.254.193.91::inst0::INSTR"   # Ethernet (was USB0::0x0699::0x0503::B051276::INSTR)
 SAMPLE_RATE = 10e6   # Sa/s
 
 

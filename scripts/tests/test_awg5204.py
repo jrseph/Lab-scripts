@@ -55,6 +55,7 @@ class FakeAWG:
         if self.fail_send: raise TimeoutError("simulated VISA timeout")
         self.files[filename] = data; self.log.append(("send", filename))
     def wait_for_operation_to_complete(self): self.log.append(("*OPC?", None))
+    def ensure_folder(self, folder): self.log.append(("folder", folder))
     def loadWFMXFile(self, filename, path):
         self.loaded.add(filename[:-5]); self.log.append(("load", filename))
     def sample_rate(self, v=None):
@@ -135,7 +136,7 @@ def test_order_of_commands_and_timeout_restored():
     awg = FakeAWG()
     upload_waveform(awg, 3, square(0, 0.1), 25e6, name="pulse_a", timeout=300)
     steps = [step for step, _ in awg.log]
-    assert steps == ["mode", "timeout", "send", "*OPC?", "load", "timeout", "sample_rate", "resolution",
+    assert steps == ["mode", "timeout", "folder", "send", "*OPC?", "load", "timeout", "sample_rate", "resolution",
                      "setWaveform", "awg_amplitude"], steps
     assert awg.log[1] == ("timeout", 300) and awg._timeout == 10.0 and awg.sr == 25e6
     assert awg.submodules["ch3"].res == 14 and awg.submodules["ch3"].waveform == "pulse_a"

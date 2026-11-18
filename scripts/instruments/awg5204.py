@@ -60,6 +60,7 @@ class AWG5204(TektronixAWG70000Base):
                  wfmx_folder: str = "\\Users\\tek_local_admin\\Documents\\WFMX_files", **kwargs):
         super().__init__(name, address, num_channels=4, **kwargs)   # asks *IDN? through get_idn() below
         self.wfmxFileFolder = wfmx_folder
+        self._folders_checked = set()
 
         for n in range(1, 5):
             channel = self.submodules[f"ch{n}"]
@@ -90,6 +91,22 @@ class AWG5204(TektronixAWG70000Base):
         """The channel's AWG-mode output path, as the AWG reports it (e.g. DCHB = DC High BW).
         NOT IN THE QCODES DRIVER, AND NOT YET CHECKED ON THIS AWG: the command is from the AWG5200 manual."""
         return self.ask(f"OUTPut{channel}:PATH?").strip()
+
+    def ensure_folder(self, folder: str) -> None:
+        """
+        Create the waveform folder on the AWG's C: drive if it doesn't exist yet. Only ever the folder given
+        (wfmx_folder in station_config.yaml), checked once per session. Its parent folder must exist.
+        MMEMory:MDIRectory is the command of the AWG5000/7000/70000 families: CHECK ON THE AWG5204.
+        """
+        if folder in self._folders_checked:
+            return
+        self.write(f'MMEMory:MDIRectory "C:{folder}"')
+        code = self.ask("SYSTem:ERRor:CODE?").strip()     # also clears it: an error usually means it already exists
+        if code in ("0", "+0"):
+            logging.info(f"AWG: created the folder C:{folder}")
+        else:
+            logging.debug(f"AWG: folder C:{folder} not created (error code {code}): it probably exists already")
+        self._folders_checked.add(folder)
 
     def options(self) -> str:
         """The installed options (*OPT?), e.g. to see whether the DC High Volt output is present."""
@@ -171,6 +188,7 @@ def upload_waveform(awg, channel: int, wave, sample_rate: float, *, marker1=None
     old_timeout = awg.timeout()
     awg.timeout(timeout)
     try:
+        awg.ensure_folder(awg.wfmxFileFolder)
         t0 = time.perf_counter()
         awg.sendWFMXFile(wfmx, filename, awg.wfmxFileFolder)
         awg.wait_for_operation_to_complete()          # *OPC?: returns once the AWG has the whole file
