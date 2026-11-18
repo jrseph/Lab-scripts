@@ -288,6 +288,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
     # Everything that moves an instrument is inside the try, so the cleanup in `finally` always runs.
     # Ctrl+C is NOT caught here: the cleanup runs, then main.py stops the whole run.
     completed = False
+    run_id = None
     try:
         outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
 
@@ -305,6 +306,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         outputs.V_sd(sweep.values_of("V_sd")[0])
 
         with meas.run() as datasaver:
+            run_id = datasaver.run_id
             logging.debug(f"Adding metadata to the dataset: {full_metadata}")
             add_metadata(datasaver.dataset, full_metadata)
 
@@ -362,3 +364,4 @@ def run_sweep(station, exp, sweep: Sweep, *,
             logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
                             "Ramp it manually when you are ready.")
         print_metadata(full_metadata)
+    return run_id          # the dataset's run id (only reached if the run completed)

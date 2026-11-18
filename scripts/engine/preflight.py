@@ -31,7 +31,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from config.settings import settled_percent
 from config.user_config import UserConfig
+from reference.MFLI_demod_filter_settling import settling_df
 from config.wiring import Wiring
 from engine.sweep import Sweep
 from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
@@ -53,7 +55,8 @@ class _NoInstrument:
 class Preflight:
     """The pre-flight report for one measurement."""
     sweep: Sweep
-    problems: list[str] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)     # stop the run
+    warnings: list[str] = field(default_factory=list)     # shown, but don't stop it (you decide)
     points: int = 0
     seconds: dict = field(default_factory=dict)   # where the time goes: settling, voltage ramps, magnet ramps, magnet pauses
     instruments: set = field(default_factory=set)
@@ -136,6 +139,13 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     except ValueError as e:
         report.problems.append(str(e))
         return report
+    order, settle = config.mfli.demod.filter_order, config.mfli.demod.filter_settling_tc_multiple
+    reached = settled_percent(order, settle)
+    if reached in ("<50%", "50%", "63%"):
+        needed = settling_df.loc[int(order), "99%"]
+        report.warnings.append(f"Each point is read after {settle:g} time constants: with filter order {order} the "
+                               f"signal has only settled to {reached} (99% needs {needed:g}). Raise 'settle' if "
+                               f"that isn't intended.")
     if report.problems:          # no duration for a measurement that can't run as written
         return report
 
@@ -236,6 +246,8 @@ def format_preflight(reports: list[Preflight]) -> str:
         lines.append(f"     {report.points} points, {duration}{detail}")
         for problem in report.problems:
             lines.append(f"     PROBLEM: {problem}")
+        for warning in report.warnings:
+            lines.append(f"     WARNING: {warning}")
     known = [r.total_seconds for r in reports if r.total_seconds is not None]
     problems = sum(len(r.problems) for r in reports)
     instruments = sorted(set().union(*(r.instruments for r in reports))) if reports else []
