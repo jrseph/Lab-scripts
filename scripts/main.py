@@ -66,25 +66,7 @@ dividers = {"sigout": 1000}
 amp_sensitivity = 1e-7
 
 
-# ============================== SETUP (rarely changed) ==============================
-lockin_setup = {
-    "input": "sigin",              # "sigin" (via the preamp above) or "currin" (the MFLI's current input)
-    "sigin_range": 0.03,           # V
-    "sigin_coupling": "ac",        # "ac" or "dc"
-    "sigin_differential": False,
-    "sigin_50ohm": False,
-    "sigin_scaling": 1.0,          # normally 1 (the preamp gain is amp_sensitivity above)
-    "currin_range": 1e-5,          # A
-    "currin_scaling": 1.0,
-    "sigout_range": 10.0,          # V
-    "sigout_differential": False,
-    "sigout_50ohm": False,
-    # Float BOTH input shields (they are linked inside the MFLI), e.g. to break a ground loop. Only if the
-    # shields stay within +/-1 V of ground and the device is already connected (connect in grounded mode
-    # first). Set back to False BEFORE disconnecting the device. Set here only, for the whole run.
-    "float_inputs": False,
-}
-
+# ============================== SETUP ==============================
 magnet_setup = {
     "ramp_rate": 0.1,              # T/min
     "max_field": 8.0,              # T (z): fields beyond this are refused before anything moves
@@ -104,15 +86,17 @@ device_limits = {
 }
 
 
-# ============================== LOCK-IN SETTINGS (per measurement) ==============================
-# The first measurement uses these. Every later one uses the same as the one before, unless it says:
+# ============================== LOCK-IN SETTINGS ==============================
+# Every lock-in setting. The first measurement uses these; every later one uses the same as the one before,
+# unless it says (any setting can be changed this way, except float_inputs):
 #   lockin="dIdV"                                    -> these settings + the "dIdV" preset (the same wherever it appears)
 #   lockin={"amplitude": 50e-6}                      -> the measurement before, with just this changed
-#   lockin={"preset": "dIdV", "amplitude": 50e-6}    -> these settings + the preset + this change
+#   lockin={"preset": "dIdV", "currin_range": 1e-6}  -> these settings + the preset + this change
 # Settling per point = time_constant x settle. How far the filter has settled after `settle` time constants:
 #   order 1: 99% at 4.6     order 2: 99% at 6.6     order 4: 99% at 10     order 8: 99% at 16
 #   (full table: reference/MFLI_demod_filter_settling.py; the confirmation screen shows it for each measurement)
 lockin = {
+    # --- excitation and filter ---
     "frequency": 79.0,             # Hz; 0 = DC (the lock-in then measures the current directly)
     "amplitude": 30e-6,            # V peak AT THE DEVICE (lock-in only; the divider is applied for you)
     "time_constant": 0.5,          # s. Lock-in: TC >> 1/frequency. DC: the smallest TC giving a stable signal
@@ -121,6 +105,24 @@ lockin = {
     "rate": 2000,                  # Sa/s
     "harmonic": 1,
     "sinc": True,
+    # --- inputs ---
+    "input": "sigin",              # "sigin" (via the preamp, amp_sensitivity above) or "currin" (the MFLI's current input)
+    "sigin_range": 0.03,           # V
+    "sigin_coupling": "ac",        # "ac" or "dc"
+    "sigin_differential": False,
+    "sigin_50ohm": False,
+    "sigin_scaling": 1.0,          # normally 1 (the preamp gain is amp_sensitivity above)
+    "currin_range": 1e-5,          # A
+    "currin_scaling": 1.0,
+    # --- outputs ---
+    "sigout_range": 10.0,          # V
+    "sigout_differential": False,
+    "sigout_50ohm": False,
+    # --- grounding (set once for the whole run: can't be changed per measurement) ---
+    # Float BOTH input shields (they are linked inside the MFLI), e.g. to break a ground loop. Only if the
+    # shields stay within +/-1 V of ground and the device is already connected (connect in grounded mode
+    # first). Set back to False BEFORE disconnecting the device.
+    "float_inputs": False,
 }
 
 lockin_presets = {
@@ -200,7 +202,7 @@ if __name__ == "__main__":
     # 1. Everything written above is checked BEFORE any instrument is connected
     try:
         active_wiring = resolve_wiring(wiring, dividers, amp_sensitivity)
-        settings = resolve_settings([sweep.lockin for sweep in queue], lockin_setup=lockin_setup, lockin=lockin,
+        settings = resolve_settings([sweep.lockin for sweep in queue], lockin=lockin,
                                     lockin_presets=lockin_presets)
         magnet = magnet_settings(magnet_setup)
     except ValueError as e:
@@ -242,7 +244,7 @@ if __name__ == "__main__":
     # 3. The confirmation screen, with the durations from where the gate (and field) are now
     reports = preflight_queue(queue, wiring=active_wiring, config=configs, voltage_steps=voltage_steps,
                               device_limits=device_limits, start=start)
-    screen = confirmation_text(wiring=active_wiring, lockin_setup=lockin_setup, magnet=magnet,
+    screen = confirmation_text(wiring=active_wiring, magnet=magnet,
                                names=[sweep.dataset_name() for sweep in queue], settings=settings, reports=reports,
                                unattended=unattended)
     if not ask_to_start(screen):
@@ -260,6 +262,6 @@ if __name__ == "__main__":
         print(f"\n[INFO] Queue stopped ({e}): the remaining measurements were skipped.")
         sys.exit(1)
     finally:
-        if lockin_setup.get("float_inputs"):
+        if lockin.get("float_inputs"):
             print("\n[REMINDER] The MFLI signal inputs (sigin AND currin) are FLOATING. "
                   "Set them back to grounded BEFORE disconnecting the device.")

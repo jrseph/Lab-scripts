@@ -64,7 +64,7 @@ Lock-in settings per measurement:
 Changes carry forward. A loop in the queue gives one measurement (and one dataset) per value:
     *[Sweep(name=f"dIdV_map_{a * 1e6:g}uV", ..., lockin={"preset": "dIdV", "amplitude": a})
       for a in (10e-6, 20e-6, 50e-6)]
-Any lock-in setting can be changed per measurement, except float_inputs (set once, in lockin_setup).
+Any lock-in setting can be changed per measurement, except float_inputs (set once, in lockin, for the whole run).
 
 Note on the MFLI: frequency 0 means DC. The lock-in then acts like a low-pass filtered sourcemeter and the
 current is read directly (it appears in demod Y). With a non-zero frequency, R gives the RMS of the

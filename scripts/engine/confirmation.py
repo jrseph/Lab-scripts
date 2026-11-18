@@ -2,11 +2,11 @@
 The one confirmation screen before a queue starts: what is connected, the setup, each measurement's
 lock-in settings (changes marked), the pre-flight check, and the total time. Enter starts, q quits.
 
-    text = confirmation_text(wiring=..., lockin_setup=..., magnet=..., names=..., settings=..., reports=...)
+    text = confirmation_text(wiring=..., magnet=..., names=..., settings=..., reports=...)
     if not ask_to_start(text): ...   # quit: nothing has been changed on the instruments
 """
 
-from config.settings import format_settings
+from config.settings import SETUP, format_settings
 from core import ask
 from engine.preflight import format_preflight
 
@@ -14,13 +14,14 @@ MAGNET_REMINDER = ("MAGNET: make sure it is in a safe state. If it is to be ramp
                    "the switch stable.")
 
 
-def confirmation_text(*, wiring, lockin_setup: dict, magnet, names: list[str], settings: list, reports: list,
+def confirmation_text(*, wiring, magnet, names: list[str], settings: list, reports: list,
                       unattended: bool = False) -> str:
     uses_magnet = any("mips" in report.instruments for report in reports)
-    setup = ", ".join(f"{name} {value!r}" for name, value in lockin_setup.items())
+    first = settings[0].values if settings else {}
+    setup = ", ".join(f"{name} {first[name]!r}" for name in SETUP if name in first)
     lines = ["", "=" * 30 + " READY TO START " + "=" * 30,
              f"  Wiring: {wiring.describe()}",
-             f"  Lock-in setup: {setup}"]
+             f"  Lock-in inputs and outputs (first measurement; later changes are listed in the table): {setup}"]
     if uses_magnet and magnet is not None:
         lines.append(f"  Magnet: ramp rate {magnet.ramp_rate:g} T/min, limit +/-{magnet.max_field_z:g} T")
     lines += ["", "  Lock-in settings for each measurement:", format_settings(names, settings), "",

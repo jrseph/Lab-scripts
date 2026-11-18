@@ -2,8 +2,8 @@
 Instrument settings written in main.py (no prompts), and how each queued measurement gets its own.
 
 In main.py:
-    lockin_setup   = {...}   rarely changed: inputs, ranges, 50 ohm, floating...       (SETUP below)
-    lockin         = {...}   the first measurement's lock-in settings                (LOCKIN below)
+    lockin         = {...}   EVERY lock-in setting, as the first measurement uses them
+                             (excitation and filter: LOCKIN below; inputs, outputs, grounding: SETUP below)
     lockin_presets = {"current": {...}, "dIdV": {...}}   named groups of changes
     magnet_setup   = {"ramp_rate": 0.1, "max_field": 8.0}
 
@@ -19,7 +19,7 @@ A loop in the queue gives one measurement per value:
 
 Every value is checked (unknown names, wrong types, values out of range) before anything runs, with a
 message that names the setting. A measurement may change anything except float_inputs (the input
-grounding), which is set once in lockin_setup.
+grounding), which is set once in `lockin` for the whole run.
 """
 
 import difflib
@@ -69,7 +69,7 @@ def _check_names(where: str, given: dict, allowed, required=()) -> None:
             close = difflib.get_close_matches(name, list(allowed), n=1)
             hint = f" Did you mean '{close[0]}'?" if close else f" The names are: {', '.join(allowed)}."
             if name in SETUP_ONLY:
-                hint = f" '{name}' can only be set in lockin_setup (once, for the whole run)."
+                hint = f" '{name}' is set once, in `lockin`, for the whole run: it can't be changed per measurement."
             raise ValueError(f"{where}: unknown setting '{name}'.{hint}")
     missing = [name for name in required if name not in given]
     if missing:
@@ -110,20 +110,20 @@ class Settings:
     preset: Optional[str] = None
 
 
-def resolve_settings(requests: list, *, lockin_setup: dict, lockin: dict, lockin_presets: dict) -> list[Settings]:
+def resolve_settings(requests: list, *, lockin: dict, lockin_presets: dict) -> list[Settings]:
     """
     The settings for each measurement of a queue, from what each one asks for (`requests`: each None, a
-    preset name, or a dict of changes, optionally with "preset"). See the module docstring for the rules.
+    preset name, or a dict of changes, optionally with "preset"). `lockin`: every setting, as the first
+    measurement uses them. See the module docstring for the rules.
     Raises ValueError, naming the measurement and the setting, if anything is wrong.
     """
-    _check_names("lockin_setup", lockin_setup, SETUP, required=SETUP)
-    _check_names("lockin", lockin, LOCKIN, required=LOCKIN)
+    _check_names("lockin", lockin, ALL_NAMES, required=ALL_NAMES)
     for preset, changes in lockin_presets.items():
         if not isinstance(changes, dict):
             raise ValueError(f"lockin_presets['{preset}'] must be a dict of settings, e.g. {{'frequency': 0}}.")
         _check_names(f"lockin_presets['{preset}']", changes, PER_MEASUREMENT)
-    start = {**lockin_setup, **lockin}
-    mfli_settings(start, "lockin / lockin_setup")
+    start = dict(lockin)
+    mfli_settings(start, "lockin")
 
     resolved, previous = [], start
     for number, request in enumerate(requests, start=1):

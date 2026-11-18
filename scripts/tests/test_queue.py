@@ -72,7 +72,7 @@ class _Lockin:
 
 def run(queue=QUEUE, prepare=None, unattended=False, answers=None):
     """Run a queue on a simulated MFLI. Returns (outcome, results or None, the MFLI, what each set-up saw)."""
-    settings = resolve_settings([s.lockin for s in queue], lockin_setup=SETUP, lockin=LOCKIN, lockin_presets=PRESETS)
+    settings = resolve_settings([s.lockin for s in queue], lockin={**SETUP, **LOCKIN}, lockin_presets=PRESETS)
     station = qc.Station()
     station.mfli = FakeMFLI(settings[0].config)
     if prepare:
@@ -151,7 +151,7 @@ def test_unattended_a_question_stops_the_queue_with_nothing_moved():
 
 def test_main_py_passes_every_check_without_connecting_anything():
     import main
-    settings = resolve_settings([s.lockin for s in main.queue], lockin_setup=main.lockin_setup, lockin=main.lockin,
+    settings = resolve_settings([s.lockin for s in main.queue], lockin=main.lockin,
                                 lockin_presets=main.lockin_presets)
     magnet = magnet_settings(main.magnet_setup)
     wiring = resolve_wiring(main.wiring, main.dividers, main.amp_sensitivity)
@@ -159,7 +159,7 @@ def test_main_py_passes_every_check_without_connecting_anything():
                               voltage_steps=main.voltage_steps, device_limits=main.device_limits)
     assert all(r.ok for r in reports) and all(not r.warnings for r in reports), format_preflight(reports)
     for name, changes in main.lockin_presets.items():                 # the example presets settle properly too
-        s = resolve_settings([name], lockin_setup=main.lockin_setup, lockin=main.lockin, lockin_presets=main.lockin_presets)
+        s = resolve_settings([name], lockin=main.lockin, lockin_presets=main.lockin_presets)
         r = preflight(main.queue[0], wiring=wiring, config=UserConfig(mfli=s[0].config), voltage_steps=main.voltage_steps,
                       device_limits=main.device_limits)
         assert r.ok and not r.warnings, f"preset {name}: {r.warnings}"
@@ -170,8 +170,8 @@ def test_main_py_passes_every_check_without_connecting_anything():
 
 def test_a_low_settling_warning_is_shown_but_does_not_stop_anything():
     sweep = QUEUE[0]
-    low = resolve_settings([{"order": 8, "settle": 5}], lockin_setup=SETUP, lockin=LOCKIN, lockin_presets=PRESETS)[0]
-    ok = resolve_settings([{"order": 8, "settle": 16}], lockin_setup=SETUP, lockin=LOCKIN, lockin_presets=PRESETS)[0]
+    low = resolve_settings([{"order": 8, "settle": 5}], lockin={**SETUP, **LOCKIN}, lockin_presets=PRESETS)[0]
+    ok = resolve_settings([{"order": 8, "settle": 16}], lockin={**SETUP, **LOCKIN}, lockin_presets=PRESETS)[0]
     warned = preflight(sweep, wiring=STANDARD, config=UserConfig(mfli=low.config), voltage_steps=STEPS, device_limits=LIMITS)
     fine = preflight(sweep, wiring=STANDARD, config=UserConfig(mfli=ok.config), voltage_steps=STEPS, device_limits=LIMITS)
     assert warned.ok and warned.warnings and "only settled to <50%" in warned.warnings[0] and "99% needs 16" in warned.warnings[0]

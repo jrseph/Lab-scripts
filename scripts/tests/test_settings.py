@@ -37,7 +37,7 @@ STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
 
 
 def resolve(*requests, **overrides):
-    kwargs = {"lockin_setup": SETUP, "lockin": LOCKIN, "lockin_presets": PRESETS, **overrides}
+    kwargs = {"lockin": {**SETUP, **LOCKIN}, "lockin_presets": PRESETS, **overrides}
     return resolve_settings(list(requests), **kwargs)
 
 
@@ -63,6 +63,10 @@ def test_carry_forward_rules():
     assert s[4].values["amplitude"] == 30e-6, "a preset starts from the starting settings, not from the one before"
     assert s[5].values["settle"] == 8 and s[5].values["time_constant"] == 0.1 and s[5].preset == "current"
     assert s[6].values["settle"] == 8, "changes carry on to later measurements"
+    ranges = resolve(None, {"currin_range": 1e-6}, "dIdV", {"preset": "dIdV", "sigin_range": 0.3})
+    assert ranges[1].config.currin.range == 1e-6 and ranges[1].changed == {"currin_range"}, "inputs change like the rest"
+    assert ranges[2].config.currin.range == 1e-5, "a preset starts from `lockin` again"
+    assert ranges[3].config.sigin.range == 0.3
 
 
 def test_a_loop_over_the_excitation_amplitude():
@@ -82,12 +86,12 @@ def test_a_loop_over_the_excitation_amplitude():
 def test_mistakes_are_refused_with_the_measurement_and_the_setting():
     refused(lambda: resolve({"amplitud": 1e-5}), "measurement 1, lockin: unknown setting 'amplitud'. Did you mean 'amplitude'?")
     refused(lambda: resolve(None, "dIDV"), "measurement 2: no lock-in preset called 'dIDV'")
-    refused(lambda: resolve({"float_inputs": True}), "can only be set in lockin_setup")
+    refused(lambda: resolve({"float_inputs": True}), "can't be changed per measurement")
     refused(lambda: resolve({"sigin_coupling": "both"}), "measurement 1: 'sigin_coupling' = 'both' is not allowed")
     refused(lambda: resolve({"amplitude": -1e-6}), "'amplitude' = -1e-06 is not allowed")
     refused(lambda: resolve(42), "lockin= must be a preset name, a dict of changes")
-    refused(lambda: resolve(None, lockin={k: v for k, v in LOCKIN.items() if k != "rate"}), "lockin is missing: rate")
-    refused(lambda: resolve(None, lockin_setup={**SETUP, "sigin_50Ohm": True}), "Did you mean 'sigin_50ohm'?")
+    refused(lambda: resolve(None, lockin={**SETUP, **{k: v for k, v in LOCKIN.items() if k != "rate"}}), "lockin is missing: rate")
+    refused(lambda: resolve(None, lockin={**SETUP, **LOCKIN, "sigin_50Ohm": True}), "Did you mean 'sigin_50ohm'?")
     refused(lambda: resolve(None, lockin_presets={"bad": {"freq": 0}}), "lockin_presets['bad']: unknown setting 'freq'")
     refused(lambda: magnet_settings({"ramp_rate": 0.1, "max_field": 9.0}), "'max_field' = 9.0 is not allowed")
 
@@ -116,7 +120,7 @@ def test_the_confirmation_screen():
               for n in queue_names]
     reports = preflight_queue(sweeps, wiring=STANDARD, config=[UserConfig(mfli=x.config) for x in s],
                               voltage_steps=STEPS, device_limits=LIMITS)
-    text = confirmation_text(wiring=STANDARD, lockin_setup=SETUP, magnet=None, names=queue_names, settings=s,
+    text = confirmation_text(wiring=STANDARD, magnet=None, names=queue_names, settings=s,
                              reports=reports)
     table = format_settings(queue_names, s)
     rows = table.splitlines()

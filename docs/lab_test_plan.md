@@ -168,7 +168,7 @@ After every test, check LabOne: **bias 0 V and off, gate at its end value**, unl
 | ☐ | **An error mid-sweep** (optional) | Unplug the MFLI's network cable for ~5 s mid-sweep, then reconnect | It stops with an error. When reconnected, LabOne shows where it left the outputs. Run `make_safe.py` if they're live. Send me the console output. |
 | ☐ | **Re-cabling detected** | In `main.py` set `wiring = {"V_sd": "sigout", "V_ac": "sigout", "V_g": "aux1"}` with aux0 at 1 V | "WIRING CHANGE DETECTED"; choose **r**: aux0 ramps to 0 in 50 mV steps. Type **rewired** (move the cable for real). Then change it back, the same way. |
 | ☐ | **make_safe.py** | Sigout on at 0.5 V and aux0 at 2 V in LabOne; `python make_safe.py`; **y** | The bias goes to 0 and off **first**, then aux0 goes to 0. "All outputs are safe". |
-| ☐ | **Floating inputs** | `"float_inputs": True` in `lockin_setup`, run, then back to False | A warning when switching to FLOATING, and the reminder at the end. With the bias on (as in "bias already on"), the switch is refused. |
+| ☐ | **Floating inputs** | `"float_inputs": True` in `lockin`, run, then back to False | A warning when switching to FLOATING, and the reminder at the end. With the bias on (as in "bias already on"), the switch is refused. |
 
 **Result:**
 
