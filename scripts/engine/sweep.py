@@ -75,7 +75,7 @@ import logging
 import time
 
 import numpy as np
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from qcodes import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
@@ -102,8 +102,9 @@ ALWAYS_NEEDED = ("V_sd", "V_g")                          # every sweep must say 
 
 class Axis(BaseModel):
     """One swept control and the values it takes, in order."""
+    model_config = ConfigDict(arbitrary_types_allowed=True)
     control: str
-    values: list[float]
+    values: list[float] | np.ndarray   # e.g. lin(...); always stored as a list of floats
     hysteretic: bool = False   # True: sweep there and back (the values, then the same values reversed)
     zigzag: bool = False       # True (inner axis of two only): every other line is swept backwards
     pause: float = Field(default=0.0, ge=0)        # s (field axis only): wait after every step

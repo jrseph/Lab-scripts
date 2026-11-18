@@ -24,8 +24,7 @@ WIRING_PRESETS = {
 
     # Very small AC on a medium/large DC: aux0 = DC bias and divided sigout = AC, summed EXTERNALLY;
     # aux1 = gate. Each path has its own divider in main.py.
-    # NEEDS A SUMMING BOX (a resistive summer or a summing amplifier), NOT a BNC T-piece: a T-piece joins two
-    # voltage outputs directly, so they fight each other. See the WIRING section of main.py.
+    # Needs a summing box, NOT a BNC T-piece (two outputs joined directly fight each other).
     "aux_dc_external": {"V_sd": "aux0", "V_ac": "sigout", "V_g": "aux1"},
 
     # Small AC on a medium DC: aux0 cabled into Aux In 1 and added onto the sigout INSIDE the MFLI

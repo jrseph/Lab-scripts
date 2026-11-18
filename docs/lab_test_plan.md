@@ -87,7 +87,8 @@ queue = [
 **2.3 The DC IV sweep.**
 
 - [ ] In LabOne: the gate (aux0) ramps to 0.5 V in 50 mV steps **before** the sigout switches on.
-- [ ] The sigout switches on at 0 V, and its offset steps in 1 V steps at the output (= 1 mV at the device).
+- [ ] The sigout switches on at 0 V. Moves bigger than 1 mV at the device (e.g. the first ramp to −2 mV) go in
+      1 V steps at the output; between sweep points (0.2 mV apart) each move is a single 200 mV step.
 - [ ] At the end: the bias goes back to 0 and the output switches off; **then** the gate goes to 0 V.
 - [ ] In plottr: a straight line, **I = V/1 MΩ**, i.e. +2 nA at +2 mV. **Check the sign**: positive bias
       should give positive current. (This is the outstanding "DC sign" check.)
@@ -197,8 +198,8 @@ queue with a wiring that uses aux1.
 - [ ] If its output is 0: switched to manual quietly.
 
 **5.4 (If you have the summing box) `aux_dc_external`.** A short DC IV and a short dI/dV.
-A summing box is needed, **not a BNC T-piece**: see the WIRING section of `main.py`. Measure the box's two
-ratios with a DMM first, and put them in `dividers`.
+A summing box is needed, **not a BNC T-piece**. Measure the box's two ratios with a DMM first, and put them
+in `dividers`.
 
 - [ ] I = V/R, and dI/dV = 1/R, with your box's ratios in `dividers`.
 

@@ -53,16 +53,10 @@ extra_metadata = {
 # What each MFLI output is connected to RIGHT NOW. Change this when you re-cable.
 # Presets (and how to add your own) are in config/wiring_presets.py.
 wiring = "standard"                 # sigout = V_sd (DC offset + AC excitation); aux0 = V_g
-# wiring = "aux_dc_external"        # aux0 = V_sd DC + divided sigout = AC, summed externally; aux1 = V_g (NEEDS A SUMMING BOX, see below)
+# wiring = "aux_dc_external"        # aux0 = V_sd DC + divided sigout = AC, summed externally; aux1 = V_g
+#                                   #   !! needs a summing box: NOT a BNC T-piece (two outputs joined directly fight each other)
 # wiring = "aux_dc_add"             # aux0 cabled into Aux In 1, added onto the sigout by the MFLI; aux1 = V_g
 # wiring = {"V_sd": "sigout", "V_ac": "sigout", "V_g": "aux1"}   # ...or write the roles out yourself
-#
-# !! "aux_dc_external" NEEDS A SUMMING BOX. Do NOT join the auxout and the sigout with a BNC T-piece: that
-#    connects two voltage outputs directly together, so they fight each other (an undefined voltage, and both
-#    outputs loaded). Use a resistive summer: each output through its own series resistor into one node, a
-#    small resistor from that node to ground, and the device on the node. E.g. auxout -> 100 kOhm, sigout ->
-#    10 MOhm, node -> 100 Ohm to ground: ratios ~1000 (DC) and ~1e5 (AC), ~100 Ohm source impedance. The box
-#    then replaces the separate divider. (Or an active summing amplifier, e.g. SRS SIM980.)
 
 # Divider on each output that carries V_sd or V_ac: V at the output / V at the device (1 = no divider).
 # For external summing, give each path's EFFECTIVE ratio through the summing box, MEASURED (e.g. with a DMM),
