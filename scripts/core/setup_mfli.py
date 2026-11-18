@@ -12,6 +12,16 @@ def _reads_on(node) -> bool:
     return bool(int(value))
 
 
+def _aux_in_1_volts(mfli):
+    """The voltage on Aux In 1 (the input 'add' puts onto the sigout), from a demodulator sample; None if unreadable.
+    (The sample's 'auxin0' field: CHECK ON HARDWARE that it is Aux In 1.)"""
+    try:
+        sample = mfli.demods[0].sample()
+        return float(sample["auxin0"][0])
+    except Exception:
+        return None
+
+
 def _is_floating(node) -> bool:
     """Read a sigin/currin 'float' node."""
     return _reads_on(node)
@@ -122,16 +132,22 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
         take_manual_control(mfli, i)
 
     # -------- 'add': Aux In 1 added onto the sigout, only for the "aux_dc_add" wiring --------
-    # Changing it while the sigout is on could make the device's bias jump, so that is refused.
+    # Changing it adds or removes whatever is on Aux In 1. With the sigout off, or Aux In 1 at ~0 V, that makes no
+    # difference at the output, so it is changed straight away. Only a live sigout with DC on Aux In 1 is refused.
     want_add = wiring.V_sd.kind == "aux_add"
     try:
         add_now = _reads_on(sigout.add)
     except Exception:
         add_now = None
     if add_now is not None and add_now != want_add and sigout.on():
-        raise RuntimeError(f"The sigout 'add' setting needs to change ({'on' if add_now else 'off'} -> "
-                           f"{'on' if want_add else 'off'}) for this wiring, but the sigout is ON. Switch it off "
-                           f"first (e.g. run make_safe.py), then run again.")
+        aux_in = _aux_in_1_volts(mfli)
+        if aux_in is None or abs(aux_in) > BIAS_ZERO_TOL:
+            found = "could not be read" if aux_in is None else f"reads {aux_in:.6g} V"
+            raise RuntimeError(f"The sigout 'add' setting needs to change ({'on' if add_now else 'off'} -> "
+                               f"{'on' if want_add else 'off'}) for this wiring, but the sigout is ON and Aux In 1 "
+                               f"{found}: changing it would put a step on the device. Bring that DC to 0 (or switch "
+                               f"the sigout off, e.g. with make_safe.py), then run again.")
+        logging.info(f"Sigout 'add' {'on' if want_add else 'off'} (Aux In 1 at ~0 V, so nothing changes at the output).")
     sigout.add(want_add)
 
     # -------- Input grounding (sigin AND currin share it) --------

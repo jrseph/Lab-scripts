@@ -87,7 +87,9 @@ class FakeDemod:
         else:
             i_rms = (self.cfg.sigout.amplitude_device / R_DEVICE) / np.sqrt(2)
             x, y = i_rms / sens, 0.0
-        return {"x": np.array([x]), "y": np.array([y]), "phase": np.array([0.7])}
+        route = self.mfli.route
+        aux_in_1 = self.mfli.auxouts[route[1]].value() if route[0] == "aux_add" else 0.0   # cabled into Aux In 1
+        return {"x": np.array([x]), "y": np.array([y]), "phase": np.array([0.7]), "auxin0": np.array([aux_in_1])}
 
 
 class FakeMFLI:

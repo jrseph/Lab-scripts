@@ -286,14 +286,21 @@ class _Lockin:
     def __init__(self, fake):
         self._fake = fake
     def __getattr__(self, name):
+        if name == "demods":            # the simulated sample (incl. Aux In 1); every other demod setting is recorded
+            demod = _Recorder("demods[0]")
+            demod.sample = self._fake.demods[0].sample
+            return [demod]
         return getattr(self._fake, name) if name in ("sigouts", "auxouts") else _Recorder(name)
 
 
 def test_set_up_sets_add_and_hands_over_the_auxouts():
     cfg = fixed_config()
-    def set_up(wiring, add_now=False, sigout_on=False, demodulator_mode=()):
-        fake = FakeMFLI(cfg.mfli)
+    def set_up(wiring, add_now=False, sigout_on=False, demodulator_mode=(), aux_in_1=None):
+        # aux_in_1: volts on aux0, cabled into Aux In 1 (None: nothing cabled into Aux In 1)
+        fake = FakeMFLI(cfg.mfli, route=("aux_add", 0) if aux_in_1 is not None else ("sigout",))
         fake.sigouts[0]._add, fake.sigouts[0]._on = add_now, sigout_on
+        if aux_in_1 is not None:
+            fake.auxouts[0]._offset = aux_in_1
         for i in demodulator_mode:
             fake.auxouts[i]._outputselect = 0
         class Station:
@@ -307,7 +314,12 @@ def test_set_up_sets_add_and_hands_over_the_auxouts():
     assert fake.auxouts[0]._outputselect == -1 and fake.sigouts[0]._add is False
     fake = set_up(ADD, demodulator_mode=(0, 1))
     assert fake.sigouts[0]._add is True and fake.auxouts[0]._outputselect == fake.auxouts[1]._outputselect == -1
-    refused(lambda: set_up(ADD, sigout_on=True), "sigout is ON", RuntimeError)
+    # 'add' must change with the sigout ON: fine if Aux In 1 is at ~0 V (nothing changes at the output)...
+    assert set_up(ADD, sigout_on=True, aux_in_1=0.0).sigouts[0]._add is True
+    assert set_up(STANDARD, add_now=True, sigout_on=True, aux_in_1=0.0).sigouts[0]._add is False
+    # ...refused if there is DC on Aux In 1 (it would be added or removed at once), and nothing is changed
+    refused(lambda: set_up(ADD, sigout_on=True, aux_in_1=1.0), "Aux In 1 reads 1 V", RuntimeError)
+    refused(lambda: set_up(STANDARD, add_now=True, sigout_on=True, aux_in_1=1.0), "Aux In 1 reads 1 V", RuntimeError)
     assert set_up(STANDARD, add_now=True).sigouts[0]._add is False, "back to standard: add switched off (sigout off)"
     assert set_up(EXTERNAL, demodulator_mode=(0, 1)).sigouts[0]._add is False
 
