@@ -56,6 +56,19 @@ THE MAGNET. A sweep against field has "field_z" as its outer axis:
     - The field only ramps to its end value if the run COMPLETES. On Ctrl+C or any error the magnet is set
       to HOLD where it is, and you decide what to do next. That final ramp can itself be stopped with Ctrl+C.
 
+PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, whatever is swept:
+
+    Sweep(name="IV_pulsed", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
+          hold={"V_g": 2.35}, end={"V_g": 2.35}, pulse="square")
+
+    - The pulse plays only during that measurement: one without `pulse` has the AWG output off.
+    - The channel is the one awg_lines in main.py connects to the gate.
+    - The pre-flight check works out what the AWG plays (pulses/for_awg.py) and checks it, including the
+      gate limits with the pulse on: V_g plus the pulse's highest and lowest points.
+    - V_g in the data is the value written here. With the pulse's dc_shift on, the auxout is at V_g plus
+      the shift (in the metadata).
+    (Being built: the checks are in place; the engine doesn't play pulses yet.)
+
 SO FAR these give the same instrument commands and data as measurements/gate_trace.py, IV_sweep.py,
 charge_stability.py and gate_trace_as_function_of_field.py, which are kept until the engine has been
 checked on hardware. The plan for the rest is in docs/design_sweep_engine.md.
@@ -130,6 +143,8 @@ class Sweep(BaseModel):
     plot_x: str | None = None     # two axes: the control plottr shows on x (registered last). Default: the inner axis
     lockin: str | dict | None = None   # in a queue: lock-in settings for this measurement (see config/settings.py);
                                        # left out = the same as the measurement before
+    pulse: str | None = None      # a pulse from `pulses` in main.py, played on the gate during THIS measurement only
+                                  # (left out: the AWG output is off). See PULSES above.
 
     @model_validator(mode="after")
     def _check(self) -> "Sweep":
@@ -174,6 +189,8 @@ class Sweep(BaseModel):
             raise ValueError("The bias always ends at 0 V with its output off, so it can't be given in end.")
         if "V_g" not in self.end:
             raise ValueError("Say where the gate should be left afterwards: end={'V_g': ...}.")
+        if self.pulse is not None and not self.pulse.strip():
+            raise ValueError("pulse is empty: give the name of a pulse in main.py's `pulses`, or leave it out.")
         return self
 
     def values_of(self, control: str) -> np.ndarray:
@@ -191,12 +208,14 @@ class Sweep(BaseModel):
 
     def dataset_name(self) -> str:
         """e.g. "gate_trace | V_sd = 5e-06 V", or with two axes
-        "charge_stability | V_g = 2.8 to 2.9 V, V_sd = -0.001 to 0.001 V"."""
+        "charge_stability | V_g = 2.8 to 2.9 V, V_sd = -0.001 to 0.001 V", and ", pulse square" if it has one."""
         parts = []
         if len(self.axes) == 2:
             parts += [f"{SHORT[axis.control]} = {axis.values[0]:g} to {axis.values[-1]:g} {UNITS[axis.control]}"
                       for axis in self.axes]
         parts += [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in self.hold.items()]
+        if self.pulse is not None:
+            parts.append(f"pulse {self.pulse}")
         return f"{self.name} | {', '.join(parts)}"
 
 
@@ -217,8 +236,10 @@ def run_sweep(station, exp, sweep: Sweep, *,
     voltage_steps, device_limits, extra_metadata, config, wiring: as in main.py, the same for every measurement.
     """
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
+    if sweep.pulse is not None:      # until the engine plays pulses: refuse, rather than measure without it
+        raise NotImplementedError(f"{sweep.name}: playing pulses isn't built yet. Remove pulse=... to run it.")
 
-    inner = sweep.axes[-1]                                        # the fast axis (the only one, if there is one)
+    inner = sweep.axes[-1]                                       # the fast axis (the only one, if there is one)
     outer = sweep.axes[0] if len(sweep.axes) == 2 else None       # the slow axis, if there are two
     end_gate_value = sweep.end["V_g"]
 

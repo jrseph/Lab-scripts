@@ -156,7 +156,8 @@ def test_main_py_passes_every_check_without_connecting_anything():
     magnet = magnet_settings(main.magnet_setup)
     wiring = resolve_wiring(main.wiring, main.dividers, main.amp_sensitivity)
     reports = preflight_queue(main.queue, wiring=wiring, config=[UserConfig(mfli=s.config, mips=magnet) for s in settings],
-                              voltage_steps=main.voltage_steps, device_limits=main.device_limits)
+                              voltage_steps=main.voltage_steps, device_limits=main.device_limits,
+                              pulses=main.pulses, awg_lines=main.awg_lines)
     assert all(r.ok for r in reports) and all(not r.warnings for r in reports), format_preflight(reports)
     for name, changes in main.lockin_presets.items():                 # the example presets settle properly too
         s = resolve_settings([name], lockin=main.lockin, lockin_presets=main.lockin_presets)

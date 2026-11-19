@@ -12,6 +12,8 @@ For each measurement it reports:
   - every PROBLEM at once (not just the first): bias values beyond the output range, gate values (or the end
     value) beyond your gate limits, fields beyond the magnet's limit, an AC amplitude that doesn't fit,
     a missing preamp sensitivity or magnet configuration;
+  - with a pulse: everything pulses/for_awg.py checks (what the AWG must play, its range...), and the gate
+    limits with the pulse on (V_g plus the pulse, plus the margin while its output is switched);
   - the number of points, and how long it should take, with where the time goes (settling, ramps, magnet);
   - which instruments it needs.
 
@@ -39,8 +41,11 @@ from engine.sweep import Sweep
 from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
 from measurements.instrument_helpers.mips import make_field_parameter
 from measurements.instrument_helpers.outputs import MFLIOutputs
+from pulses.for_awg import AwgPlan, for_awg, read_awg_lines
 
 FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
+NOT_PLAYED_YET = ("The engine doesn't play pulses yet (the pulse checks above are in place; playing them is the "
+                  "next step of the work). Remove pulse=... to run this measurement.")
 
 
 class _NoInstrument:
@@ -62,6 +67,7 @@ class Preflight:
     instruments: set = field(default_factory=set)
     starts_from: dict = field(default_factory=dict)
     ends_at: dict = field(default_factory=dict)   # where the gate (and field) are left: the next measurement starts there
+    pulse: AwgPlan | None = None                  # what the AWG plays, if the measurement has a pulse
 
     @property
     def ok(self) -> bool:
@@ -81,10 +87,12 @@ def _dc_ramp_seconds(current: float, target: float, increment: float, pause: flo
 
 
 def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps: dict,
-              device_limits: dict | None = None, start: dict | None = None) -> Preflight:
+              device_limits: dict | None = None, start: dict | None = None,
+              pulses: dict | None = None, awg_lines: dict | None = None) -> Preflight:
     """
     Check one measurement without touching any instrument (see the module docstring).
     start: where the gate and field are when it begins, e.g. {"V_g": 2.8, "field_z": 0.0} (default 0).
+    pulses, awg_lines: as in main.py (only needed if the measurement has a pulse).
     """
     start = {"V_g": 0.0, "field_z": 0.0, **(start or {})}
     uses_field = "field_z" in [axis.control for axis in sweep.axes]
@@ -119,6 +127,12 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     except ValueError as e:
         report.problems.append(str(e))
 
+    if sweep.pulse is not None:
+        report.instruments.add("awg")
+        report.pulse = _pulse_plan(sweep.pulse, pulses, awg_lines, report)
+        if report.pulse is not None and gate is not None:   # V_g plus the pulse (the end value is without it)
+            report.problems += report.pulse.gate_problems(sweep.values_of("V_g"), gate.limits)
+
     field_parameter = None
     if uses_field:
         if config.mips is None:
@@ -149,14 +163,46 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     if report.problems:          # no duration for a measurement that can't run as written
         return report
 
-    report.seconds = _estimate(sweep, outputs, wiring, config, settling, start)
+    report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse)
+    if sweep.pulse is not None:
+        report.problems.append(NOT_PLAYED_YET)
     return report
 
 
+def _pulse_plan(name: str, pulses: dict | None, awg_lines: dict | None, report: Preflight) -> AwgPlan | None:
+    """The pulse `name` from main.py, worked out for the AWG channel connected to the gate. Its problems and
+    warnings go into the report; None if it can't be worked out at all."""
+    if not pulses or name not in pulses:
+        report.problems.append(f"There is no pulse called '{name}' in main.py's `pulses` "
+                               f"(it has: {', '.join(pulses or {}) or 'none'}).")
+        return None
+    try:
+        lines = read_awg_lines(awg_lines or {})
+    except ValueError as e:
+        report.problems.append(str(e))
+        return None
+    channels = [channel for channel, line in lines.items() if line.gate == "V_g"]
+    if len(channels) != 1:
+        report.problems.append("awg_lines in main.py has no AWG channel connected to V_g." if not channels else
+                               f"awg_lines connects channels {', '.join(map(str, channels))} to V_g: only one can "
+                               f"play a pulse on it, for now.")
+        return None
+    try:
+        plan = for_awg(pulses[name], lines[channels[0]], channel=channels[0], name=name)
+    except TypeError as e:
+        report.problems.append(f"pulses['{name}'] in main.py: {e}")
+        return None
+    report.problems += [f"Pulse '{name}': {problem}" for problem in plan.problems]
+    report.warnings += [f"Pulse '{name}': {warning}" for warning in plan.warnings]
+    return plan
+
+
 def _estimate(sweep: Sweep, outputs: MFLIOutputs, wiring: Wiring, config: UserConfig, settling: float,
-              start: dict) -> dict:
+              start: dict, pulse: AwgPlan | None = None) -> dict:
     """Walk through the run in the engine's order (engine/sweep.py), adding up its waits."""
     t = {"settling": 0.0, "voltage ramps": 0.0, "magnet ramps": 0.0, "magnet pauses": 0.0}
+    if pulse is not None:
+        t["AWG"] = pulse.seconds_to_start          # upload, and the tee settling after the output is switched on
     divider = wiring.divider("V_sd")
     rate = (config.mips.ramp_rate / 60.0) if config.mips is not None else None     # T/s
     now = {"V_g": float(start["V_g"]), "V_sd": 0.0, "field_z": float(start["field_z"])}
@@ -199,10 +245,12 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs, wiring: Wiring, config: UserCo
 
 
 def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig | list[UserConfig],
-                    voltage_steps: dict, device_limits: dict | None = None, start: dict | None = None) -> list[Preflight]:
+                    voltage_steps: dict, device_limits: dict | None = None, start: dict | None = None,
+                    pulses: dict | None = None, awg_lines: dict | None = None) -> list[Preflight]:
     """
     Check every measurement of a queue; each starts from where the one before ended.
     config: the same for all, or one per measurement (each with its own lock-in settings).
+    pulses, awg_lines: as in main.py.
     """
     configs = config if isinstance(config, list) else [config] * len(sweeps)
     if len(configs) != len(sweeps):
@@ -210,7 +258,7 @@ def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig |
     reports, where = [], dict(start or {})
     for sweep, cfg in zip(sweeps, configs):
         report = preflight(sweep, wiring=wiring, config=cfg, voltage_steps=voltage_steps,
-                           device_limits=device_limits, start=where)
+                           device_limits=device_limits, start=where, pulses=pulses, awg_lines=awg_lines)
         reports.append(report)
         where = dict(report.ends_at)
     return reports
@@ -239,7 +287,8 @@ def format_preflight(reports: list[Preflight]) -> str:
         if report.seconds:
             parts = [f"{name} {_duration(s)}" for name, s in (("settling", report.seconds["settling"]),
                                                                ("voltage ramps", report.seconds["voltage ramps"]),
-                                                               ("magnet", report.seconds["magnet ramps"] + report.seconds["magnet pauses"]))
+                                                               ("magnet", report.seconds["magnet ramps"] + report.seconds["magnet pauses"]),
+                                                               ("AWG", report.seconds.get("AWG", 0.0)))
                      if s >= 0.5]
             detail = f"  ({', '.join(parts)})" if parts else ""
         duration = f"about {_duration(report.total_seconds)}" if report.seconds else "duration not estimated (see below)"

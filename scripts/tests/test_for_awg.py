@@ -72,7 +72,40 @@ def test_the_gate_limits_include_the_pulse():
     plan = for_awg(square(), LINE, channel=1)                       # V_g - 2.5 mV to V_g + 2.5 mV
     assert plan.gate_problems(np.linspace(-1, 1, 11), (-6.0, 6.0)) == []
     problems = plan.gate_problems([-5.999, 0.5], (-6.0, 6.0))
-    assert len(problems) == 1 and "goes from -6.0015 V" in problems[0] and "limits of -6 to 6 V" in problems[0], problems
+    lowest = -5.999 + plan.gate_low - plan.switching_margin
+    assert len(problems) == 1 and f"goes from {lowest:.6g} V" in problems[0], problems
+    assert "limits of -6 to 6 V" in problems[0] and "each time the AWG output is switched" in problems[0]
+
+
+def test_the_switching_margin_covers_switching_at_any_moment():
+    """Simulated step by step: the output switched on at every point of the pattern (the tee starting from
+    rest), then off again. The gate never goes beyond the steady pattern by more than the margin."""
+    sr = 100e3
+    plan = for_awg(square(t_low=1e-3, t_high=1e-3, sample_rate=sr), LINE, channel=1)   # heavily compensated
+    played = LINE.gain * plan.compensated.awg_wave
+    a = np.exp(-1 / (sr * TAU))
+    low, high, worst = plan.gate_low - plan.switching_margin, plan.gate_high + plan.switching_margin, 0.0
+    for start in range(0, played.size, 5):
+        x = np.roll(played, -start)                       # switched on here, then 10 tau of playing
+        y, previous, ys = 0.0, 0.0, []
+        for value in np.concatenate([np.tile(x, 6), np.zeros(1100)]):      # ...then switched off
+            y = a * y + (value - previous)
+            previous = value
+            ys.append(y)
+        worst = max(worst, max(ys) - high, low - min(ys))
+    assert worst < 3e-3 * 5e-3, f"beyond the margin by {worst * 1e6:.1f} uV"
+    assert plan.switching_margin > 1e-3, "this pulse needs a large correction, so switching moves the gate a lot"
+    assert for_awg(square(), Line(cable=Cable(attenuation_dB=13)), channel=1).switching_margin == 0, "no tee"
+
+
+def test_summary_and_time_to_start():
+    plan = for_awg(square(dc_shift=True), LINE, channel=1, name="square")
+    assert plan.summary() == ("'square', AWG channel 1 -> the gate: V_g to V_g + 5 mV, period 100 us, dc_shift on; "
+                              "AWG 11.42 mVpp at 10 MSa/s"), plan.summary()
+    assert abs(plan.seconds_to_start - (0.1 + 0.5e-6 * 3000 + 10 * TAU)) < 1e-12
+    sine = for_awg(FGen(shape="sine", frequency=100e3, vpp=2e-3), LINE, channel=1, name="sine")
+    assert sine.summary() == "'sine', AWG channel 1 -> the gate: sine 100 kHz, V_g - 1 mV to V_g + 1 mV; AWG 4.467 mVpp " \
+                             "(function generator)", sine.summary()
 
 
 def test_warnings():

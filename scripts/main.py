@@ -252,7 +252,7 @@ if __name__ == "__main__":
         sys.exit(1)
     configs = [UserConfig(mfli=s.config, mips=magnet) for s in settings]
     reports = preflight_queue(queue, wiring=active_wiring, config=configs, voltage_steps=voltage_steps,
-                              device_limits=device_limits)
+                              device_limits=device_limits, pulses=pulses, awg_lines=awg_lines)
     if not all(report.ok for report in reports):
         print("\n" + format_preflight(reports))
         sys.exit(1)
@@ -285,7 +285,7 @@ if __name__ == "__main__":
 
     # 3. The confirmation screen, with the durations from where the gate (and field) are now
     reports = preflight_queue(queue, wiring=active_wiring, config=configs, voltage_steps=voltage_steps,
-                              device_limits=device_limits, start=start)
+                              device_limits=device_limits, start=start, pulses=pulses, awg_lines=awg_lines)
     screen = confirmation_text(wiring=active_wiring, magnet=magnet,
                                names=[sweep.dataset_name() for sweep in queue], settings=settings, reports=reports,
                                unattended=unattended, unattended_answers=unattended_answers)

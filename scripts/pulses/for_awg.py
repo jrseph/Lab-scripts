@@ -34,7 +34,9 @@ THE CHECKS
     - a step shorter than half a sample, or a marker that would never go low (shapes.py);
     - a sample rate outside the AWG's range;
     - more than the AWG's 0.75 Vpp needed (the compensated waveform, or the FGen amplitude);
-    - from gate_problems(): the gate, DC plus pulse, outside its limits.
+    - from gate_problems(): the gate, DC plus pulse, outside its limits. That includes the switching
+      margin: when the AWG output is switched on or off, the gate steps by what the AWG plays at that
+      moment and the tee takes a few tau to settle, so for a few ms it can go beyond the steady pattern.
   Warnings (it can be played, but look first):
     - steps under 20 samples; a very large waveform (shapes.py);
     - the tee's compensation was capped (very long periods), with the error it leaves;
@@ -58,6 +60,9 @@ from pulses.shapes import FGen, Levels, OnAWG, Pattern, Samples, ThreeLevel, Two
 
 Shape = Union[Levels, TwoLevel, ThreeLevel, Samples, OnAWG, FGen]
 FINE_ENOUGH = 0.01      # 1 %: the flatness and the resolution the warnings look for
+SETTLE_TAUS = 10        # after the AWG output is switched on, wait this many tee time constants before the bias goes on
+UPLOAD_S = 0.1          # s, and s per sample: a rough upload time (on this AWG over Ethernet: 0.1-0.6 s for up to
+UPLOAD_S_PER_SAMPLE = 0.5e-6    # a million samples)
 
 _MODES = {"awg": "AWG mode: uploaded as a waveform", "fgen": "function generator mode: nothing uploaded",
           "on_awg": "the AWG's own waveform, played as it is"}
@@ -116,6 +121,8 @@ class AwgPlan:
     dc_shift: float = 0.0                       # V: added to the gate's auxout (0 unless the shape asks for it)
     gate_low: Optional[float] = None            # V relative to V_g: the lowest the gate goes with the pulse on,
     gate_high: Optional[float] = None           #   and the highest (None: not known, for OnAWG)
+    switching_margin: float = 0.0               # V: how much further it can go for a few tau after the AWG output is
+                                                #   switched on or off, while the tee settles (see gate_problems)
     amplitude_vpp: Optional[float] = None       # the channel amplitude to set, Vpp into 50 ohm (AWG and FGen modes)
     # AWG mode only:
     sample_rate: Optional[float] = None
@@ -137,21 +144,50 @@ class AwgPlan:
             return None
         return self.compensated.predicted - (self.compensated.dc_shift - self.dc_shift)
 
+    @property
+    def seconds_to_start(self) -> float:
+        """s, roughly: uploading the waveform, then letting the tee settle after the output is switched on."""
+        upload = UPLOAD_S + UPLOAD_S_PER_SAMPLE * self.awg_wave.size if self.awg_wave is not None else 0.0
+        return upload + SETTLE_TAUS * (self.line.tee_tau or 0.0)
+
     def gate_problems(self, gate_values, limits: tuple[float, float]) -> list[str]:
         """
-        With the pulse on, does the gate stay within `limits` (V) at every V_g in `gate_values`? The
-        pulse's extremes include the cable's overshoot. Returns the problems (empty: it does).
+        With the pulse on, does the gate stay within `limits` (V) at every V_g in `gate_values`? Counts the
+        pulse's extremes (including the cable's overshoot) and the switching margin: the output is switched
+        off wherever the gate is when a run stops, so that can happen at any V_g. Returns the problems.
         """
         if self.gate_low is None or self.gate_high is None:
             return []                     # OnAWG: not known (a warning says so)
         values = np.asarray(gate_values, dtype=float).ravel()
-        low, high = float(values.min()) + self.gate_low, float(values.max()) + self.gate_high
+        margin = self.switching_margin
+        low, high = float(values.min()) + self.gate_low - margin, float(values.max()) + self.gate_high + margin
         if limits[0] <= low and high <= limits[1]:
             return []
         title = f"Pulse '{self.name}'" if self.name else "The pulse"
+        switching = (f", and up to {si(margin, 'V')} more for a few ms each time the AWG output is switched"
+                     if margin >= 1e-6 else "")
         return [f"{title}: with it on, the gate goes from {low:.6g} V to {high:.6g} V (V_g from {values.min():g} to "
-                f"{values.max():g} V, and the pulse from {_offset(self.gate_low)} to {_offset(self.gate_high)}), "
+                f"{values.max():g} V, the pulse from {_offset(self.gate_low)} to {_offset(self.gate_high)}{switching}), "
                 f"outside its limits of {limits[0]:g} to {limits[1]:g} V."]
+
+    def summary(self) -> str:
+        """One line, e.g. for the confirmation screen."""
+        title = f"'{self.name}'" if self.name else "Pulse"
+        where = f"AWG channel {self.channel} -> {getattr(self.line, 'gate', 'the gate')}"
+        if isinstance(self.shape, OnAWG):
+            return f"{title}, {where}: the AWG's own waveform '{self.shape.waveform}', as it is"
+        gate = ("" if self.gate_low is None or self.gate_high is None
+                else f"{_offset(self.gate_low)} to {_offset(self.gate_high)}")
+        if isinstance(self.shape, FGen):
+            amplitude = "" if self.amplitude_vpp is None else f"; AWG {si(self.amplitude_vpp, 'Vpp')} (function generator)"
+            return f"{title}, {where}: {self.shape.shape} {si(self.shape.frequency, 'Hz')}, {gate}{amplitude}"
+        details = [gate] if gate else []
+        if self.pattern is not None:
+            details.append(f"period {si(self.pattern.period, 's')}")
+        details.append(f"dc_shift {'on' if getattr(self.shape, 'dc_shift', False) else 'off'}")
+        awg = ("" if self.compensated is None or self.sample_rate is None
+               else f"; AWG {si(self.compensated.awg_vpp, 'Vpp')} at {si(self.sample_rate, 'Sa/s')}")
+        return f"{title}, {where}: {', '.join(details)}{awg}"
 
     def describe(self) -> str:
         """Everything worked out, in a few lines: for the pre-flight check and the preview."""
@@ -236,6 +272,12 @@ def _waveform(plan: AwgPlan, shape: Union[Levels, TwoLevel, ThreeLevel, Samples]
     gate = plan.gate_wave
     assert gate is not None
     plan.gate_low, plan.gate_high = float(gate.min()), float(gate.max())
+    if line.blocks_dc:
+        # Switching the output on (or off) at some point in the pattern steps the gate by what the AWG plays
+        # there, and the tee then takes a few tau to settle back to the steady pattern: the gate can briefly
+        # be off the steady pattern by up to the largest difference between the two
+        steady = compensated.predicted - compensated.dc_shift        # what the tee passes, around the auxout
+        plan.switching_margin = float(np.max(np.abs(line.gain * compensated.awg_wave - steady)))
     if compensated.capped:
         plan.warnings.append(
             f"The bias tee's compensation was capped at {line.max_boost:g} x at its {compensated.capped} lowest "
