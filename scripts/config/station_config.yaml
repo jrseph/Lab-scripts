@@ -7,16 +7,19 @@ instruments:
       host: "169.254.130.18"   # direct Ethernet to the lab PC (2026-11; was USB at 192.168.67.146)
       port: 8004
   # ---------------------------------------------------------------------------------------------
-  # Mercury iPS (one-axis Z magnet), connected directly to the lab PC by USB/serial.
+  # Mercury iPS (one-axis Z magnet), on Ethernet directly to the lab PC (2026-11; was USB/serial at
+  # ASRL3::INSTR). Port 7020 is the iPS's socket port.
   #
   # !! This uses a LOCALLY MODIFIED copy of the QCoDeS driver (site-packages/qcodes/instrument_drivers/
   #    oxford/MercuryiPS_VISA.py, edited July 2026). Two edits, both marked in that file:
-  #      1. The check that only allows a TCP/IP socket address ("...::7020::SOCKET") is commented out,
-  #         so the serial address below (ASRL3::INSTR) is accepted.
+  #      1. The check that only allows a TCP/IP socket address ("...::7020::SOCKET") is commented out.
+  #         It was needed for the old serial address; with the Ethernet address below it no longer is.
   #      2. The creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except, because
-  #         only GRPZ exists on this magnet.
+  #         only GRPZ exists on this magnet. STILL NEEDED.
   #    Updating qcodes, or creating a new conda environment, REPLACES that file and silently removes
-  #    both edits: the iPS will then refuse the serial address. Re-apply the two edits by hand.
+  #    both edits: the iPS will then fail to connect (no GRPX / GRPY). Re-apply edit 2 by hand.
+  #    (The lab PC's driver is older than the current QCoDeS one: it has no heater_switch parameter.
+  #    The switch-heater check works around that, so there is no need to update qcodes for it.)
   #
   # This is temporary: the iPS should eventually be controlled through the Proteox (oi.DECS) once its
   # software is updated, and this direct connection will no longer be needed.
@@ -39,4 +42,4 @@ instruments:
     type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS  # MAY BE --> qcodes.instrument_drivers.oxford.MercuryiPS_VISA.OxfordMercuryiPS
     init:
       name: mips
-      address: "ASRL3::INSTR"  # MAY BE --> "ASRL4::INSTR" (check in NI MAX / pyvisa if the USB port changes)
+      address: "TCPIP0::169.254.204.50::7020::SOCKET"   # was "ASRL3::INSTR" (USB/serial)

@@ -4,19 +4,24 @@
 
 ### The Mercury iPS (magnet) driver is locally modified
 
-The magnet power supply is connected directly to the lab PC by USB (serial), and the magnet only has a Z
-axis. The standard QCoDeS driver supports neither, so the installed copy of
+The magnet only has a Z axis, which the standard QCoDeS driver doesn't support, so the installed copy of
 
     <conda env>/Lib/site-packages/qcodes/instrument_drivers/oxford/MercuryiPS_VISA.py
 
 was edited by hand (July 2026):
 
-1. the check that only allows TCP/IP socket addresses was commented out (to allow `ASRL3::INSTR`);
-2. the creation of the GRPX / GRPY / GRPZ power supplies was wrapped in try/except.
+1. the check that only allows TCP/IP socket addresses was commented out (to allow the serial address used
+   then, `ASRL3::INSTR`). Since November 2026 the iPS is on Ethernet
+   (`TCPIP0::169.254.204.50::7020::SOCKET`), so this edit is no longer needed (it does no harm);
+2. the creation of the GRPX / GRPY / GRPZ power supplies was wrapped in try/except. **Still needed.**
 
 Updating qcodes or creating a new environment replaces that file and removes these edits: the iPS will then
-refuse to connect. Re-apply them by hand (details next to the `mips` entry in
-`scripts/config/station_config.yaml`). This should be temporary: the plan is to control the magnet (and fridge
+fail to connect. Re-apply edit 2 by hand (details next to the `mips` entry in
+`scripts/config/station_config.yaml`).
+
+The lab PC's driver is older than the current QCoDeS one: it has no `heater_switch` parameter. The
+switch-heater check reads the heater with the same command (`SIG:SWHT`) through the driver's own reader
+instead, so there is no need to update qcodes for it. This should be temporary: the plan is to control the magnet (and fridge
 temperatures) through the Proteox / oi.DECS software once it has been updated, which would replace this
 driver entirely.
 
