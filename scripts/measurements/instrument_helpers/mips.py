@@ -106,12 +106,17 @@ def check_switch_heater(grpz) -> bool:
     only ramp the leads) AND the user chooses not to continue. Otherwise returns True.
     """
     try:
-        raw = grpz.heater_switch()
+        if hasattr(grpz, "heater_switch"):
+            raw = grpz.heater_switch()
+        else:
+            # Older QCoDeS drivers (as on the lab PC) have no heater_switch parameter: ask the iPS directly,
+            # with the same command (SIG:SWHT) through the driver's own reader
+            raw = grpz._param_getter("SIG:SWHT")
     except Exception as e:
         logging.warning(f"Could not read the switch heater status ({e}). Please check it manually on the iPS.")
         return True
 
-    status = str(raw).strip().upper()
+    status = str(raw).replace(":", "").strip().upper()
     if status == "ON":
         logging.info(f"Switch heater reads ON (raw reply: {raw!r}): magnet is not persistent, "
                  f"so field sweeps will reach the sample.")

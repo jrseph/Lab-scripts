@@ -189,5 +189,25 @@ def test_switch_heater_check():
         assert bool(prompts) == (reply == "OFF"), f"heater {label}: should only ask when it reads OFF"
 
 
+def test_switch_heater_check_with_an_older_driver():
+    """An older QCoDeS driver has no heater_switch parameter: the check asks the iPS for SIG:SWHT directly."""
+    class OlderSupply:
+        def __init__(self, reply):
+            self.reply, self.asked = reply, []
+        def _param_getter(self, command):
+            self.asked.append(command)
+            return self.reply
+    for reply, answer, expected in ((":ON", "", True), ("OFF", "n", False)):
+        supply = OlderSupply(reply)
+        with keyboard(answer) as (prompts, shown):
+            assert check_switch_heater(supply) is expected
+        assert supply.asked == ["SIG:SWHT"]
+        assert (reply == "OFF") == bool(prompts)
+    supply = OlderSupply("ON")
+    with keyboard() as (_, shown):
+        check_switch_heater(supply)
+    assert any("Switch heater reads ON" in line for line in shown), shown
+
+
 if __name__ == "__main__":
     run_tests(globals())
