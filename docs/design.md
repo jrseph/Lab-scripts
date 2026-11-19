@@ -3,7 +3,7 @@
 Status (2026-11-19): written as a plan on 2026-11-16; most of it is now built and tested offline: the
 engine with the lock-in acquisition, the magnet, the queue, the pre-flight check and confirmation screen,
 and AWG pulses (a pulse per measurement, and its settings as controls). What has been checked on hardware
-is listed in scripts/readme.md.txt. Still to come: time-resolved acquisitions, more named outputs and
+is listed in [hardware_notes.md](hardware_notes.md). Still to come: time-resolved acquisitions, more named outputs and
 virtual gates, a GUI.
 
 ## The idea

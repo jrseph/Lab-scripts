@@ -6,7 +6,7 @@ Delete this file once the engine has been checked on hardware.
 Main script for running electrical transport measurements.
     QMUL, Joseph Owen, 2026
 
-See readme.md for script 
+See README.md and docs/ (one folder up) for how to use the scripts.
 """
 
 # TODO: implement magnetic control, first measurement to be gate sweep as function of field

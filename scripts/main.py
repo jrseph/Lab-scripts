@@ -10,7 +10,7 @@ Everything is set in this file (there are no start-up prompts). When run, it:
      whole queue, after the running measurement has returned everything to a safe state.
 
 The original version (prompts, config/last_config.yaml, the scripts in measurements/) is main_classic.py,
-kept until the sweep engine has been checked on hardware. See readme.md.
+kept until the sweep engine has been checked on hardware. How to use all this: README.md and docs/ (one folder up).
 """
 
 import logging

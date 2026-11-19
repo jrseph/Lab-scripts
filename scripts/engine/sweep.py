@@ -77,7 +77,7 @@ PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, w
 
 SO FAR these give the same instrument commands and data as measurements/gate_trace.py, IV_sweep.py,
 charge_stability.py and gate_trace_as_function_of_field.py, which are kept until the engine has been
-checked on hardware. The plan for the rest is in docs/design_sweep_engine.md.
+checked on hardware. The plan for the rest is in docs/design.md.
 
 Order of events in a run (the gate is always 'outside' the bias, and a pulse is between the two):
     1. checks: every bias value fits the output range; every gate value (and the end value) is within

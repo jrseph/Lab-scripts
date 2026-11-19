@@ -1,0 +1,55 @@
+# Hardware notes
+
+## Known issues for future users
+
+### The Mercury iPS (magnet) driver is locally modified
+
+The magnet power supply is connected directly to the lab PC by USB (serial), and the magnet only has a Z
+axis. The standard QCoDeS driver supports neither, so the installed copy of
+
+    <conda env>/Lib/site-packages/qcodes/instrument_drivers/oxford/MercuryiPS_VISA.py
+
+was edited by hand (July 2026):
+
+1. the check that only allows TCP/IP socket addresses was commented out (to allow `ASRL3::INSTR`);
+2. the creation of the GRPX / GRPY / GRPZ power supplies was wrapped in try/except.
+
+Updating qcodes or creating a new environment replaces that file and removes these edits: the iPS will then
+refuse to connect. Re-apply them by hand (details next to the `mips` entry in
+`scripts/config/station_config.yaml`). This should be temporary: the plan is to control the magnet (and fridge
+temperatures) through the Proteox / oi.DECS software once it has been updated, which would replace this
+driver entirely.
+
+### The Tektronix AWG5204
+
+The QCoDeS driver only accepts the AWG5208. `scripts/instruments/awg5204.py` is a project class that works
+with the **unmodified** driver, so no edit in site-packages is needed (an older hand edit on the lab PC can
+stay or go). All AWG voltages are into 50 Ω; a high-impedance load (e.g. a gate) sees up to twice as much.
+Our waveforms appear in the AWG's waveform list as `lab_<pulse name>` (and `lab_<pulse name>_2` for a swept
+pulse).
+
+## Checked on hardware (November 2026, dummy device)
+
+- The sweep engine and the new main.py: DC I = V/R, lock-in dI/dV = 1/R, the queue and per-measurement
+  settings, Ctrl+C and the safety rules.
+- `aux_dc_add`: the DC added from Aux In 1 **is** cut when the sigout is switched off. With add, the sigout BNC
+  reached about 12 V on a multimeter; the code keeps a conservative 10 V limit on DC + AC (`SIGOUT_ADD_LIMIT`
+  in `scripts/measurements/instrument_helpers/mfli.py`).
+- The AWG: levels right (peak-to-peak within 1 %; offsets of a few mV), output path DCHB, uploads well under
+  1 s for up to a million samples over Ethernet.
+
+## Still to be checked on hardware
+
+All in [lab_test_plan_round2.md](lab_test_plan_round2.md):
+
+- The changes made after the first lab test, and the console and log file (Part A), in particular: the AWG
+  creating its waveform folder (`MMEMory:MDIRectory`), and Aux In 1 being read from the demodulator sample
+  (`auxin0`) when the `add` setting has to change with the sigout on.
+- The magnet (Part B), and a long unattended run (Part D).
+- Pulses in measurements (Part C, on the bench): the order on a scope, replacing a waveform by name on the AWG
+  (`WLISt:WAVeform:DELete`), the function generator reporting "Running" after Play, the step on the gate when
+  the AWG output is switched, and a swept setting: that the AWG keeps running when a channel is switched to
+  another waveform while it plays.
+- `scripts/pulses/lines.py` assumes the gate end of a fast line is an open circuit (twice the 50 Ω voltage):
+  check that a square pulse of height V splits a Coulomb peak by V (Part E).
+- Once the engine is trusted: delete `main_classic.py` and the scripts in `measurements/` it uses.

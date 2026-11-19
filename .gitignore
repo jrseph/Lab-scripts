@@ -6,3 +6,6 @@ __pycache__/
 *.db
 *.db-wal
 *.db-shm
+
+# PDF prints of the documentation (made from the .md files)
+docs/*.pdf

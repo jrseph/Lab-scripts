@@ -1,0 +1,110 @@
+# Pulses on a gate (the AWG)
+
+Any measurement can play a pulse on the gate from the AWG: add `pulse="square"`, a name from `pulses` in
+main.py. It plays only during that measurement; one without a pulse has the AWG output off. It works with
+any sweep: gate, bias, both, or against field.
+
+## The pulses (`pulses` in main.py)
+
+Volts **at the gate**, on top of its DC value V_g, and seconds. Each repeats continuously.
+
+| Shape | What it is |
+|---|---|
+| `TwoLevel(low, high, t_low, t_high, sample_rate)` | low, then high: e.g. pulsing on and off a Coulomb peak |
+| `ThreeLevel(empty=(V, t), load=(V, t), read=(V, t), sample_rate)` | Elzerman readout |
+| `Levels(steps=[...], sample_rate)` | any named steps, flat `("name", level, duration)` or ramps `("name", "ramp", start, stop, duration)` |
+| `Samples(volts=..., sample_rate)` | your own samples: an array, a .npy/.csv file (`Samples.from_file`) or a broadbean element (`Samples.from_broadbean`) |
+| `OnAWG(waveform="name")` | a waveform already on the AWG, played as it is |
+| `FGen(shape, frequency, vpp)` | the AWG's function generator: sine, square or triangle, from 25 kHz; `vpp` at the gate |
+
+Options on the stepped shapes: `marker_on="read"` (marker 1 high during that step, for triggering),
+`marker_lead` (it rises that long early), `marker2_on`, and `dc_shift` (below). All of them:
+`scripts/pulses/shapes.py`.
+
+The **sample rate** is yours to choose: it sets the timing resolution and the size of the waveform. Each step's
+duration is rounded to whole samples; the preview shows the durations as played, and a step shorter than 20
+samples gets a warning.
+
+## The line to the gate (`awg_lines`, WIRING section of main.py)
+
+```python
+awg_lines = {1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}}}
+```
+
+| Part | Setting |
+|---|---|
+| the cable (coax and attenuators), measured **into 50 Ω** | `{"attenuation_dB": 13}` (flat); `{"attenuation_dB": 13, "f_3dB": 300e6}` (plus a roll-off); or `{"file": [...]}` (measured Bode files: `freq_hz`, `gain_db`) |
+| the gate: an open end, so **twice** the voltage into 50 Ω | `"open_end": False` if the line is terminated instead |
+| the bias tee on the sample board | `"tee_tau"`: its R×C (QBoard: 50 kΩ × 22 nF = 1.1 ms); `None` for no tee |
+
+The code compensates the bias tee's sag and the line's overall gain. The cable's shape (edge rounding and
+ringing on a nanosecond scale) is predicted, for the preview, but not corrected. A measured cable's phase isn't
+used: the minimum phase of its gain is (`scripts/pulses/lines.py` explains why).
+
+All AWG voltages are into 50 Ω, as the AWG defines them.
+
+## The DC shift
+
+The bias tee lets no average through, so a pulse arrives **centred on V_g**: e.g. `TwoLevel(low=0, high=5e-3)`
+with equal times gives V_g − 2.5 mV and V_g + 2.5 mV. With `dc_shift=True` on the pulse, the auxout is moved by
+the average instead (here +2.5 mV), and the gate sees V_g and V_g + 5 mV: the levels as written. Either way
+V_g is saved as you wrote it, and the shift is in the metadata.
+
+## Seeing a pulse first
+
+```
+python preview_pulse.py square                  the window: zoom and pan with its toolbar
+python preview_pulse.py square --save sq.png    ...and save it as a picture
+python preview_pulse.py square --set high=8e-3  with a setting changed (one value of a sweep)
+```
+
+It shows what the gate should see, what it would see without compensation, what the AWG plays, one edge
+through the cable with its rise time, and the chain from one to the other explained with the numbers. It
+works offline: nothing is connected.
+
+## What the code checks
+
+Before anything moves, for every pulse (and every value of a swept one):
+
+- the AWG's range (0.75 Vpp), sample rate and minimum size (the pattern is repeated to 2400 samples);
+- the gate limits with the pulse on: V_g plus the pulse's highest and lowest points, plus a margin for the
+  few ms after its output is switched (or the pulse changes), while the bias tee settles;
+- warnings: steps under 20 samples, a capped compensation (very long periods), a pulse small against the
+  AWG's resolution (steps over 1 %), a slow function-generator square tilting through the tee.
+
+During a measurement the AWG output is switched on after the gate has reached its first value and before
+the bias is on, and off after the bias is off, before the gate goes to its end value (see
+[safety.md](safety.md)).
+
+## Sweeping a pulse's settings
+
+A setting of the pulse can be an axis, like any control, with the names written in the pulse
+(`scripts/pulses/settings.py`):
+
+| Shape | Settings |
+|---|---|
+| TwoLevel | `low`, `high`, `t_low`, `t_high` |
+| ThreeLevel | `empty.level`, `empty.duration`, `load.level`, `load.duration`, `read.level`, `read.duration` |
+| Levels | `<step>.level`, `<step>.duration`; for a ramp `<step>.start`, `<step>.stop` |
+| FGen | `frequency`, `vpp`, `phase` |
+
+```python
+Sweep(name="split_vs_height",
+      axes=[Axis(control="pulse.high", values=lin(0, 10e-3, 11)),
+            Axis(control="V_g", values=lin(2.30, 2.40, 401))],
+      hold={"V_sd": 50e-6}, end={"V_g": 2.30}, pulse="square", plot_x="V_g")
+```
+
+Every value is worked out and checked before anything moves. At each new value the pulse is replaced while it
+plays (the bias stays on; the step is within the checked gate limits), with one channel amplitude for the
+whole sweep, then the bias tee settles for 10 τ. With `dc_shift` on, the auxout follows each pulse's average.
+On an inner axis that means an upload at every point (about 0.1–0.6 s); on an outer one, at every line. The
+setting is saved as a data column (`pulse_high`, `pulse_read_level`...), and with the DC shift on, so is the
+auxout's shift.
+
+## Calibrating the line on a device
+
+A square of height ΔV splits a Coulomb peak into two peaks ΔV apart in gate voltage, whatever the lever arm:
+a direct measurement of the pulse at the gate. main.py's examples `peak_split`, `split_vs_height` and
+`line_gain` (a function-generator sine at several frequencies) do this; see Part E of the
+[lab test plan](lab_test_plan_round2.md).
