@@ -109,6 +109,8 @@ Other tools (run from this folder)
 ----------------------------------
     python make_safe.py        bring every MFLI output safely to 0 V (bias first), e.g. before re-cabling
     python awg_check.py        bench check of the AWG with a scope (levels and upload times); NOT on the fridge
+    python preview_pulse.py elzerman   see a pulse from main.py before using it: what the gate should see,
+                               what the AWG plays, one edge through the cable, and why (offline; --save x.png)
     python main_classic.py     the ORIGINAL main.py (start-up prompts, config/last_config.yaml, the scripts in
                                measurements/), kept as a fallback until the sweep engine has been checked on
                                hardware. Delete it (and those scripts) once you are happy.
@@ -132,7 +134,8 @@ Where things are
     measurements/              the original measurement scripts (used by main_classic.py), and
     measurements/instrument_helpers/   the MFLI outputs and readout, the magnet, the re-cabling check
     instruments/               project drivers (the AWG5204)
-    pulses/                    AWG pulses: compensating for the bias tee on the sample board
+    pulses/                    AWG pulses: the shapes, the line to the gate (cable, bias tee) and its
+                               compensation, what the AWG plays (for_awg.py), the preview
     docs/design_sweep_engine.md   how the engine is designed, and what is planned
     tests/                     the tests
 

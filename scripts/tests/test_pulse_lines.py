@@ -222,6 +222,17 @@ def test_a_measured_cable_file():
         assert np.max(np.abs(a - b)) < 1e-3 * model.gain, f"{sr:g} Sa/s: {np.max(np.abs(a - b)) / model.gain:.2g}"
 
 
+def test_the_edge_of_a_cable():
+    """A one-pole cable: 10-90 % in ln(9) tau, no overshoot, within 1 % after ln(100) tau. A flat one: None."""
+    fc = 300e6
+    tau_c = 1 / (2 * np.pi * fc)
+    edge = Cable(attenuation_dB=13, f_3dB=fc).edge()
+    assert abs(edge.rise_time / (np.log(9) * tau_c) - 1) < 0.01, f"{edge.rise_time * 1e9:.3f} ns"
+    assert edge.overshoot < 1e-3 and abs(edge.settled - np.log(100) * tau_c) < 0.2 * tau_c
+    assert np.max(np.abs(edge.response[edge.times < 0])) < 1e-3, "nothing arrives before the step"
+    assert Cable(attenuation_dB=13).edge() is None
+
+
 def test_cable_mistakes_are_refused():
     folder = tempfile.mkdtemp()
     good = os.path.join(folder, "good.csv")

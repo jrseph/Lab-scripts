@@ -176,6 +176,54 @@ class Cable(BaseModel):
             return f"{self.attenuation_dB:g} dB, flat"
         return f"{self.attenuation_dB:g} dB, rolling off from {si(self.f_3dB, 'Hz')} (one pole)"
 
+    def edge(self) -> Optional["Edge"]:
+        """
+        How a step arrives through the cable (e.g. for the preview's edge zoom), or None for a flat cable,
+        which rounds nothing. Worked out at its own sample rate, independent of any pulse: twice the
+        highest measured frequency (nothing is assumed beyond the measurement), or 100 x f_3dB. The
+        AWG's own edge (well under a ns) and the cable's delay are not included.
+        """
+        if self._table is None and self.f_3dB is None:
+            return None
+        sample_rate = 2 * float(self._table[0][-1]) if self._table is not None else 100 * float(self.f_3dB)
+        n, start = 1 << 15, 1 << 11
+        wave = np.zeros(n)
+        wave[start:n // 2] = 1.0                       # a long pulse: its rising edge is the step
+        response = np.real(np.fft.ifft(np.fft.fft(wave) * self.response(n, sample_rate))) / self.gain
+        times = (np.arange(n) - start) / sample_rate
+        after = response[start:n // 2]
+        outside = np.flatnonzero(np.abs(after - 1) > 0.01)
+        return Edge(times=times[:n // 2], response=response[:n // 2], sample_rate=sample_rate,
+                    t10=_crossing(after, 0.1, sample_rate), t90=_crossing(after, 0.9, sample_rate),
+                    overshoot=max(0.0, float(after.max()) - 1),
+                    settled=(outside[-1] + 1) / sample_rate if outside.size else 0.0)
+
+
+@dataclass
+class Edge:
+    """A step through the cable, as a fraction of its height (0 before it, 1 once settled)."""
+    times: np.ndarray       # s from the step
+    response: np.ndarray
+    sample_rate: float      # Sa/s it was worked out at
+    t10: float              # s after the step when it first reaches 10 %
+    t90: float              # ...and 90 %
+    overshoot: float        # fraction of the step above 1 (0: none)
+    settled: float          # s after the step from which it stays within 1 % of the step
+
+    @property
+    def rise_time(self) -> float:
+        """s, 10 % to 90 %."""
+        return self.t90 - self.t10
+
+
+def _crossing(rising: np.ndarray, level: float, sample_rate: float) -> float:
+    """s from the first sample to where `rising` first reaches `level` (interpolated between samples)."""
+    i = int(np.argmax(rising >= level))
+    if i == 0:
+        return 0.0
+    below, above = rising[i - 1], rising[i]
+    return (i - 1 + (level - below) / (above - below)) / sample_rate
+
 
 @dataclass
 class Compensated:
