@@ -22,7 +22,8 @@ Quick checks of what changed, on the dummy device. The stages below are the full
 
 Work through the stages **in order**: each one only uses things the earlier ones have shown to work.
 Tick each box, and write what you saw in the space after **Result:**, especially anything unexpected.
-Stages 1–4 need about half a day. Stages 5–8 can each be done separately, when convenient.
+Stages 1–4 need about half a day. Stages 5–10 can each be done separately, when convenient (9 after 7;
+10 only with a cold device).
 
 **Golden rules for the whole plan**
 
@@ -47,7 +48,7 @@ Stages 1–4 need about half a day. Stages 5–8 can each be done separately, wh
 
 ## Stage 0 — Before going to the lab (on the laptop)
 
-- [ ] `python tests/run_all.py` from `scripts`: **13/13 test files pass**.
+- [ ] `python tests/run_all.py` from `scripts`: **every test file passes** (the last line says "N/N test files passed").
 - [ ] Zip and copy the whole `lab_scripts_fridge` folder to the lab PC as usual.
 - [ ] Print this page, or have it open on another screen.
 
@@ -273,6 +274,55 @@ A queue of three or four realistic maps (your normal time constants), `unattende
 
 ---
 
+## Stage 9 — Pulses in a measurement (bench: AWG → scope, plus the dummy device)
+
+**Setup.** AWG channel 1 → scope channel 1 at **1 MΩ**. At 1 MΩ the scope is an open end, like a gate: it
+shows twice the 50 Ω voltage, as the code expects. The MFLI and the dummy device as in Stages 1–4; LabOne open.
+In `main.py`, for the bench only (no bias tee, no attenuators, so the scope shows the pulse as written):
+
+```python
+awg_lines = {1: {"gate": "V_g", "tee_tau": None, "cable": {"attenuation_dB": 0}}}
+pulses["bench"] = TwoLevel(low=0.0, high=50e-3, t_low=50e-6, t_high=50e-6, sample_rate=10e6)
+pulses["bench_sine"] = FGen(shape="sine", frequency=100e3, vpp=50e-3)
+```
+
+(Put the two `pulses[...]` lines just after the `pulses = {...}` dict.) The queue: one IV sweep with
+`hold={"V_g": 0.5}`, `end={"V_g": 0.0}` and `pulse="bench"`.
+
+| ☐ | Test | How | What should happen |
+|---|---|---|---|
+| ☐ | **Preview** | `python preview_pulse.py bench`, then the same with `--save bench.png` | A window you can zoom and pan; the picture is saved. |
+| ☐ | **The run** | `python main.py` | The confirmation screen lists the pulse. The scope: a 0 to 50 mV square at 10 kHz, appearing **after** aux0 reaches 0.5 V and **before** the sigout switches on; gone **after** the sigout is off and **before** aux0 goes to 0. The log says "Gate to 0.5 V, pulse 'bench' on (AWG channel 1), bias output on". |
+| ☐ | **Run it again** | Run the same queue a second time | On the AWG, the waveform list has ONE `lab_bench`, not a copy such as `lab_bench_1`. (The old copy is deleted by name: this checks that command.) |
+| ☐ | **Ctrl+C mid-sweep** | Ctrl+C halfway | The bias goes to 0 and off, the square disappears, then aux0 goes to its end value. |
+| ☐ | **AWG output already on** | Switch channel 1's output on at the AWG, then run | Refused: "...output is already on...". Nothing moves (LabOne and the scope unchanged). Switch it off after. |
+| ☐ | **Function generator** | `pulse="bench_sine"` | A 100 kHz sine, 50 mVpp, on the scope. If it stops with "The AWG did not start playing", note it (function generator mode may report its state differently). |
+| ☐ | **Optional: a bench bias tee** | If one is available: AWG → its RF port, aux0 → its DC port, scope (1 MΩ) on its output. `tee_tau` = its R×C; pulse `square` with `dc_shift=False`, then `True` | Flat tops. Off: the square is centred on 0.5 V. On: it sits at 0.5 V and 0.505 V. Watch the step on the scope when the output switches on and off (it settles within a few τ). |
+
+**Result:**
+
+---
+
+## Stage 10 — The first pulsed measurement on a device (when it is cold)
+
+This calibrates the line: a square of height ΔV splits a Coulomb peak into two peaks ΔV apart in gate
+voltage, whatever the lever arm.
+
+- [ ] Set `awg_lines` back to the real line: the cable's attenuation (measured into 50 Ω) and `"tee_tau": 1.1e-3`.
+- [ ] Find a clean, isolated Coulomb peak with a gate trace.
+- [ ] Run `peak_split` (the example in `main.py`) across it with `pulse="square"` (5 mV, as in `pulses`).
+      Two peaks, separated in V_g by ____ mV (expected: **5 mV**).
+  - About 5 mV: the attenuation and the gate's ×2 (open end) are right.
+  - About 2.5 mV: the gate isn't seeing the ×2, or there are 6 dB more attenuation than set.
+  - Anything else: the ratio is the line's real gain. Send me the number.
+- [ ] Optional: the same with a function-generator sine (`FGen(shape="sine", frequency=f, vpp=2e-3)`) at a
+      few frequencies, e.g. 100 kHz, 1 MHz, 10 MHz: the two maxima should be about 2 mV apart at each. Where
+      they aren't, the line's gain at that frequency differs from its description.
+
+**Result:**
+
+---
+
 ## What to bring back
 
 1. This page with the results filled in (a photo is fine).
@@ -280,3 +330,5 @@ A queue of three or four realistic maps (your normal time constants), `unattende
 3. The AWG check summary (Stage 7).
 4. Pre-flight estimates vs actual durations (Stages 2 and 8), to calibrate the time per point.
 5. The test database (`code_tests_2026_11.db`), if anything in the data looked odd.
+6. From Stage 9: the AWG's waveform list after the second run, and anything about function generator mode.
+7. From Stage 10: the peak separation (and the frequencies, if you tried the sine).

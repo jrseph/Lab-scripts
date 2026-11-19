@@ -1,6 +1,10 @@
 # Design: one sweep engine, many measurements
 
-Status: DRAFT for review (2026-11-16). Nothing here is built yet.
+Status (2026-11-19): written as a plan on 2026-11-16; most of it is now built and tested offline: the
+engine with the lock-in acquisition, the magnet, the queue, the pre-flight check and confirmation screen,
+and AWG pulses (a fixed pulse per measurement). What has been checked on hardware is listed in
+scripts/readme.md.txt. Still to come: pulse settings as controls, time-resolved acquisitions, more named
+outputs and virtual gates, a GUI.
 
 ## The idea
 
@@ -54,27 +58,27 @@ it returns: names, units and axes. That lets the engine set up the dataset in ad
 
 Each has a save mode: **raw** (default) or **reduced** (averages, histograms).
 
-### 3. Sequence: the AWG pulses
+### 3. Pulses: what the AWG plays on a gate (built: `scripts/pulses/`)
 
-A named pulse pattern built with broadbean. Levels are in volts **at the device**, times in
-seconds. Its parameters appear as pulse controls, so "sweep the pulse length" is an ordinary sweep.
+- **Shapes** (`shapes.py`), named in `pulses` in `main.py`: `TwoLevel`, `ThreeLevel` (empty / load /
+  read), `Levels` (named flat steps and ramps), `Samples` (an array, a file or a broadbean element),
+  `OnAWG` (a waveform already on the AWG) and `FGen` (its function generator). Levels are volts **at the
+  gate, on top of its DC value V_g**; times in seconds. Each has its own sample rate, set by the user and
+  checked: every step's duration after rounding to whole samples, at least 20 samples per step.
+- **Markers**: high during a named step, with an optional lead, for triggering a time-resolved acquisition.
+- **The DC shift** (`dc_shift` on the shape, OFF by default): the bias tee removes the waveform's
+  average, so the pulse arrives centred on V_g. With the shift on, the auxout is moved by the average and
+  the gate sees the levels as written.
+- **What the AWG plays** (`for_awg.py`): the pulse compensated for the tee and the line's gain, repeated to
+  the AWG's 2400-sample minimum, at the smallest channel amplitude that holds it. Everything is checked at
+  once: the AWG's range and sample rate, the compensation cap, the AWG's resolution against the pulse, and
+  the gate limits with the pulse on, including a margin for the moments its output is switched.
+- **Playing it** (`player.py`, used by the engine): see "What the engine does" below.
+- **The preview** (`preview_pulse.py`): what the gate should see, what the AWG plays, one edge through
+  the cable, and the chain explained with the numbers.
 
-Shifting the gate's DC level by the waveform's average (step 1 below) is a setting, OFF by default:
-the waveform is played as written unless asked. Beyond the instruments' own limits, the engine warns
-rather than refuses (e.g. a non-zero AWG offset, or the step when an output is switched): the user
-decides. The AWG itself is `instruments/awg5204.py`; all its voltages are into 50 ohm.
-
-The sample rate is set per sequence. An edge can't be shorter than about one sample, so the
-rate is chosen from the rise time needed; the engine reports the edge time and waveform size.
-
-Before upload the engine:
-
-1. shifts the gate's DC level by the pattern's average (the bias tee removes it);
-2. applies the line compensation (block 4);
-3. checks the result fits the AWG's range, and the gate limit covers DC plus pulse peak;
-4. can plot what the gate is expected to see.
-
-A marker with a lead time triggers the acquisition when one is time-resolved.
+Beyond the instruments' own limits, the engine warns rather than refuses: the user decides. The AWG
+itself is `instruments/awg5204.py`; all its voltages are into 50 ohm.
 
 ### 4. Line description: what is between the AWG and the gate
 
@@ -82,41 +86,55 @@ One entry per AWG channel in the WIRING section of `main.py`:
 
 ```python
 awg_lines = {
-    1: {"gate": "backgate", "attenuation_dB": 13, "tee_tau": 1.1e-3},
+    1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}},
 }
 ```
 
-The core knows three things about a line: its attenuation, that the gate is an open end, and
-the bias tee's time constant. From these it compensates the sag of the tee (`pulses/lines.py`).
+The line is cable × open end × bias tee (`pulses/lines.py`):
 
-`attenuation_dB` is the value measured into 50 ohm (e.g. with a scope). The gate is an open
-circuit, where the voltage is twice that, so the line has an `open_end` setting (default on).
+- **cable**, measured into 50 ohm: a flat attenuation; or that plus a one-pole roll-off (`f_3dB`); or
+  measured Bode files (gain against frequency). The measured phase isn't used (it can't be followed above
+  ~100 MHz); every cable gets the minimum phase of its gain, which keeps the prediction causal.
+- **open end**: the gate is an open circuit, where the voltage is twice that into 50 ohm (`open_end`).
+- **bias tee**: its time constant `tee_tau` (QBoard: 1.1 ms).
 
-**Measured transfer functions are deliberately NOT part of the core.** Measuring a line, and
-any correction beyond the tee, is done in a separate script or add-on. Such an add-on changes
-the waveform before upload; the core does not need to know about it.
+**Only the tee and the overall gain are compensated.** The cable's shape (edge rounding and ringing on a
+nanosecond scale) is predicted, for the preview, but not corrected. Correcting the cable, if it is ever
+needed, would be an add-on that changes the waveform before upload.
 
 ## What a description looks like
 
-Sketches, not final syntax:
+As built (more examples in `main.py`):
 
 ```python
 iv = Sweep(
     name="IV_sweep",
-    axes=[Axis("V_sd", lin(-2e-3, 2e-3, 201))],
+    axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
     hold={"V_g": 0.35},
-    acquire=LockinPoint(),
     end={"V_g": 0.0},
 )
 
+iv_pulsed = Sweep(
+    name="IV_pulsed",
+    axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
+    hold={"V_g": 0.35},
+    end={"V_g": 0.0},
+    pulse="square",          # from `pulses` in main.py; played only during this measurement
+)
+```
+
+Planned, not built (sketches): pulse settings as controls, so a pulse can be swept like any other
+control (each value means a new upload, so the engine warns about the time), and a choice of acquisition:
+
+```python
 pulsed_current = Sweep(
     name="current_vs_pulse_height",
-    sequence=SquarePulse(gate="backgate", low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6),
-    axes=[Axis("V_g", lin(0.2, 0.4, 101)),            # outer
-          Axis("pulse.high", lin(0, 10e-3, 21))],     # inner; costly, so the engine warns
+    axes=[Axis(control="V_g", values=lin(0.2, 0.4, 101)),            # outer
+          Axis(control="pulse.high", values=lin(0, 10e-3, 21))],     # inner: a pulse setting
     hold={"V_sd": 100e-6},
-    acquire=LockinPoint(),
     end={"V_g": 0.0},
+    pulse="square",
+    acquire=LockinPoint(),       # or a time-resolved acquisition, triggered by the marker
 )
 ```
 
@@ -126,7 +144,9 @@ pulsed_current = Sweep(
 2. Checks **everything** before anything moves: every value against its limits, the sequence
    against the AWG range, the acquisition settings. Problems are reported together.
 3. Prints a summary: axes, number of points, estimated duration.
-4. Brings the instrument to the start in the safe order (gates outside the biases).
+4. Brings the instrument to the start in the safe order (gates outside the biases; a pulse in between:
+   its AWG output is switched only while the bias is at 0 V and off, and the gate moves to its end value
+   only once that output is known to be off).
 5. Runs the loops. After each set it waits the settle time, then arms and acquires.
 6. Saves results in batches every fraction of a second, so plottr shows them as they arrive.
 7. Writes the metadata, including the description itself, so any run can be repeated exactly.
@@ -160,7 +180,7 @@ plottr is built on Qt, so Qt is the natural toolkit; that decision can wait.
 
 ```
 scripts/engine/        controls, acquisitions, descriptions, the engine, the user interface layer
-scripts/pulses/        sequences, line descriptions, bias-tee compensation
+scripts/pulses/        pulse shapes, the line and its compensation, what the AWG plays, playing it, the preview
 scripts/tests/         tests that need no instruments (run with plain Python)
 scripts/measurements/  the current scripts, kept until each port is checked on hardware
 ```
@@ -168,12 +188,15 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
 ## Build order
 
 1. Bias-tee compensation, tested against a simulated tee. No hardware needed. (Done.)
-2. Engine, with the lock-in acquisition and a fake time-trace acquisition. Port the gate trace
-   and prove it sends identical commands and saves identical data.
-3. Port the other measurements one at a time, each proven identical.
-4. AWG sequences as controls; first pulsed measurement (time-averaged current against gate pulses).
+2. Engine, with the lock-in acquisition. Port the gate trace and prove it sends identical commands
+   and saves identical data. (Done; checked on hardware, November 2026.)
+3. Port the other measurements one at a time, each proven identical. (Done; the magnet still to be
+   checked on hardware.)
+4. AWG pulses: shapes, the line and its compensation, the preview, and a fixed pulse played during a
+   measurement. (Done, tested offline; the lab test plan has the bench and device checks.) Next: pulse
+   settings as controls; a time-resolved acquisition triggered by the marker.
 5. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates.
-6. Queue. GUI later.
+6. Queue. (Done.) GUI later.
 
 ## Decisions (agreed 2026-11-16)
 
@@ -186,3 +209,18 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
    because the older scripts differ. Default: the inner axis.
 4. **dond.** The engine uses QCoDeS's `Measurement` directly, as the current scripts do,
    rather than `dond`. The dond trial stays as it is until it has been tried on hardware.
+
+## Decisions on pulses (agreed 2026-11-19)
+
+1. **Order.** A pulse is switched on after the gate reaches its first value and before the bias is
+   on; off after the bias is off and before the gate goes to its end value.
+2. **Pulses don't carry over.** Each measurement names its own pulse; one without has the AWG output
+   off. (Unlike lock-in settings, which do carry over: a forgotten pulse can't stay on.)
+3. **V_g in the data is the value written.** With the DC shift on, the auxout is at V_g + shift; the
+   shift is in the metadata.
+4. **Waveforms on the AWG:** one entry per pulse name (`lab_<name>`), with an older copy deleted before
+   loading, so the list doesn't fill up.
+5. **make_safe.py also switches the AWG outputs off** (still to be built).
+6. **10 τ wait** after switching the AWG output on, before the bias goes on.
+7. **The measured cable** is used to predict what the gate sees, not to correct it; its phase is the
+   minimum phase of its gain.

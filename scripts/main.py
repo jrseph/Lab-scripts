@@ -215,6 +215,24 @@ queue = [
 #           axes=[Axis(control="field_z", values=lin(-0.1, 0.1, 401), pause=5, first_wait=0),
 #                 Axis(control="V_g", values=lin(2.8, 2.9, 2001))],
 #           hold={"V_sd": 5e-6}, end={"V_g": 2.8, "field_z": 0.0}, plot_x="V_g"),
+#
+# PULSES: any measurement can play a pulse from `pulses` (above) on the gate, only during that measurement.
+# Look at it first:  python preview_pulse.py square.  The pre-flight checks the gate limits with the pulse on.
+#
+# Calibrating the line: a square of height dV splits a Coulomb peak into two peaks dV apart in V_g. That
+# measures the pulse AT THE GATE (attenuation and the open end's x2), with no lever arm involved.
+#     Sweep(name="peak_split", axes=[Axis(control="V_g", values=lin(2.30, 2.40, 401))],
+#           hold={"V_sd": 50e-6}, end={"V_g": 2.30}, pulse="square"),
+#
+# An IV sweep with the pulse on:
+#     Sweep(name="IV_pulsed", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
+#           hold={"V_g": 2.35}, end={"V_g": 2.35}, pulse="square"),
+#
+# A charge stability map with the pulse on (with a square, the diamonds appear twice, dV apart in V_g):
+#     Sweep(name="charge_stability_pulsed",
+#           axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)),
+#                 Axis(control="V_sd", values=lin(-1.2e-3, 0.8e-3, 21))],
+#           end={"V_g": 0}, plot_x="V_g", lockin="dIdV", pulse="square"),
 
 
 # =======================

@@ -4,8 +4,9 @@
 
 Quick start
 -----------
-1. Open main.py and edit the sections at the top: DATA, WIRING, SETUP, LOCK-IN SETTINGS, and the QUEUE
-   (the list of measurements to run). Everything is set in this file; there are no start-up prompts.
+1. Open main.py and edit the sections at the top: DATA, WIRING, SETUP, LOCK-IN SETTINGS, PULSES (only if
+   you use the AWG), and the QUEUE (the list of measurements to run). Everything is set in this file; there
+   are no start-up prompts.
 2. In the conda environment qcodes-plottr-env, from this (scripts) folder:   python main.py
 3. Check the confirmation screen, then press Enter to start (or type q to quit).
 
@@ -24,8 +25,8 @@ What happens when you run main.py
    record yet), the outputs involved are brought safely to 0 V (bias first) before you touch any cable.
 4. If the magnet is used: its settings are applied and the switch heater is checked (read only).
 5. The confirmation screen: the wiring, the setup, a table of each measurement's lock-in settings
-   (changes marked with *, and how far the filter settles), the number of points and estimated duration
-   of each, and the total. Durations count the waits and ramps; talking to the instruments adds a
+   (changes marked with *, and how far the filter settles), each pulse in one line, the number of points
+   and estimated duration of each, and the total. Durations count the waits and ramps; talking to the instruments adds a
    little per point.
 6. The queue runs, one measurement after another. Before each, its lock-in settings are applied (the
    bias is at 0 V and off between measurements). A summary at the end lists what completed (with the
@@ -71,6 +72,23 @@ current is read directly (it appears in demod Y). With a non-zero frequency, R g
 response, which is converted to a differential conductance using the excitation amplitude at the device.
 
 
+Pulses (the AWG)
+----------------
+Any measurement can play a pulse on the gate: add pulse="square", a name from `pulses` in main.py. It plays
+only during that measurement; one without a pulse has the AWG output off.
+    pulses       (main.py) the shapes, in volts AT THE GATE on top of V_g, and seconds: TwoLevel, ThreeLevel
+                 (empty / load / read), Levels (any steps and ramps), Samples (your own), OnAWG (a waveform
+                 already on the AWG) or FGen (its function generator). All of them: pulses/shapes.py.
+    awg_lines    (main.py, WIRING) which AWG channel adds onto the gate, and what is in between: the cable
+                 (attenuation measured into 50 ohm, optionally a roll-off or measured Bode files), the gate's
+                 open end (x2) and the bias tee's time constant.
+    python preview_pulse.py square    what the gate should see, what the AWG plays, one edge, and why.
+The code compensates the bias tee's sag and the line's gain. The pre-flight check covers the AWG's range and
+the gate limits with the pulse on. The bias tee lets no average through, so a pulse arrives centred on V_g;
+with dc_shift=True on the pulse, the auxout is moved by the average instead and the gate sees the levels as
+written. V_g is saved as written, and the metadata holds everything needed to make the pulse again.
+
+
 Safety rules (built in, for every measurement)
 ----------------------------------------------
 - The gate is 'outside' the bias: it goes to its first value before the bias is switched on, and to
@@ -85,6 +103,9 @@ Safety rules (built in, for every measurement)
   end value after a completed run, and that ramp can itself be stopped with Ctrl+C).
 - A gate already outside its limits when a measurement starts must be dealt with first: ramp it to the
   nearest limit (only with the bias at 0), fix it by hand, or abort.
+- A pulse sits between the gate and the bias: the AWG output is switched on after the gate has reached its
+  first value and before the bias is on, and off after the bias is off, before the gate goes to its end
+  value. It must be off when a measurement starts. If it can't be switched off, the gate is NOT moved.
 
 
 Unattended runs (e.g. overnight)
@@ -180,6 +201,9 @@ Still to be checked on hardware
 - The changes made after the first lab test (see "Re-check after the fixes" in docs/lab_test_plan.md),
   in particular: the AWG creating its waveform folder (MMEMory:MDIRectory), and Aux In 1 being read from
   the demodulator sample ('auxin0') when the 'add' setting has to change with the sigout on.
+- Pulses in measurements (stage 9 of docs/lab_test_plan.md, on the bench): the order on a scope, replacing
+  a waveform by name on the AWG (WLISt:WAVeform:DELete), the function generator reporting 'Running' after
+  Play, and the step on the gate when the AWG output is switched.
 - pulses/lines.py assumes the gate end of a fast line is an open circuit (twice the 50 ohm voltage):
-  check that a square pulse of height V splits a Coulomb peak by V.
+  check that a square pulse of height V splits a Coulomb peak by V (stage 10).
 - Once the engine is trusted: delete main_classic.py and the scripts in measurements/ it uses.
