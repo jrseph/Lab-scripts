@@ -105,6 +105,7 @@ auxout's shift.
 ## Calibrating the line on a device
 
 A square of height ΔV splits a Coulomb peak into two peaks ΔV apart in gate voltage, whatever the lever arm:
-a direct measurement of the pulse at the gate. main.py's examples `peak_split`, `split_vs_height` and
-`line_gain` (a function-generator sine at several frequencies) do this; see Part E of the
+a direct measurement of the pulse at the gate. The examples `peak_split`, `split_vs_height` and
+`line_gain` (a function-generator sine at several frequencies) in `scripts/examples/pulses.py` do this; see
+Part E of the
 [lab test plan](lab_test_plan_round2.md).

@@ -39,6 +39,7 @@ scripts/
     preview_pulse.py      see a pulse before using it
     awg_check.py          bench check of the AWG with a scope
     main_classic.py       the original main.py, kept until the engine is trusted on hardware
+    examples/             measurements to copy into the queue (all checked by the tests)
     config/               the wiring model and presets, the settings, instrument addresses
     core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up
     engine/               the sweep engine, the pre-flight check, the confirmation screen, the queue

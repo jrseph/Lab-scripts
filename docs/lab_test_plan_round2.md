@@ -195,16 +195,16 @@ voltage, whatever the lever arm.
 - [ ] `awg_lines` back to the real line: the cable's attenuation (measured into 50 Ω) and `"tee_tau": 1.1e-3`.
       `python preview_pulse.py square` looks sensible.
 - [ ] Find a clean, isolated Coulomb peak with a gate trace.
-- [ ] **E1. The split.** `peak_split` (the example in `main.py`) across it, `pulse="square"` (5 mV).
+- [ ] **E1. The split.** `peak_split` (the example in `examples/pulses.py`) across it, `pulse="square"` (5 mV).
       Two peaks, separated in V_g by ____ mV (expected: **5 mV**).
   - About 5 mV: the attenuation and the gate's ×2 (open end) are right.
   - About 2.5 mV: the gate isn't seeing the ×2, or there are 6 dB more attenuation than set.
   - Anything else: the ratio is the line's real gain. Send me the number.
 - [ ] **E2. The DC shift.** The same with `dc_shift=True` on `square`: the two peaks are still 5 mV apart,
       and the pair has moved by **2.5 mV** in V_g (the auxout now carries the pulse's average).
-- [ ] **E3. Optional: `split_vs_height`** (example in `main.py`): the peaks move apart linearly with the
+- [ ] **E3. Optional: `split_vs_height`** (example in `examples/pulses.py`): the peaks move apart linearly with the
       pulse height, the separation equal to the height at every value.
-- [ ] **E4. Optional: `line_gain`** (example in `main.py`): a 2 mVpp function-generator sine from 100 kHz to
+- [ ] **E4. Optional: `line_gain`** (example in `examples/pulses.py`): a 2 mVpp function-generator sine from 100 kHz to
       10 MHz. The two maxima should stay about 2 mV apart at every frequency; where they aren't, the line's
       gain there differs from its description in `awg_lines`.
 

@@ -58,7 +58,17 @@ Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section.
 | `pulse="square"` | play a pulse from `pulses` on the gate during this measurement (see [pulses.md](pulses.md)) |
 
 The bias always ends at 0 V with its output off; `end` must say where the gate (and the field) are left.
-main.py has commented examples of every kind of measurement to copy into the queue.
+Examples of every kind of measurement, to copy into the queue, are in `scripts/examples/`:
+
+| File | Examples |
+|---|---|
+| `basic_sweeps.py` | IV sweeps (also there and back), gate traces, a DC current measurement |
+| `maps.py` | charge stability (also zigzag), a current map then a dI/dV map, a loop over excitation amplitudes |
+| `magnet.py` | gate traces and IV sweeps against field |
+| `pulses.py` | a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and map, sweeping a pulse's height or frequency |
+
+The tests check that every example passes the pre-flight check with main.py's settings, so they are valid as
+written.
 
 ## Lock-in settings per measurement
 

@@ -166,7 +166,7 @@ pulses = {
 
 
 # ============================== THE QUEUE ==============================
-# The measurements to run, in order. Copy examples from below. Values: V_sd in volts AT THE DEVICE, V_g in
+# The measurements to run, in order. Copy examples from examples/ (listed below). Values: V_sd in volts AT THE DEVICE, V_g in
 # volts at the gate's auxout, field_z in tesla. Two axes are [outer, inner].
 unattended = False     # True: once started, no question waits for the keyboard (safe answers, logged)
 # Unattended only: answers YOU choose now for questions that may come up while nobody is there. Anything not
@@ -182,75 +182,13 @@ queue = [
 ]
 
 # ---------------------------------------------------------------- examples to copy into the queue
-#
-# IV sweep (bias swept at a fixed gate), there and back:
-#     Sweep(name="IV_sweep", axes=[Axis(control="V_sd", values=lin(-8e-3, 8e-3, 81), hysteretic=True)],
-#           hold={"V_g": 2.35}, end={"V_g": 2.5}),
-#
-# Gate trace (gate swept at a fixed bias):
-#     Sweep(name="gate_trace", axes=[Axis(control="V_g", values=lin(2.8, 2.9, 2001))],
-#           hold={"V_sd": 5e-6}, end={"V_g": 2.8}),
-#
-# Charge stability: for each gate value (outer), sweep the bias (inner). zigzag=True sweeps every other line
-# backwards (faster; hysteresis shows as stripes). plot_x: the control plottr shows on the x axis (gate, the SET convention).
-#     Sweep(name="charge_stability",
-#           axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)),
-#                 Axis(control="V_sd", values=lin(-1.2e-3, 0.8e-3, 21), zigzag=False)],
-#           end={"V_g": 0}, plot_x="V_g", lockin="dIdV"),
-#
-# Current map, then a dI/dV map of the same region (different lock-in settings):
-#     Sweep(name="current_map", axes=[...as above...], end={"V_g": 0}, plot_x="V_g", lockin="current"),
-#     Sweep(name="dIdV_map",    axes=[...as above...], end={"V_g": 0}, plot_x="V_g", lockin="dIdV"),
-#
-# A loop: one dI/dV map per excitation amplitude (three measurements, three datasets; the value is in the name):
-#     *[Sweep(name=f"dIdV_map_{a * 1e6:g}uV",
-#             axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)), Axis(control="V_sd", values=lin(-1.2e-3, 0.8e-3, 21))],
-#             end={"V_g": 0}, plot_x="V_g", lockin={"preset": "dIdV", "amplitude": a})
-#       for a in (10e-6, 20e-6, 50e-6)],
-#
-# Gate traces at a series of fields (the magnet: outer axis only). pause: s after every field step (fridge
-# heating); first_wait: extra s after the ramp to the first field. The field only goes to its end value if
-# the run completes; otherwise the magnet is held where it is.
-#     Sweep(name="gate_trace_vs_field",
-#           axes=[Axis(control="field_z", values=lin(-0.1, 0.1, 401), pause=5, first_wait=0),
-#                 Axis(control="V_g", values=lin(2.8, 2.9, 2001))],
-#           hold={"V_sd": 5e-6}, end={"V_g": 2.8, "field_z": 0.0}, plot_x="V_g"),
-#
-# PULSES: any measurement can play a pulse from `pulses` (above) on the gate, only during that measurement.
-# Look at it first:  python preview_pulse.py square.  The pre-flight checks the gate limits with the pulse on.
-#
-# Calibrating the line: a square of height dV splits a Coulomb peak into two peaks dV apart in V_g. That
-# measures the pulse AT THE GATE (attenuation and the open end's x2), with no lever arm involved.
-#     Sweep(name="peak_split", axes=[Axis(control="V_g", values=lin(2.30, 2.40, 401))],
-#           hold={"V_sd": 50e-6}, end={"V_g": 2.30}, pulse="square"),
-#
-# An IV sweep with the pulse on:
-#     Sweep(name="IV_pulsed", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
-#           hold={"V_g": 2.35}, end={"V_g": 2.35}, pulse="square"),
-#
-# A charge stability map with the pulse on (with a square, the diamonds appear twice, dV apart in V_g):
-#     Sweep(name="charge_stability_pulsed",
-#           axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)),
-#                 Axis(control="V_sd", values=lin(-1.2e-3, 0.8e-3, 21))],
-#           end={"V_g": 0}, plot_x="V_g", lockin="dIdV", pulse="square"),
-#
-# Sweeping a pulse's settings: an axis on pulse.<setting>, with the names written in the pulse (high, t_high,
-# read.level, frequency...: pulses/settings.py). At each new value the pulse is replaced while it plays; on an
-# inner axis that means an upload at every point (about 0.1-0.6 s). To see one value first:
-#   python preview_pulse.py square --set high=8e-3
-#
-# The split against the pulse height (outer), across a Coulomb peak (inner): the peaks move apart linearly.
-#     Sweep(name="split_vs_height",
-#           axes=[Axis(control="pulse.high", values=lin(0, 10e-3, 11)),
-#                 Axis(control="V_g", values=lin(2.30, 2.40, 401))],
-#           hold={"V_sd": 50e-6}, end={"V_g": 2.30}, pulse="square", plot_x="V_g"),
-#
-# The line's gain against frequency: a function-generator sine at each frequency (outer). The two maxima stay
-# vpp apart wherever the line is as described in awg_lines.
-#     Sweep(name="line_gain",
-#           axes=[Axis(control="pulse.frequency", values=log(100e3, 10e6, 9)),
-#                 Axis(control="V_g", values=lin(2.30, 2.40, 401))],
-#           hold={"V_sd": 50e-6}, end={"V_g": 2.30}, pulse="sine", plot_x="V_g"),
+# In examples/ (each one is checked by the tests, so it is valid as written):
+#   examples/basic_sweeps.py   IV sweeps (also there and back), gate traces, a DC current measurement
+#   examples/maps.py           charge stability (also zigzag), a current map then a dI/dV map, a loop over amplitudes
+#   examples/magnet.py         gate traces and IV sweeps against field
+#   examples/pulses.py         a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and
+#                              map, sweeping a pulse's height or frequency
+# How to write a measurement: docs/running_measurements.md (one folder up); pulses: docs/pulses.md.
 
 
 # =======================

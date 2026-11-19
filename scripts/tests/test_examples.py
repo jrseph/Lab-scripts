@@ -1,0 +1,61 @@
+"""
+The examples in scripts/examples/ are valid as written: every measurement in every example file passes the
+pre-flight check with main.py's settings (wiring, lock-in settings and presets, limits, magnet, pulses and
+the AWG line). No instruments needed.
+
+Run from the scripts folder:      python tests/test_examples.py
+
+If one of these fails after changing main.py (e.g. a preset or a pulse was renamed, or a limit tightened),
+update the example to match.
+"""
+
+import glob
+import importlib
+import os
+
+import helpers  # noqa: F401  (sets up the import path)
+from helpers import SCRIPTS, run_tests
+
+from config.settings import magnet_settings, resolve_settings  # noqa: E402
+from config.user_config import UserConfig  # noqa: E402
+from config.wiring import resolve_wiring  # noqa: E402
+from engine.preflight import format_preflight, preflight_queue  # noqa: E402
+
+FILES = sorted(os.path.splitext(os.path.basename(path))[0]
+               for path in glob.glob(os.path.join(SCRIPTS, "examples", "*.py")) if not path.endswith("__init__.py"))
+
+
+def check(module_name: str):
+    import main
+    module = importlib.import_module(f"examples.{module_name}")
+    sweeps = module.EXAMPLES
+    settings = resolve_settings([s.lockin for s in sweeps], lockin=main.lockin, lockin_presets=main.lockin_presets)
+    reports = preflight_queue(sweeps, wiring=resolve_wiring(main.wiring, main.dividers, main.amp_sensitivity),
+                              config=[UserConfig(mfli=s.config, mips=magnet_settings(main.magnet_setup))
+                                      for s in settings],
+                              voltage_steps=main.voltage_steps, device_limits=main.device_limits,
+                              pulses=main.pulses, awg_lines=main.awg_lines)
+    return sweeps, reports
+
+
+def test_there_are_examples_of_each_kind():
+    assert FILES == ["basic_sweeps", "magnet", "maps", "pulses"], FILES
+
+
+def test_every_example_passes_the_pre_flight_check():
+    for name in FILES:
+        sweeps, reports = check(name)
+        assert sweeps, f"examples/{name}.py has no EXAMPLES"
+        assert all(r.ok for r in reports), f"examples/{name}.py:\n{format_preflight(reports)}"
+        print(f"   examples/{name}.py: {len(sweeps)} measurements, all valid")
+
+
+def test_the_examples_use_what_they_say():
+    _, magnet = check("magnet")
+    assert all("mips" in r.instruments for r in magnet), "the magnet examples sweep the field"
+    _, pulses = check("pulses")
+    assert all("awg" in r.instruments for r in pulses) and [r.swept is not None for r in pulses][-2:] == [True, True]
+
+
+if __name__ == "__main__":
+    run_tests(globals())

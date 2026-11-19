@@ -106,7 +106,7 @@ needed, would be an add-on that changes the waveform before upload.
 
 ## What a description looks like
 
-As built (more examples in `main.py`):
+As built (more examples in `scripts/examples/`):
 
 ```python
 iv = Sweep(
