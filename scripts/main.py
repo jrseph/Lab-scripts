@@ -69,6 +69,19 @@ dividers = {"sigout": 1000}
 # preamp gain. (Only used when the lock-in reads sigin; with currin the MFLI measures the current itself.)
 amp_sensitivity = 1e-7
 
+# Fast lines from the AWG (for pulses): which channel adds onto which gate, and what is in between.
+# The gate's DC still comes from its auxout, through the bias tee's resistor. Details: pulses/lines.py.
+#   tee_tau   the bias tee's R*C in s (QBoard: 50 kOhm x 22 nF = 1.1 ms); None if there is no tee
+#   cable     coax + attenuators, measured INTO 50 OHM (e.g. a scope at the bottom of the coax), one of:
+#               {"attenuation_dB": 13}                          flat
+#               {"attenuation_dB": 13, "f_3dB": 300e6}          plus a roll-off
+#               {"file": [r"C:\...\1MHz_10MHz_bode.csv", ...]}  measured Bode files (freq_hz, gain_db)
+#   The gate is an open end, so it sees TWICE the voltage into 50 ohm (add "open_end": False if terminated).
+# Not used by any measurement yet: pulses in measurements are still to come.
+awg_lines = {
+    1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}},   # SET FOR YOUR LINE
+}
+
 
 # ============================== SETUP ==============================
 magnet_setup = {

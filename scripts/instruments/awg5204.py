@@ -35,10 +35,13 @@ import numpy as np
 from qcodes import validators as vals
 from qcodes.instrument_drivers.tektronix.AWG70000A import TektronixAWG70000Base
 
+CHANNELS = 4
 MAX_VPP = 0.75       # V peak-to-peak into 50 ohm: the DC High BW output's maximum
 MIN_VPP = 0.25       # V peak-to-peak: the smallest channel amplitude the QCoDeS driver accepts
 MIN_SAMPLES = 2400   # the smallest waveform the AWG accepts (the driver refuses shorter ones)
 RESOLUTION = 14      # bits: 14 leaves room for 2 markers per channel (16 bits would leave none)
+MIN_SAMPLE_RATE = 1.49e3    # Sa/s: the QCoDeS driver's range for this family. (The AWG itself may go
+MAX_SAMPLE_RATE = 2.5e9     # higher with its sample-rate option, but the driver refuses it.)
 
 
 def as_5208(idn: dict) -> dict:
@@ -58,11 +61,11 @@ class AWG5204(TektronixAWG70000Base):
 
     def __init__(self, name: str, address: str,
                  wfmx_folder: str = "\\Users\\tek_local_admin\\Documents\\WFMX_files", **kwargs):
-        super().__init__(name, address, num_channels=4, **kwargs)   # asks *IDN? through get_idn() below
+        super().__init__(name, address, num_channels=CHANNELS, **kwargs)   # asks *IDN? through get_idn() below
         self.wfmxFileFolder = wfmx_folder
         self._folders_checked = set()
 
-        for n in range(1, 5):
+        for n in range(1, CHANNELS + 1):
             channel = self.submodules[f"ch{n}"]
             # Into 50 ohm. DC High BW output: 0.25 (driver minimum) to 0.75 Vpp
             channel.awg_amplitude.vals = vals.Numbers(MIN_VPP, MAX_VPP)

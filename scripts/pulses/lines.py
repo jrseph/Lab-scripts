@@ -73,6 +73,8 @@ from typing import Optional, Union
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
+from core.utils import si
+
 _SCRIPTS_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False)    # misspelt settings, NaN and inf are refused
 NO_READING = 1e30      # Tektronix scopes give 9.91e37 when they have no reading
@@ -163,6 +165,17 @@ class Cable(BaseModel):
             return magnitude.astype(complex)                # flat: no phase at all
         return _minimum_phase(magnitude)
 
+    def describe(self) -> str:
+        """e.g. "13 dB, flat", or "measured (3 files, 1.05 MHz to 1 GHz), 13.41 dB at low frequencies"."""
+        if self._table is not None:
+            files = [self.file] if isinstance(self.file, str) else list(self.file or [])
+            f = self._table[0]
+            return (f"measured ({len(files)} file{'s' if len(files) > 1 else ''}, {si(f[0], 'Hz')} to "
+                    f"{si(f[-1], 'Hz')}), {-20 * np.log10(self.gain):.2f} dB at low frequencies")
+        if self.f_3dB is None:
+            return f"{self.attenuation_dB:g} dB, flat"
+        return f"{self.attenuation_dB:g} dB, rolling off from {si(self.f_3dB, 'Hz')} (one pole)"
+
 
 @dataclass
 class Compensated:
@@ -206,6 +219,20 @@ class Line(BaseModel):
     @property
     def blocks_dc(self) -> bool:
         return self.tee_tau is not None
+
+    def gain_at(self, frequency: float) -> float:
+        """|V at the gate / V at the AWG| for a sine of this frequency (Hz), through the whole line."""
+        gain = (2.0 if self.open_end else 1.0) * float(self.cable.magnitude([frequency])[0])
+        if self.tee_tau is not None:
+            x = 2 * np.pi * frequency * self.tee_tau
+            gain *= x / np.sqrt(1 + x ** 2)
+        return gain
+
+    def describe(self) -> str:
+        """e.g. "cable 13 dB, flat; open end (x2); bias tee tau = 1.1 ms. Gain to the gate 0.4477 V/V"."""
+        tee = f"bias tee tau = {si(self.tee_tau, 's')}" if self.tee_tau is not None else "no bias tee"
+        end = "open end (x2)" if self.open_end else "50 ohm end"
+        return f"cable {self.cable.describe()}; {end}; {tee}. Gain to the gate {self.gain:.4g} V/V"
 
     def _tee(self, n: int, sample_rate: float) -> np.ndarray:
         if self.tee_tau is None:

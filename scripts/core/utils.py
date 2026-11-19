@@ -1,10 +1,20 @@
 """
-Helpers for building sweep arrays (setpoints) for measurements.
+Helpers for building sweep arrays (setpoints) for measurements, and for showing numbers in messages.
 """
 
 from typing import Sequence
 
 import numpy as np
+
+
+def si(value: float, unit: str, digits: int = 4) -> str:
+    """A number with an SI prefix, for messages: si(2e-5, "s") -> "20 us", si(1e8, "Sa/s") -> "100 MSa/s"."""
+    if value == 0 or not np.isfinite(value):
+        return f"{value:g} {unit}"
+    for scale, prefix in ((1e9, "G"), (1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "u"), (1e-9, "n")):
+        if abs(value) >= scale * 0.9999995:
+            return f"{value / scale:.{digits}g} {prefix}{unit}"
+    return f"{value / 1e-12:.{digits}g} p{unit}"
 
 
 def lin(start: float, stop: float, num_points: int) -> np.ndarray:

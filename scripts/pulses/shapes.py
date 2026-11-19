@@ -30,11 +30,12 @@ THE SHAPES
               peaks vpp apart in gate voltage, a sine two maxima about vpp apart.
 
 WHAT THE NUMBERS MEAN
-  - Volts AT THE GATE, ON TOP OF its DC voltage (the auxout, through the bias tee's resistor).
-    Through the tee the AVERAGE of a waveform never arrives: the pulse arrives centred on the DC value,
-    unless the DC voltage is moved by that average (pulses/lines.py: dc_shift). What the AWG must play
-    for the gate to see this (attenuation, the open end, the tee's compensation) is worked out from
-    the line, not here: a shape knows nothing about the line.
+  - Volts AT THE GATE, ON TOP OF its DC voltage V_g (the auxout, through the bias tee's resistor).
+    Through the tee the AVERAGE of a waveform never arrives, so by default (dc_shift=False) the pulse
+    arrives centred on V_g. dc_shift=True moves the auxout by that average instead, so the gate sees
+    the levels as written, on top of V_g (see pulses/for_awg.py). What the AWG must play for the gate
+    to see this (attenuation, the open end, the tee's compensation) is worked out from the line, not
+    here: a shape knows nothing about the line.
   - A pattern REPEATS continuously: the steps in order, then back to the first.
   - The sample rate is yours to choose, and the code checks it. It sets the timing resolution (every
     step starts and ends on a sample, 1 / sample_rate apart) and the size of the waveform (period x
@@ -61,6 +62,8 @@ from typing import Annotated, Literal, Optional, Union
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from core.utils import si
 
 MIN_SAMPLES_PER_STEP = 20        # fewer: a warning (rounding to whole samples then changes a step by > 2.5 %)
 LARGE_PATTERN = 10_000_000       # samples in one period; more: a warning (slow to upload and to compensate)
@@ -111,27 +114,28 @@ class Pattern:
         """s, the time of each sample from the start of the period (e.g. for plotting)."""
         return np.arange(self.samples) / self.sample_rate
 
-    def describe(self) -> str:
+    def describe(self, show_warnings: bool = True) -> str:
         """The pattern as it will be played: each step's level and duration, the markers, any warnings."""
         sr = self.sample_rate
-        lines = [f"One period: {_si(self.period, 's')} = {self.samples:,} samples at {_si(sr, 'Sa/s')} "
-                 f"(one sample every {_si(1 / sr, 's')})"]
+        lines = [f"One period: {si(self.period, 's')} = {self.samples:,} samples at {si(sr, 'Sa/s')} "
+                 f"(one sample every {si(1 / sr, 's')})"]
         if self.segments:
             rows = [("step", "level at the gate", "duration")]
             for s in self.segments:
-                level = _si(s.start, "V") if s.start == s.stop else f"{_si(s.start, 'V')} -> {_si(s.stop, 'V')}"
-                duration = _si(s.duration, "s", 6)
+                level = si(s.start, "V") if s.start == s.stop else f"{si(s.start, 'V')} -> {si(s.stop, 'V')}"
+                duration = si(s.duration, "s", 6)
                 if abs(s.duration - s.asked) > 1e-9 * s.asked:
-                    duration += f" (asked {_si(s.asked, 's', 6)})"
+                    duration += f" (asked {si(s.asked, 's', 6)})"
                 rows.append((s.name, level, duration))
             name_width, level_width = (max(len(row[i]) for row in rows) for i in (0, 1))
             lines += [f"  {a:<{name_width}}  {b:<{level_width}}  {c}" for a, b, c in rows]
         else:
-            lines.append(f"Your samples ({self.source}): from {_si(float(self.gate_wave.min()), 'V')} to "
-                         f"{_si(float(self.gate_wave.max()), 'V')} at the gate")
+            lines.append(f"Your samples ({self.source}): from {si(float(self.gate_wave.min()), 'V')} to "
+                         f"{si(float(self.gate_wave.max()), 'V')} at the gate")
         lines.append(f"Marker 1: {_marker_text(self.marker1, sr)}")
         lines.append(f"Marker 2: {_marker_text(self.marker2, sr)}")
-        lines += [f"WARNING  {w}" for w in self.warnings]
+        if show_warnings:
+            lines += [f"WARNING  {w}" for w in self.warnings]
         return "\n".join(lines)
 
 
@@ -170,6 +174,7 @@ class _Steps(BaseModel):
     marker_lead: float = Field(0.0, ge=0)       # s: marker 1 rises this long BEFORE that step starts
     marker2_on: Optional[str] = None            # the same for marker 2
     marker2_lead: float = Field(0.0, ge=0)
+    dc_shift: bool = False                      # True: move the gate's DC by the average (see the module docstring)
 
     def step_names(self) -> list[str]:
         raise NotImplementedError
@@ -189,17 +194,17 @@ class _Steps(BaseModel):
 
     def _shared(self) -> dict:
         return dict(sample_rate=self.sample_rate, marker_on=self.marker_on, marker_lead=self.marker_lead,
-                    marker2_on=self.marker2_on, marker2_lead=self.marker2_lead)
+                    marker2_on=self.marker2_on, marker2_lead=self.marker2_lead, dc_shift=self.dc_shift)
 
     def build(self) -> Pattern:
         """One period, sampled. Raises ValueError if a step is shorter than half a sample."""
         levels = self.as_levels()
         sr = levels.sample_rate
         counts = [int(round(step.duration * sr)) for step in levels.steps]
-        empty = [f"'{step.name}' ({_si(step.duration, 's')})" for step, n in zip(levels.steps, counts) if n == 0]
+        empty = [f"'{step.name}' ({si(step.duration, 's')})" for step, n in zip(levels.steps, counts) if n == 0]
         if empty:
-            raise ValueError(f"Shorter than half a sample at {_si(sr, 'Sa/s')} (one sample every "
-                             f"{_si(1 / sr, 's')}): {', '.join(empty)}. Use a higher sample rate.")
+            raise ValueError(f"Shorter than half a sample at {si(sr, 'Sa/s')} (one sample every "
+                             f"{si(1 / sr, 's')}): {', '.join(empty)}. Use a higher sample rate.")
 
         wave, segments, first = np.empty(sum(counts)), [], 0
         for step, n in zip(levels.steps, counts):
@@ -208,7 +213,7 @@ class _Steps(BaseModel):
                                     duration=n / sr, asked=step.duration))
             first += n
 
-        warnings = [f"Step '{s.name}' is only {s.samples} samples ({_si(s.duration, 's')} at {_si(sr, 'Sa/s')}): "
+        warnings = [f"Step '{s.name}' is only {s.samples} samples ({si(s.duration, 's')} at {si(sr, 'Sa/s')}): "
                     f"rounding to whole samples can change its duration by up to {50 / s.samples:.2g} %. "
                     f"A higher sample rate gives finer timing."
                     for s in segments if s.samples < MIN_SAMPLES_PER_STEP]
@@ -304,6 +309,7 @@ class Samples(BaseModel):
     marker1: Optional[np.ndarray] = None    # 0 or 1 for each sample (None: always low)
     marker2: Optional[np.ndarray] = None
     source: str = "an array"                # where the samples came from (shown by describe())
+    dc_shift: bool = False                  # True: move the gate's DC by the average (see the module docstring)
 
     @field_validator("volts", mode="before")
     @classmethod
@@ -396,12 +402,12 @@ class FGen(BaseModel):
     def _below_the_maximum(self):
         top = FGEN_MAX_FREQUENCY[self.shape]
         if self.frequency > top:
-            raise ValueError(f"The AWG's function generator makes a {self.shape} up to {_si(top, 'Hz')}, "
-                             f"not {_si(self.frequency, 'Hz')}")
+            raise ValueError(f"The AWG's function generator makes a {self.shape} up to {si(top, 'Hz')}, "
+                             f"not {si(self.frequency, 'Hz')}")
         return self
 
     def describe(self) -> str:
-        return (f"Function generator: {self.shape}, {_si(self.frequency, 'Hz')}, {_si(self.vpp, 'V')} "
+        return (f"Function generator: {self.shape}, {si(self.frequency, 'Hz')}, {si(self.vpp, 'V')} "
                 f"peak-to-peak at the gate, phase {self.phase:g} deg. Not compensated for the bias tee.")
 
 
@@ -423,7 +429,7 @@ def _marker(segments: list[Segment], total: int, sample_rate: float, on: Optiona
     step = next(s for s in segments if s.name == on)       # the name was checked when the shape was made
     early = int(round(lead * sample_rate))
     if early + step.samples >= total:
-        raise ValueError(f"{label}: step '{on}' with a lead of {_si(lead, 's')} covers the whole period, so the "
+        raise ValueError(f"{label}: step '{on}' with a lead of {si(lead, 's')} covers the whole period, so the "
                          f"marker would never go low and there would be no edge to trigger on. Use a shorter lead.")
     marker[np.arange(step.first - early, step.first + step.samples) % total] = 1
     return marker
@@ -442,28 +448,18 @@ def _marker_text(marker: np.ndarray, sample_rate: float) -> str:
     for rise in rises:
         later = falls[falls > rise]
         if later.size:
-            fall = _si(later[0] / sample_rate, "s")
+            fall = si(later[0] / sample_rate, "s")
         elif falls[0] == 0:
-            fall = _si(marker.size / sample_rate, "s")            # at the end of the period
+            fall = si(marker.size / sample_rate, "s")            # at the end of the period
         else:
-            fall = f"{_si(falls[0] / sample_rate, 's')} (in the next period)"
-        parts.append(f"rises at {_si(rise / sample_rate, 's')}, falls at {fall}")
+            fall = f"{si(falls[0] / sample_rate, 's')} (in the next period)"
+        parts.append(f"rises at {si(rise / sample_rate, 's')}, falls at {fall}")
     return "; ".join(parts)
 
 
 def _size_warnings(samples: int, sample_rate: float) -> list[str]:
     if samples <= LARGE_PATTERN:
         return []
-    return [f"One period is {samples:,} samples ({_si(samples / sample_rate, 's')} at {_si(sample_rate, 'Sa/s')}): "
+    return [f"One period is {samples:,} samples ({si(samples / sample_rate, 's')} at {si(sample_rate, 'Sa/s')}): "
             f"large waveforms are slower to upload (on this AWG: under 1 s for a million samples) and to "
             f"compensate. A lower sample rate, if the shortest step allows it, makes it smaller."]
-
-
-def _si(value: float, unit: str, digits: int = 4) -> str:
-    """A number with an SI prefix: _si(2e-5, "s") -> "20 us", _si(1e8, "Sa/s") -> "100 MSa/s"."""
-    if value == 0 or not np.isfinite(value):
-        return f"{value:g} {unit}"
-    for scale, prefix in ((1e9, "G"), (1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "u"), (1e-9, "n")):
-        if abs(value) >= scale * 0.9999995:
-            return f"{value / scale:.{digits}g} {prefix}{unit}"
-    return f"{value / 1e-12:.{digits}g} p{unit}"
