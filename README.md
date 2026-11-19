@@ -26,6 +26,7 @@ a run ends.
 | [docs/hardware_notes.md](docs/hardware_notes.md) | Known issues (the edited iPS driver, the AWG5204), and what has been checked on hardware |
 | [docs/lab_test_plan_round2.md](docs/lab_test_plan_round2.md) | The checklist for what is still to check on the real setup |
 | [docs/design.md](docs/design.md) | How the code is designed, the decisions taken, and what is planned |
+| [docs/design_time_resolved.md](docs/design_time_resolved.md) | The plan for time-resolved acquisition (single-shot readout), for review |
 
 The details of each module are in its docstring (the text at the top of each `.py` file).
 
