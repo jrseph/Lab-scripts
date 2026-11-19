@@ -207,16 +207,16 @@ Checked on hardware (November 2026, dummy device)
 - The AWG: levels right (peak-to-peak within 1%; offsets of a few mV), output path DCHB, uploads well under
   1 s for up to a million samples over Ethernet.
 
-Still to be checked on hardware
--------------------------------
-- The magnet (stage 6 of docs/lab_test_plan.md), and a long unattended run (stage 8).
-- The changes made after the first lab test (see "Re-check after the fixes" in docs/lab_test_plan.md),
-  in particular: the AWG creating its waveform folder (MMEMory:MDIRectory), and Aux In 1 being read from
-  the demodulator sample ('auxin0') when the 'add' setting has to change with the sigout on.
-- Pulses in measurements (stage 9 of docs/lab_test_plan.md, on the bench): the order on a scope, replacing
-  a waveform by name on the AWG (WLISt:WAVeform:DELete), the function generator reporting 'Running' after
-  Play, the step on the gate when the AWG output is switched, and a swept setting: that the AWG keeps
-  running when a channel is switched to another waveform while it plays.
+Still to be checked on hardware (all in docs/lab_test_plan_round2.md)
+-------------------------------------------------------------------
+- The changes made after the first lab test, and the console and log file (part A), in particular: the
+  AWG creating its waveform folder (MMEMory:MDIRectory), and Aux In 1 being read from the demodulator
+  sample ('auxin0') when the 'add' setting has to change with the sigout on.
+- The magnet (part B), and a long unattended run (part D).
+- Pulses in measurements (part C, on the bench): the order on a scope, replacing a waveform by name on
+  the AWG (WLISt:WAVeform:DELete), the function generator reporting 'Running' after Play, the step on the
+  gate when the AWG output is switched, and a swept setting: that the AWG keeps running when a channel is
+  switched to another waveform while it plays.
 - pulses/lines.py assumes the gate end of a fast line is an open circuit (twice the 50 ohm voltage):
-  check that a square pulse of height V splits a Coulomb peak by V (stage 10).
+  check that a square pulse of height V splits a Coulomb peak by V (part E).
 - Once the engine is trusted: delete main_classic.py and the scripts in measurements/ it uses.

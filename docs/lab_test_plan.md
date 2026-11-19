@@ -1,5 +1,8 @@
 # Lab test plan: checking the new code on the real setup
 
+> **Round 1** (November 2026; done except Stages 6, 8, 9 and 10). What is still to check, including those
+> stages and everything built since, is in **[lab_test_plan_round2.md](lab_test_plan_round2.md)**.
+
 ## Re-check after the fixes (from the first lab test, November 2026)
 
 Quick checks of what changed, on the dummy device. The stages below are the full plan.
