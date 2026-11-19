@@ -15,52 +15,14 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))   # the scripts folder
+sys.path.insert(0, HERE)                    # this folder (fake_awg.py)
 
 from qcodes.instrument_drivers.tektronix.AWG70000A import TektronixAWG70000Base  # noqa: E402
+from fake_awg import FakeAWG  # noqa: E402
 from instruments.awg5204 import (MAX_VPP, MIN_VPP, MIN_SAMPLES, as_5208, choose_amplitude,  # noqa: E402
                                  upload_waveform)
-
-
-class FakeChannel:
-    def __init__(self, awg):
-        self.awg, self.waveform, self.amplitude, self.res, self.off = awg, None, 0.5, 16, 0.0
-    def resolution(self, v=None):
-        if v is None: return self.res
-        self.res = v; self.awg.log.append(("resolution", v))
-    def setWaveform(self, name):
-        assert name in self.awg.loaded, f"{name} was never loaded"
-        self.waveform = name; self.awg.log.append(("setWaveform", name))
-    def awg_amplitude(self, v=None):
-        if v is None: return self.amplitude
-        self.amplitude = v; self.awg.log.append(("awg_amplitude", v))
-    def offset(self, v=None):
-        if v is None: return self.off
-        self.off = v
-
-
-class FakeAWG:
-    makeWFMXFile = staticmethod(TektronixAWG70000Base.makeWFMXFile)   # the real driver code builds the file
-
-    def __init__(self, fail_send=False):
-        self.log, self.files, self.loaded, self._timeout, self.fail_send = [], {}, set(), 10.0, fail_send
-        self.wfmxFileFolder = "\\Users\\test"
-        self.submodules = {f"ch{n}": FakeChannel(self) for n in range(1, 5)}
-        self.sr = None
-    def mode(self, v=None): self.log.append(("mode", v))
-    def timeout(self, v=None):
-        if v is None: return self._timeout
-        self._timeout = v; self.log.append(("timeout", v))
-    def sendWFMXFile(self, data, filename, path):
-        if self.fail_send: raise TimeoutError("simulated VISA timeout")
-        self.files[filename] = data; self.log.append(("send", filename))
-    def wait_for_operation_to_complete(self): self.log.append(("*OPC?", None))
-    def ensure_folder(self, folder): self.log.append(("folder", folder))
-    def loadWFMXFile(self, filename, path):
-        self.loaded.add(filename[:-5]); self.log.append(("load", filename))
-    def sample_rate(self, v=None):
-        if v is None: return self.sr
-        self.sr = v; self.log.append(("sample_rate", v))
 
 
 def played_volts(awg, channel=1):
@@ -147,6 +109,16 @@ def test_order_of_commands_and_timeout_restored():
         pass
     assert failing._timeout == 10.0, "the VISA timeout must be put back even when the upload fails"
     assert "awg_amplitude" not in [s for s, _ in failing.log], "nothing is set on the channel after a failed upload"
+
+
+def test_uploading_again_replaces_the_old_copy():
+    awg = FakeAWG()
+    upload_waveform(awg, 1, square(0, 0.1), 10e6, name="lab_square")
+    upload_waveform(awg, 1, square(0, 0.2), 10e6, name="lab_square")
+    assert ("write", 'WLISt:WAVeform:DELete "lab_square"') in awg.log
+    deleted = awg.log.index(("write", 'WLISt:WAVeform:DELete "lab_square"'))
+    assert [s for s, _ in awg.log[deleted:]][:2] == ["write", "load"], "deleted just before loading the new one"
+    assert awg.waveformList == ["lab_square"] and np.allclose(played_volts(awg)[0], square(0, 0.2), atol=1e-9)
 
 
 def test_mistakes_are_refused_with_a_reason():

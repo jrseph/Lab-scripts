@@ -11,8 +11,8 @@ Checked:
     (the pulse is off by then);
   - mistakes (an unknown pulse, no line to the gate, a broken line, a pulse the AWG can't play) are
     reported together with everything else;
-  - the confirmation screen has one line per pulse;
-  - until the engine plays pulses, a pulsed measurement can't run: the pre-flight and the engine refuse it.
+  - the confirmation screen has one line per pulse.
+(The engine playing the pulse: tests/test_pulse_engine.py.)
 """
 
 import helpers  # noqa: F401  (sets up the import path)
@@ -23,8 +23,8 @@ from config.user_config import UserConfig  # noqa: E402
 from config.wiring import resolve_wiring  # noqa: E402
 from core.utils import lin  # noqa: E402
 from engine.confirmation import confirmation_text  # noqa: E402
-from engine.preflight import NOT_PLAYED_YET, preflight, preflight_queue  # noqa: E402
-from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
+from engine.preflight import preflight, preflight_queue  # noqa: E402
+from engine.sweep import Axis, Sweep  # noqa: E402
 from pulses.shapes import FGen, TwoLevel  # noqa: E402
 
 STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
@@ -52,23 +52,23 @@ def test_a_pulse_works_with_any_sweep():
                  end={"V_g": 0.3}, pulse="square")
     for sweep in (gate_sweep, bias_sweep(), both):
         report = check(sweep)
-        assert report.problems == [NOT_PLAYED_YET], report.problems
+        assert report.problems == [], report.problems
         assert "awg" in report.instruments and report.pulse is not None and report.pulse.channel == 1
         assert report.seconds["AWG"] > 10 * 1.1e-3, "the upload, and 10 tau of settling"
         assert sweep.dataset_name().endswith(", pulse square"), sweep.dataset_name()
     plain = check(Sweep(name="iv", axes=[Axis(control="V_sd", values=BIAS)], hold={"V_g": 0.3}, end={"V_g": 0.3}))
     assert plain.ok and "awg" not in plain.instruments and plain.pulse is None and "AWG" not in plain.seconds
     fgen = check(bias_sweep(pulse="sine"))
-    assert fgen.problems == [NOT_PLAYED_YET] and fgen.pulse.mode == "fgen"
+    assert fgen.problems == [] and fgen.pulse.mode == "fgen"
 
 
 def test_the_gate_limits_count_the_pulse_while_it_is_on():
     plan = check(bias_sweep()).pulse                            # V_g -/+ 2.5 mV, and a little when switched
     top = LIMITS["V_g"][1] - plan.gate_high - plan.switching_margin        # the highest V_g that fits
-    assert check(bias_sweep(gate=top - 1e-6)).problems == [NOT_PLAYED_YET]
+    assert check(bias_sweep(gate=top - 1e-6)).problems == []
     too_high = check(bias_sweep(gate=top + 1e-4))
     assert len(too_high.problems) == 1 and "Pulse 'square': with it on, the gate goes from" in too_high.problems[0]
-    assert check(bias_sweep(end=LIMITS["V_g"][1])).problems == [NOT_PLAYED_YET], "the end value is reached with it off"
+    assert check(bias_sweep(end=LIMITS["V_g"][1])).problems == [], "the end value is reached with it off"
 
 
 def test_pulse_mistakes_are_reported_with_everything_else():
@@ -83,7 +83,6 @@ def test_pulse_mistakes_are_reported_with_everything_else():
                     end={"V_g": 0.3}, pulse="nope")
     problems = check(several).problems
     assert len(problems) >= 2 and any("no pulse called 'nope'" in p for p in problems), problems
-    assert not any(p == NOT_PLAYED_YET for p in problems), "it only adds that when nothing else is wrong"
 
 
 def test_the_confirmation_screen_shows_each_pulse():
@@ -101,15 +100,6 @@ def test_the_confirmation_screen_shows_each_pulse():
             "    2. 'square', AWG channel 1 -> V_g: V_g - 2.5 mV to V_g + 2.5 mV, period 100 us, dc_shift off; "
             "AWG 11.42 mVpp at 10 MSa/s") in text
 
-
-def test_until_the_engine_plays_pulses_it_refuses_them():
-    try:
-        run_sweep(None, None, bias_sweep(), voltage_steps=STEPS, extra_metadata={}, config=fixed_config(),
-                  wiring=STANDARD)
-    except NotImplementedError as e:
-        assert "playing pulses isn't built yet" in str(e)
-    else:
-        raise AssertionError("a pulsed measurement was run without its pulse")
 
 
 if __name__ == "__main__":

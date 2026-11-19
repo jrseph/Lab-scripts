@@ -66,22 +66,26 @@ PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, w
     - The pre-flight check works out what the AWG plays (pulses/for_awg.py) and checks it, including the
       gate limits with the pulse on: V_g plus the pulse's highest and lowest points.
     - V_g in the data is the value written here. With the pulse's dc_shift on, the auxout is at V_g plus
-      the shift (in the metadata).
-    (Being built: the checks are in place; the engine doesn't play pulses yet.)
+      the shift (in the metadata, with everything needed to make the pulse again).
+    - The AWG output is switched only while the bias is at 0 V and off (see the order of events below), and
+      it must be off when the measurement starts. The AWG side is pulses/player.py.
 
 SO FAR these give the same instrument commands and data as measurements/gate_trace.py, IV_sweep.py,
 charge_stability.py and gate_trace_as_function_of_field.py, which are kept until the engine has been
 checked on hardware. The plan for the rest is in docs/design_sweep_engine.md.
 
-Order of events in a run (the gate is always 'outside' the bias):
+Order of events in a run (the gate is always 'outside' the bias, and a pulse is between the two):
     1. checks: every bias value fits the output range; every gate value (and the end value) is within
        the gate limits; the gate isn't already outside them; every field value is within the magnet's
-       limits. Nothing has moved yet.
-    2. (field to its first value, then first_wait) -> gate to its first value -> bias output on at 0 V
-       -> bias to its first value
+       limits; (with a pulse: everything the pre-flight checks, and the AWG output is off). Nothing has
+       moved yet.
+    2. (pulse uploaded, output still off) -> (field to its first value, then first_wait) -> gate to its first
+       value (+ the DC shift) -> (AWG running, its output on, 10 tau for the tee to settle) -> bias output
+       on at 0 V -> bias to its first value
     3. the sweep: set, wait the settling time (4x before the first point of each line), read, save
-    4. always: (hold the magnet, if the run didn't complete) -> bias to 0 -> bias output off -> gate to
-       its end value -> (field to its end value, if the run completed)
+    4. always: (hold the magnet, if the run didn't complete) -> bias to 0 -> bias output off -> (AWG output
+       off, AWG stopped) -> gate to its end value (only once the AWG output is known to be off) -> (field
+       to its end value, if the run completed)
 """
 
 import logging
@@ -101,6 +105,8 @@ from core.safety import run_cleanup, ctrl_c_guard
 from measurements.instrument_helpers.mfli import MFLIReadout
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from measurements.instrument_helpers.outputs import MFLIOutputs
+from pulses.for_awg import plan_pulse
+from pulses.player import PulsePlayer
 
 # The controls a description can use, with the words used for each in progress bars and messages
 CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field"}
@@ -229,17 +235,18 @@ def run_sweep(station, exp, sweep: Sweep, *,
               extra_metadata: dict,
               config: UserConfig,
               device_limits: dict | None = None,
-              wiring: Wiring):
+              wiring: Wiring,
+              pulses: dict | None = None,
+              awg_lines: dict | None = None):
     """
     Run one Sweep (see the module docstring).
 
-    voltage_steps, device_limits, extra_metadata, config, wiring: as in main.py, the same for every measurement.
+    voltage_steps, device_limits, extra_metadata, config, wiring, pulses, awg_lines: as in main.py, the same
+    for every measurement (pulses and awg_lines are only needed if the sweep has a pulse).
     """
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
-    if sweep.pulse is not None:      # until the engine plays pulses: refuse, rather than measure without it
-        raise NotImplementedError(f"{sweep.name}: playing pulses isn't built yet. Remove pulse=... to run it.")
 
-    inner = sweep.axes[-1]                                       # the fast axis (the only one, if there is one)
+    inner = sweep.axes[-1]                                      # the fast axis (the only one, if there is one)
     outer = sweep.axes[0] if len(sweep.axes) == 2 else None       # the slow axis, if there are two
     end_gate_value = sweep.end["V_g"]
 
@@ -269,6 +276,27 @@ def run_sweep(station, exp, sweep: Sweep, *,
     bias_values = sweep.values_of("V_sd")
     outputs.V_sd.validate(float(np.min(bias_values)))
     outputs.V_sd.validate(float(np.max(bias_values)))
+
+    # --- A pulse: worked out and checked as in the pre-flight; the AWG's output must be off ---
+    player = None
+    if sweep.pulse is not None:
+        plan, problems = plan_pulse(sweep.pulse, pulses, awg_lines)
+        if plan is not None:
+            problems += plan.gate_problems(sweep.values_of("V_g"), outputs.V_g.limits)
+        if problems:
+            raise ValueError("\n".join(problems) + "\nNothing has been moved.")
+        assert plan is not None
+        awg = getattr(station, "awg", None)
+        if awg is None:
+            raise RuntimeError(f"{sweep.name} plays pulse '{sweep.pulse}', but the AWG isn't connected.")
+        player = PulsePlayer(awg, plan)
+        player.check_off()
+        if plan.dc_shift:
+            # The auxout is set to V_g + shift; V_g as written is what is saved
+            shift, gate = plan.dc_shift, outputs.V_g
+            controls["V_g"] = Parameter(name="V_g", label="Gate voltage", unit="V",
+                                        set_cmd=lambda value: gate(value + shift), get_cmd=lambda: gate() - shift)
+
     outputs.check_gate_before_start([*sweep.values_of("V_g"), end_gate_value])
 
     # --- Demodulated signal: X, Y, R, phase and I or dI/dV, all from one sample ---
@@ -305,6 +333,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         **outputs.metadata(),                    # wiring, dividers, output amplitude
         **optional_station_metadata(station),    # e.g. field_at_start (the field BEFORE any ramp), if the iPS is connected
         **(config_metadata(config, "mfli", "mips") if uses_field else config_metadata(config, "mfli")),
+        **(player.metadata() if player is not None else {}),
         **extra_metadata,
     }
 
@@ -321,6 +350,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
     run_id = None
     points_saved = 0
     try:
+        if player is not None:
+            player.load()   # the pulse onto the AWG, its output still off
         outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
 
         # The magnet first: ramp to the first field value, then let the fridge recover if asked to
@@ -330,11 +361,21 @@ def run_sweep(station, exp, sweep: Sweep, *,
             if outer.first_wait:
                 time.sleep(outer.first_wait)
 
-        # The gate is always 'outside' the bias: gate first, then bias on (at 0 V DC) and up
-        outputs.V_g(sweep.values_of("V_g")[0])
+        # The gate is always 'outside' the bias: gate first, then (the pulse on, the tee settled) the bias on
+        # (at 0 V DC) and up
+        first_gate = sweep.values_of("V_g")[0]
+        controls["V_g"](first_gate)
+        if player is not None:
+            player.switch_on()
+            time.sleep(player.settle_s)
         outputs.bias_on()
         outputs.V_sd(sweep.values_of("V_sd")[0])
-        logging.info(f"Gate to {sweep.values_of('V_g')[0]:g} V, bias output on")
+        if player is None:
+            logging.info(f"Gate to {first_gate:g} V, bias output on")
+        else:
+            shifted = f" (auxout {first_gate + player.plan.dc_shift:.6g} V)" if player.plan.dc_shift else ""
+            logging.info(f"Gate to {first_gate:g} V{shifted}, pulse '{sweep.pulse}' on (AWG channel "
+                         f"{player.plan.channel}), bias output on")
 
         with meas.run() as datasaver:
             run_id = datasaver.run_id
@@ -376,8 +417,14 @@ def run_sweep(station, exp, sweep: Sweep, *,
         #    keeps ramping on its own after Python stops, so it must be told to HOLD explicitly.
         if grpz is not None and not completed:
             cleanup_steps.append(("Hold magnet at its current field", lambda: hold_field(grpz)))
-        # 2. Always: bias to 0 -> bias output off -> gate to its end value (only once the bias is at 0)
-        cleanup_steps += outputs.safe_exit_steps(end_gate_value)
+        # 2. Always: bias to 0 -> bias output off -> (AWG output off) -> gate to its end value (only once the
+        #    bias is at 0, and the AWG output is known to be off)
+        if player is None:
+            cleanup_steps += outputs.safe_exit_steps(end_gate_value)
+        else:
+            cleanup_steps += outputs.safe_exit_steps(
+                end_gate_value, before_gate=[("Switch AWG output off and stop the AWG", player.switch_off)],
+                gate_needs=player.require_off)
         # 3. With a magnet, if the run COMPLETED: only now ramp the field to its end value. This can take
         #    minutes, so it is the one interruptible step: Ctrl+C here holds the magnet wherever it has got to.
         if grpz is not None and completed:
@@ -391,7 +438,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
             logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
                             "Ramp it manually when you are ready.")
         if not not_done:      # (anything not done has just been reported as an ERROR by run_cleanup)
-            state = f"Bias at 0 V and off, gate at {end_gate_value:g} V"
+            state = f"Bias at 0 V and off, {'AWG output off, ' if player is not None else ''}gate at {end_gate_value:g} V"
             if grpz is not None and completed:
                 state += f", field at {sweep.end['field_z']:g} T"
             if completed:

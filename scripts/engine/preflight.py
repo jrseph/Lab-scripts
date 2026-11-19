@@ -41,11 +41,9 @@ from engine.sweep import Sweep
 from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
 from measurements.instrument_helpers.mips import make_field_parameter
 from measurements.instrument_helpers.outputs import MFLIOutputs
-from pulses.for_awg import AwgPlan, for_awg, read_awg_lines
+from pulses.for_awg import AwgPlan, plan_pulse
 
 FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
-NOT_PLAYED_YET = ("The engine doesn't play pulses yet (the pulse checks above are in place; playing them is the "
-                  "next step of the work). Remove pulse=... to run this measurement.")
 
 
 class _NoInstrument:
@@ -164,36 +162,16 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
         return report
 
     report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse)
-    if sweep.pulse is not None:
-        report.problems.append(NOT_PLAYED_YET)
     return report
 
 
 def _pulse_plan(name: str, pulses: dict | None, awg_lines: dict | None, report: Preflight) -> AwgPlan | None:
-    """The pulse `name` from main.py, worked out for the AWG channel connected to the gate. Its problems and
-    warnings go into the report; None if it can't be worked out at all."""
-    if not pulses or name not in pulses:
-        report.problems.append(f"There is no pulse called '{name}' in main.py's `pulses` "
-                               f"(it has: {', '.join(pulses or {}) or 'none'}).")
-        return None
-    try:
-        lines = read_awg_lines(awg_lines or {})
-    except ValueError as e:
-        report.problems.append(str(e))
-        return None
-    channels = [channel for channel, line in lines.items() if line.gate == "V_g"]
-    if len(channels) != 1:
-        report.problems.append("awg_lines in main.py has no AWG channel connected to V_g." if not channels else
-                               f"awg_lines connects channels {', '.join(map(str, channels))} to V_g: only one can "
-                               f"play a pulse on it, for now.")
-        return None
-    try:
-        plan = for_awg(pulses[name], lines[channels[0]], channel=channels[0], name=name)
-    except TypeError as e:
-        report.problems.append(f"pulses['{name}'] in main.py: {e}")
-        return None
-    report.problems += [f"Pulse '{name}': {problem}" for problem in plan.problems]
-    report.warnings += [f"Pulse '{name}': {warning}" for warning in plan.warnings]
+    """The pulse `name` from main.py, worked out for the AWG channel connected to the gate (the same way the
+    engine does it). Its problems and warnings go into the report; None if it can't be worked out at all."""
+    plan, problems = plan_pulse(name, pulses, awg_lines)
+    report.problems += problems
+    if plan is not None:
+        report.warnings += [f"Pulse '{name}': {warning}" for warning in plan.warnings]
     return plan
 
 

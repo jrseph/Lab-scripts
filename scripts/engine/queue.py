@@ -35,8 +35,10 @@ class Result:
 
 def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, voltage_steps: dict,
               device_limits: dict, extra_metadata: dict, unattended: bool = False, answers: Optional[dict] = None,
-              apply_settings=apply_lockin_config, log_file: Optional[str] = None) -> list[Result]:
-    """Run each Sweep in `queue` with its Settings (from config/settings.resolve_settings). See the module docstring."""
+              apply_settings=apply_lockin_config, log_file: Optional[str] = None,
+              pulses: Optional[dict] = None, awg_lines: Optional[dict] = None) -> list[Result]:
+    """Run each Sweep in `queue` with its Settings (from config/settings.resolve_settings). See the module docstring.
+    pulses, awg_lines: as in main.py (for measurements with a pulse)."""
     if len(settings) != len(queue):
         raise ValueError(f"{len(queue)} measurements but {len(settings)} sets of settings.")
     results = [Result(name=sweep.dataset_name(), status="skipped") for sweep in queue]
@@ -51,7 +53,8 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
                 try:
                     apply_settings(station, config, wiring)
                     run_id = run_sweep(station, exp, sweep, voltage_steps=voltage_steps, extra_metadata=extra_metadata,
-                                       config=config, device_limits=device_limits, wiring=wiring)
+                                       config=config, device_limits=device_limits, wiring=wiring,
+                                       pulses=pulses, awg_lines=awg_lines)
                 except BaseException as e:
                     reason = "Ctrl+C" if isinstance(e, KeyboardInterrupt) else f"{type(e).__name__}: {e}"
                     results[number - 1].status = f"stopped ({reason})"

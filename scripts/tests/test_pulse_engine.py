@@ -1,0 +1,220 @@
+"""
+The engine playing a pulse (engine/sweep.py with pulses/player.py), on a simulated MFLI and AWG that log every
+command in one timeline. No instruments needed.
+
+Run from the scripts folder:      python tests/test_pulse_engine.py
+
+Checked:
+  - the order: pulse uploaded (output off) -> gate to its first value -> AWG running, output on -> 10 tau
+    -> bias on ... bias to 0, off -> AWG output off, stopped -> gate to its end value; and the MFLI's own
+    switching rules still hold; for a bias sweep, a gate sweep and a two-axis map;
+  - the DC shift: the auxout is moved by the pulse's average while it plays, V_g is saved as written, the
+    end value has no shift; the metadata holds the pulse's settings;
+  - Ctrl+C mid-sweep: the same safe order;
+  - an error during the upload: the AWG output and the bias are never switched on;
+  - if the AWG output can't be switched off, the gate is left where it is and the run stops;
+  - refused before anything moves: the AWG output already on, a pulse the AWG can't play, the gate limits
+    with the pulse on, no AWG connected;
+  - function generator mode and the AWG's own waveforms.
+"""
+
+import json
+from types import SimpleNamespace
+
+import numpy as np
+
+import helpers  # noqa: F401  (sets up the import path)
+from helpers import LIMITS, fixed_config, keyboard, no_waiting, run_tests, temporary_experiment
+
+import qcodes as qc  # noqa: E402
+from qcodes.dataset import load_by_id  # noqa: E402
+
+from config.wiring import resolve_wiring  # noqa: E402
+from core.utils import lin  # noqa: E402
+import engine.sweep as eng  # noqa: E402
+from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
+import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
+from pulses.shapes import FGen, OnAWG, TwoLevel  # noqa: E402
+from fake_awg import FakeAWG  # noqa: E402
+from fake_mfli import FakeMFLI, check_rules  # noqa: E402
+
+no_waiting(eng, mfli_mod)
+EXP = temporary_experiment("pulses")
+STEPS = {"gate_increment": 0.05, "gate_pause": 0.0, "bias_increment": 1e-3, "bias_pause": 0.0}
+WIRING = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
+LINES = {1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}}}
+PULSES = {"square": TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=10e6),
+          "shifted": TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=10e6, dc_shift=True),
+          "huge": TwoLevel(low=0.0, high=10e-3, t_low=100e-3, t_high=100e-3, sample_rate=1e4),
+          "sine": FGen(shape="sine", frequency=100e3, vpp=2e-3),
+          "own": OnAWG(waveform="mine")}
+SETTLE = 10 * 1.1e-3
+
+
+def bias_sweep(pulse="square", gate=0.3):
+    return Sweep(name="iv", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 5))], hold={"V_g": gate},
+                 end={"V_g": 0.5}, pulse=pulse)
+
+
+GATE_SWEEP = Sweep(name="gt", axes=[Axis(control="V_g", values=[0.2, 0.3, 0.4])], hold={"V_sd": 1e-3},
+                   end={"V_g": 0.5}, pulse="square")
+MAP = Sweep(name="cs", axes=[Axis(control="V_g", values=[0.2, 0.3]), Axis(control="V_sd", values=lin(-1e-3, 1e-3, 3))],
+            end={"V_g": 0.5}, pulse="square")
+
+
+class Clock:
+    """The engine's waits, logged in the timeline; optionally Ctrl+C at the n-th wait."""
+    def __init__(self, events, interrupt_at=None):
+        self.events, self.count, self.interrupt_at = events, 0, interrupt_at
+
+    def sleep(self, seconds):
+        self.count += 1
+        self.events.append(("sleep", seconds))
+        if self.count == self.interrupt_at:
+            raise KeyboardInterrupt
+
+    @staticmethod
+    def perf_counter():
+        return 0.0
+
+
+def run(sweep, awg=None, interrupt_at=None, connect_awg=True):
+    """Run `sweep` on a fresh simulated MFLI and AWG. Returns (outcome, run_id or None, mfli, awg)."""
+    cfg = fixed_config()
+    mfli = FakeMFLI(cfg.mfli)
+    awg = awg or FakeAWG()
+    awg.events = mfli.events
+    station = qc.Station()
+    station.mfli = mfli
+    if connect_awg:
+        station.awg = awg
+    eng.time = Clock(mfli.events, interrupt_at)
+    try:
+        run_id = run_sweep(station, EXP, sweep, voltage_steps=STEPS, extra_metadata={}, config=cfg,
+                           device_limits=LIMITS, wiring=WIRING, pulses=PULSES, awg_lines=LINES)
+        return "completed", run_id, mfli, awg
+    except BaseException as e:      # (KeyboardInterrupt too)
+        return f"{type(e).__name__}: {e}", None, mfli, awg
+
+
+def mfli_only(mfli):
+    """The MFLI's own events, for its switching rules (check_rules)."""
+    return SimpleNamespace(events=[e for e in mfli.events if len(e) == 6], sigouts=mfli.sigouts)
+
+
+def _found(events, name, value):
+    found = [i for i, e in enumerate(events) if e[0] == name and (value is None or e[1] == value)]
+    assert found, f"never happened: {name}" + ("" if value is None else f" {value}")
+    return found
+
+
+def first(events, name, value=None):
+    return _found(events, name, value)[0]
+
+
+def last(events, name, value=None):
+    return _found(events, name, value)[-1]
+
+
+def gate_at(events, index):
+    """The gate's auxout at events[index] (from the last MFLI event before it; 0 V, as it starts, if none)."""
+    return next((e[5] for e in reversed(events[:index + 1]) if len(e) == 6), 0.0)
+
+
+def test_the_order_of_events_for_any_sweep():
+    for sweep, gate_start in ((bias_sweep(), 0.3), (GATE_SWEEP, 0.2), (MAP, 0.2)):
+        outcome, _, mfli, awg = run(sweep)
+        ev = mfli.events
+        assert outcome == "completed", outcome
+        order = [first(ev, "awg: load"), first(ev, "awg: play"), first(ev, "awg: output on"),
+                 first(ev, "sleep", SETTLE), first(ev, "sigout0.on", True), last(ev, "sigout0.on", False),
+                 first(ev, "awg: output off"), first(ev, "awg: stop"), last(ev, "auxout0.offset")]
+        assert order == sorted(order), f"{sweep.name}: out of order: {order}"
+        assert abs(gate_at(ev, first(ev, "awg: output on")) - gate_start) < 1e-12, "AWG on before the gate was there"
+        assert first(ev, "awg: load") < first(ev, "auxout0.offset"), "uploaded before anything moved"
+        assert check_rules(mfli_only(mfli), gate_start, 0.5, 1e-3) == [], sweep.name
+        assert awg.submodules["ch1"].on == 0 and not awg.running
+
+
+def test_what_is_logged():
+    with keyboard() as (_, shown):
+        outcome, _, _, _ = run(bias_sweep())
+    assert outcome == "completed"
+    assert any(line.startswith("AWG channel 1: 'lab_square', 3000 samples at 10 MSa/s") for line in shown), shown
+    assert "Gate to 0.3 V, pulse 'square' on (AWG channel 1), bias output on" in shown, shown
+    assert any("Bias at 0 V and off, AWG output off, gate at 0.5 V." in line for line in shown), shown
+
+
+def test_the_dc_shift():
+    """The auxout is at V_g + 2.5 mV while the pulse plays; V_g is saved as written; the end has no shift."""
+    sweep = Sweep(name="gt", axes=[Axis(control="V_g", values=[0.2, 0.3, 0.4])], hold={"V_sd": 1e-3},
+                  end={"V_g": 0.5}, pulse="shifted")
+    outcome, run_id, mfli, _ = run(sweep)
+    ev = mfli.events
+    assert outcome == "completed", outcome
+    assert abs(gate_at(ev, first(ev, "awg: output on")) - 0.2025) < 1e-12
+    assert abs(gate_at(ev, last(ev, "sigout0.on", False)) - 0.4025) < 1e-12, "the last V_g, shifted"
+    assert check_rules(mfli_only(mfli), 0.2025, 0.5, 1e-3) == []
+    dataset = load_by_id(run_id)
+    saved = next(iter(dataset.get_parameter_data().values()))["V_g"]
+    assert np.allclose(sorted(set(np.round(saved, 12))), [0.2, 0.3, 0.4]), saved
+    meta = dataset.metadata
+    assert meta["pulse"] == "shifted" and abs(meta["pulse_dc_shift"] - 2.5e-3) < 1e-12
+    assert json.loads(meta["pulse_settings"])["high"] == 5e-3 and meta["pulse_awg_waveform"] == "lab_shifted"
+    assert json.loads(meta["pulse_line_settings"])["tee_tau"] == 1.1e-3 and meta["pulse_kind"] == "two_level"
+
+
+def test_ctrl_c_mid_sweep_uses_the_same_safe_order():
+    outcome, _, mfli, awg = run(bias_sweep(), interrupt_at=4)       # 1: the tee settling; then the points
+    ev = mfli.events
+    assert outcome.startswith("KeyboardInterrupt"), outcome
+    assert last(ev, "sigout0.on", False) < first(ev, "awg: output off") < last(ev, "auxout0.offset")
+    assert check_rules(mfli_only(mfli), 0.3, 0.5, 1e-3) == [] and awg.submodules["ch1"].on == 0
+
+
+def test_an_error_during_the_upload_switches_nothing_on():
+    outcome, _, mfli, _ = run(bias_sweep(), awg=FakeAWG(fail={"load"}))
+    names = [e[0] for e in mfli.events]
+    assert outcome.startswith("ConnectionError"), outcome
+    assert "awg: output on" not in names and ("sigout0.on", True) not in [e[:2] for e in mfli.events]
+
+
+def test_if_the_awg_output_cannot_be_switched_off_the_gate_stays():
+    outcome, _, mfli, _ = run(GATE_SWEEP, awg=FakeAWG(fail={"output off"}))
+    ev = mfli.events
+    assert outcome.startswith("RuntimeError: Cleanup did not complete"), outcome
+    assert "may still be on" in outcome and "Switch AWG output off" in outcome
+    assert abs(gate_at(ev, len(ev) - 1) - 0.4) < 1e-12, "the gate stays at its last value, with the pulse on"
+    assert not mfli.sigouts[0]._on, "the bias is still made safe"
+
+
+def test_refused_before_anything_moves():
+    already_on = FakeAWG()
+    already_on.submodules["ch1"].on = 1
+    cases = [(run(bias_sweep(), awg=already_on), "output is already on"),
+             (run(bias_sweep(pulse="huge")), "more than the 0.75 Vpp"),
+             (run(bias_sweep(gate=5.999)), "with it on, the gate goes from"),
+             (run(bias_sweep(pulse="nope")), "There is no pulse called 'nope'"),
+             (run(bias_sweep(), connect_awg=False), "the AWG isn't connected")]
+    for (outcome, _, mfli, _), expected in cases:
+        assert expected in outcome, f"{expected!r} not in {outcome!r}"
+        moved = [e for e in mfli.events if e[0] != "sleep"]
+        assert not moved, f"{expected}: something moved: {moved[:3]}"
+
+
+def test_function_generator_and_the_awgs_own_waveform():
+    outcome, _, mfli, awg = run(bias_sweep(pulse="sine"))
+    log = dict(awg.log)
+    assert outcome == "completed" and log["mode"] == "FGEN" and log["fgen_type"] == "SINE"
+    assert log["fgen_frequency"] == 100e3 and abs(log["fgen_amplitude"] - 2e-3 / (2 * 10 ** (-13 / 20))) < 1e-8
+    assert first(mfli.events, "awg: fgen_phase") < first(mfli.events, "awg: output on")
+    own = FakeAWG()
+    own.loaded.add("mine")
+    outcome, _, mfli, own = run(bias_sweep(pulse="own"), awg=own)
+    assert outcome == "completed" and own.submodules["ch1"].waveform == "mine"
+    outcome, _, mfli, _ = run(bias_sweep(pulse="own"))               # not on this AWG
+    assert "No such waveform" in outcome and "awg: output on" not in [e[0] for e in mfli.events]
+
+
+if __name__ == "__main__":
+    run_tests(globals())

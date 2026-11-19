@@ -78,7 +78,7 @@ amp_sensitivity = 1e-7
 #               {"attenuation_dB": 13, "f_3dB": 300e6}          plus a roll-off
 #               {"file": [r"C:\...\1MHz_10MHz_bode.csv", ...]}  measured Bode files (freq_hz, gain_db)
 #   The gate is an open end, so it sees TWICE the voltage into 50 ohm (add "open_end": False if terminated).
-# Not used by any measurement yet: pulses in measurements are still to come.
+# Used by measurements that play a pulse (pulse="..." in the queue).
 awg_lines = {
     1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}},   # SET FOR YOUR LINE
 }
@@ -154,7 +154,7 @@ lockin_presets = {
 # All the shapes and settings: pulses/shapes.py. See one before using it:   python preview_pulse.py elzerman
 # dc_shift=True: the gate sees the levels as written (its auxout is moved by the pulse's average); without
 # it the pulse arrives centred on V_g, as the bias tee lets no average through.
-# Not used by any measurement yet: pulses in measurements are still to come.
+# A measurement plays one with pulse="name" (any sweep; only during that measurement): see the queue examples.
 pulses = {
     "square":   TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=100e6),
     "elzerman": ThreeLevel(empty=(0.0, 1e-3), load=(8e-3, 2e-3), read=(4e-3, 1e-3),
@@ -297,7 +297,7 @@ if __name__ == "__main__":
     try:
         run_queue(station, exp, queue, settings, wiring=active_wiring, magnet=magnet, voltage_steps=voltage_steps,
                   device_limits=device_limits, extra_metadata=extra_metadata, unattended=unattended,
-                  answers=unattended_answers, log_file=log_file)
+                  answers=unattended_answers, log_file=log_file, pulses=pulses, awg_lines=awg_lines)
     except KeyboardInterrupt:
         logging.info("Queue stopped by Ctrl+C: the remaining measurements were skipped.")
         sys.exit(1)

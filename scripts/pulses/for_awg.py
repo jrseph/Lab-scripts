@@ -236,6 +236,32 @@ def _offset(volts: float) -> str:
 # Working it out
 # ---------------------------------------------------------------------------------------------------
 
+def plan_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
+               gate: str = "V_g") -> tuple[Optional[AwgPlan], list[str]]:
+    """
+    The pulse `name` from main.py's `pulses`, worked out for the AWG channel that awg_lines connects to
+    `gate`. Used by the pre-flight check and the engine alike. Returns (plan, problems): problems include
+    the plan's own (e.g. more than the AWG's 0.75 Vpp); plan is None if it can't be worked out at all.
+    """
+    if not pulses or name not in pulses:
+        return None, [f"There is no pulse called '{name}' in main.py's `pulses` "
+                      f"(it has: {', '.join(pulses or {}) or 'none'})."]
+    try:
+        lines = read_awg_lines(awg_lines or {})
+    except ValueError as e:
+        return None, [str(e)]
+    channels = [channel for channel, line in lines.items() if line.gate == gate]
+    if len(channels) != 1:
+        return None, [f"awg_lines in main.py has no AWG channel connected to {gate}." if not channels else
+                      f"awg_lines connects channels {', '.join(map(str, channels))} to {gate}: only one can play a "
+                      f"pulse on it, for now."]
+    try:
+        plan = for_awg(pulses[name], lines[channels[0]], channel=channels[0], name=name)
+    except TypeError as e:
+        return None, [f"pulses['{name}'] in main.py: {e}"]
+    return plan, [f"Pulse '{name}': {problem}" for problem in plan.problems]
+
+
 def for_awg(shape: Shape, line: Line, *, channel: int, name: str = "") -> AwgPlan:
     """What the AWG must do on `channel` for the gate at the end of `line` to see `shape`, and the checks."""
     plan = AwgPlan(shape=shape, line=line, channel=channel, name=name)

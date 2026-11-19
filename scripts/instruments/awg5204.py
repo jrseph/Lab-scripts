@@ -35,6 +35,8 @@ import numpy as np
 from qcodes import validators as vals
 from qcodes.instrument_drivers.tektronix.AWG70000A import TektronixAWG70000Base
 
+from core.utils import si
+
 CHANNELS = 4
 MAX_VPP = 0.75       # V peak-to-peak into 50 ohm: the DC High BW output's maximum
 MIN_VPP = 0.25       # V peak-to-peak: the smallest channel amplitude the QCoDeS driver accepts
@@ -160,6 +162,7 @@ def upload_waveform(awg, channel: int, wave, sample_rate: float, *, marker1=None
 
     Does NOT start or stop the AWG and does NOT switch outputs on or off: that is up to the caller.
     (Changing the amplitude of an output that is on changes what it is playing at that moment.)
+    A waveform already in the AWG's list under the same name is replaced.
     """
     wave = np.asarray(wave, dtype=float)
     n = wave.size
@@ -196,6 +199,8 @@ def upload_waveform(awg, channel: int, wave, sample_rate: float, *, marker1=None
         awg.sendWFMXFile(wfmx, filename, awg.wfmxFileFolder)
         awg.wait_for_operation_to_complete()          # *OPC?: returns once the AWG has the whole file
         t1 = time.perf_counter()
+        if name in awg.waveformList:    # an older copy: replace it, so the list doesn't fill up with copies
+            awg.write(f'WLISt:WAVeform:DELete "{name}"')     # (command from the AWG5200 manual: CHECK ON THE AWG)
         awg.loadWFMXFile(filename, awg.wfmxFileFolder)  # waits for *OPC? itself
         t2 = time.perf_counter()
     finally:
@@ -211,7 +216,7 @@ def upload_waveform(awg, channel: int, wave, sample_rate: float, *, marker1=None
         logging.warning(f"AWG channel {channel} has a DC offset of {offset:g} V (into 50 ohm), added to the waveform. "
                         f"Through a bias tee it doesn't arrive, but changing it, or switching the output, puts a "
                         f"step on whatever is connected.")
-    logging.info(f"AWG channel {channel}: '{name}', {n} samples at {sample_rate:g} Sa/s, {amplitude:.4g} Vpp "
+    logging.info(f"AWG channel {channel}: '{name}', {n} samples at {si(sample_rate, 'Sa/s')}, {amplitude:.4g} Vpp "
                  f"(sent in {t1 - t0:.1f} s, loaded in {t2 - t1:.1f} s)")
     return Uploaded(name=name, channel=channel, amplitude_vpp=amplitude, samples=n, sample_rate=sample_rate,
                     send_s=t1 - t0, load_s=t2 - t1)

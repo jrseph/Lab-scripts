@@ -199,15 +199,23 @@ class MFLIOutputs:
         if abs(self._sigout.offset()) > BIAS_ZERO_TOL:
             raise RuntimeError(f"The sigout has a DC offset of {self._sigout.offset():.6g} V, not 0.")
 
-    def safe_exit_steps(self, end_gate_value: float | None = None) -> list:
-        """The run_cleanup steps for these outputs: bias to 0 -> bias output off -> gate to its end value."""
+    def safe_exit_steps(self, end_gate_value: float | None = None, before_gate: list = (),
+                        gate_needs=None) -> list:
+        """
+        The run_cleanup steps for these outputs: bias to 0 -> bias output off -> [before_gate, e.g. the AWG
+        output off] -> gate to its end value. The gate only moves once the bias is at 0 and gate_needs()
+        (if given) hasn't raised.
+        """
         steps = [
             ("Ramp bias to 0 V",       lambda: self.V_sd(0.0)),
             ("Switch bias output off", self.bias_off),
+            *before_gate,
         ]
         if end_gate_value is not None:
             def gate_to_end():
                 self.require_bias_zero()   # only move the gate once the bias is at 0
+                if gate_needs is not None:
+                    gate_needs()
                 self.V_g(end_gate_value)
             steps.append(("Ramp gate to end value", gate_to_end))
         return steps
