@@ -48,8 +48,6 @@ from pulses.settings import is_pulse_setting, setting_of
 from pulses.swept import SweptPulse, plan_swept_pulse
 
 FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
-NOT_SWEPT_YET = ("The engine doesn't sweep pulse settings yet (the checks above are in place; sweeping them is the "
-                 "next step of the work). Remove the pulse.* axis to run this measurement.")
 
 
 class _NoInstrument:
@@ -183,8 +181,6 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
         return report
 
     report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse, report.swept)
-    if pulse_axes:
-        report.problems.append(NOT_SWEPT_YET)
     return report
 
 

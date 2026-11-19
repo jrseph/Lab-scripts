@@ -11,21 +11,27 @@ Playing a pulse on the AWG during a measurement: the AWG's part of the engine's 
     player.switch_off()      # output off, then the AWG stopped (a cleanup step)
     player.require_off()     # the gate only goes to its end value once the output is known to be off
 
+    player.change(new_plan)  # a swept pulse setting: replace the pulse while it plays (the output stays on)
+
 Switching the output while the waveform is already running means the AWG's stopped level never reaches
 the gate. If switching it off fails (e.g. the AWG stops answering), the gate is left where it is: its
 limits were checked with the pulse on, but its end value only without.
 
 Our waveforms go into the AWG's list as "lab_<pulse name>", so they never replace a waveform of your own.
+A swept pulse alternates between "lab_<name>" and "lab_<name>_2": the next value is uploaded under the name
+that isn't playing, then the channel switches to it.
 """
 
 import json
 import logging
 import re
+from typing import Optional
 
 from core.utils import si
-from instruments.awg5204 import upload_waveform
+from instruments.awg5204 import load_waveform, upload_waveform
 from pulses.for_awg import SETTLE_TAUS, AwgPlan
 from pulses.shapes import FGen, OnAWG, Samples
+from pulses.swept import SweptPulse
 
 WAVEFORM_PREFIX = "lab_"
 FGEN_PATH = "DC High BW"       # the function generator's output path (its 0.75 Vpp is what for_awg assumes)
@@ -38,6 +44,7 @@ class PulsePlayer:
         self.awg, self.plan = awg, plan
         self.channel = awg.submodules[f"ch{plan.channel}"]
         self.waveform = WAVEFORM_PREFIX + re.sub(r"[^A-Za-z0-9_]", "_", plan.name or "pulse")
+        self.playing: Optional[str] = None     # AWG mode: the name of the waveform the channel plays
         self.is_off = True          # False from the moment it is switched on until it is known to be off again
 
     @property
@@ -58,6 +65,7 @@ class PulsePlayer:
             assert plan.awg_wave is not None and plan.sample_rate is not None
             upload_waveform(self.awg, plan.channel, plan.awg_wave, plan.sample_rate, marker1=plan.marker1,
                             marker2=plan.marker2, name=self.waveform, amplitude=plan.amplitude_vpp)
+            self.playing = self.waveform
         elif isinstance(shape, FGen):
             self.awg.mode("FGEN")
             self.channel.fgen_signalpath(FGEN_PATH)
@@ -72,6 +80,25 @@ class PulsePlayer:
             self.awg.mode("AWG")
             self.channel.setWaveform(shape.waveform)
             logging.info(f"AWG channel {plan.channel}: the AWG's own waveform '{shape.waveform}', as it is")
+
+    def change(self, plan: AwgPlan) -> None:
+        """
+        Replace the pulse while it plays, the output staying on (a swept pulse setting). AWG mode: the new
+        waveform is uploaded under the name that isn't playing, then the channel switches to it; the channel
+        amplitude stays as it is (one for the whole sweep). Function generator: the new values are set.
+        """
+        if plan.mode == "awg":
+            assert plan.awg_wave is not None and plan.amplitude_vpp is not None
+            name = f"{self.waveform}_2" if self.playing == self.waveform else self.waveform
+            load_waveform(self.awg, plan.awg_wave, marker1=plan.marker1, marker2=plan.marker2, name=name,
+                          amplitude=plan.amplitude_vpp)
+            self.channel.setWaveform(name)
+            self.playing = name
+        elif isinstance(plan.shape, FGen):
+            self.channel.fgen_frequency(plan.shape.frequency)
+            self.channel.fgen_amplitude(plan.amplitude_vpp)
+            self.channel.fgen_phase(plan.shape.phase)
+        self.plan = plan
 
     def switch_on(self) -> None:
         """Start the AWG, then switch the channel's output on."""
@@ -92,15 +119,20 @@ class PulsePlayer:
                                f"it is (within its limits with the pulse on). Switch the AWG output off, then ramp "
                                f"the gate by hand.")
 
-    def metadata(self) -> dict:
-        """What was played, enough to make it again: the pulse's settings, the line, and what was worked out."""
-        plan, shape = self.plan, self.plan.shape
+    def metadata(self, swept: Optional[SweptPulse] = None) -> dict:
+        """
+        What was played, enough to make it again: the pulse's settings, the line, and what was worked out.
+        With swept settings: the pulse as written, which settings were swept (their values are data columns),
+        and the gate's range over every value.
+        """
+        plan = self.plan
+        shape = swept.base if swept is not None else plan.shape
         if isinstance(shape, Samples):
             settings = {**shape.model_dump(mode="json", exclude={"volts", "marker1", "marker2"}),
                         "samples": int(shape.volts.size)}
         else:
             settings = shape.model_dump(mode="json")
-        return {
+        meta = {
             "pulse": plan.name,
             "pulse_kind": shape.kind,
             "pulse_settings": json.dumps(settings),
@@ -115,3 +147,14 @@ class PulsePlayer:
             "pulse_line": plan.line.describe(),
             "pulse_line_settings": json.dumps(plan.line.model_dump(mode="json")),
         }
+        if swept is not None:
+            known = [p for p in swept.plans.values() if p.gate_low is not None and p.gate_high is not None]
+            meta.update({
+                "pulse_swept": ", ".join(swept.settings),       # their values: the pulse_<setting> data columns
+                "pulse_dc_shift": None,                         # it changes with the pulse: the auxout_shift column
+                "pulse_gate_low": min(p.gate_low for p in known) if known else None,
+                "pulse_gate_high": max(p.gate_high for p in known) if known else None,
+            })
+            if plan.mode == "awg":
+                meta["pulse_awg_waveform"] = f"{self.waveform}, {self.waveform}_2"
+        return meta

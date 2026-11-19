@@ -5,6 +5,7 @@ events), each is also added there as ("awg: <what>", value), so a test sees one 
 The real driver's makeWFMXFile builds the files, so what would be played can be decoded (test_awg5204.py).
 
     awg = FakeAWG(events=mfli.events, fail={"output off"})     # e.g. switching the output off raises
+    awg = FakeAWG(fail_at={"load": 2})                         # the SECOND load raises (e.g. a change of pulse)
 """
 
 from qcodes.instrument_drivers.tektronix.AWG70000A import TektronixAWG70000Base
@@ -62,15 +63,16 @@ class FakeChannel:
 class FakeAWG:
     makeWFMXFile = staticmethod(TektronixAWG70000Base.makeWFMXFile)   # the real driver code builds the file
 
-    def __init__(self, fail_send=False, events=None, fail=()):
+    def __init__(self, fail_send=False, events=None, fail=(), fail_at=None):
         self.log, self.files, self.loaded, self._timeout, self.fail_send = [], {}, set(), 10.0, fail_send
-        self.events, self.fail = events, set(fail)
+        self.events, self.fail, self.fail_at, self.calls = events, set(fail), dict(fail_at or {}), {}
         self.wfmxFileFolder = "\\Users\\test"
         self.submodules = {f"ch{n}": FakeChannel(self, n) for n in range(1, 5)}
         self.sr, self.running, self._mode = None, False, "AWG"
 
     def record(self, what, value=None):
-        if what in self.fail:
+        self.calls[what] = self.calls.get(what, 0) + 1
+        if what in self.fail or self.fail_at.get(what) == self.calls[what]:
             raise ConnectionError(f"simulated: the AWG did not answer ({what})")
         self.log.append((what, value))
         if self.events is not None:

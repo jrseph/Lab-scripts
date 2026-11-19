@@ -16,6 +16,7 @@ The names are the ones written in the pulse itself:
     changed(shape, {"high": 8e-3})     a copy with those settings changed, checked like any new shape
 """
 
+import re
 from typing import Union
 
 from pydantic import ValidationError
@@ -93,3 +94,9 @@ def is_pulse_setting(control: str) -> bool:
 def setting_of(control: str) -> str:
     """"pulse.high" -> "high"."""
     return control[len(PREFIX):]
+
+
+def column_of(control: str) -> str:
+    """Its name in the data and the metadata, which must be a Python identifier: "pulse.read.level" ->
+    "pulse_read_level". Other controls keep their names."""
+    return re.sub(r"\W", "_", control) if is_pulse_setting(control) else control

@@ -177,32 +177,43 @@ def upload_waveform(awg, channel: int, wave, sample_rate: float, *, marker1=None
     A waveform already in the AWG's list under the same name is replaced.
     """
     wave = np.asarray(wave, dtype=float)
-    n = wave.size
-    if wave.ndim != 1 or n < MIN_SAMPLES:
-        raise ValueError(f"The waveform has {n} samples; the AWG needs at least {MIN_SAMPLES}. Repeat the "
-                         f"pattern within one waveform, or use a higher sample rate.")
-    if not np.all(np.isfinite(wave)):
-        raise ValueError("The waveform contains NaN or infinite values.")
-    markers = []
-    for label, marker in (("marker1", marker1), ("marker2", marker2)):
-        marker = np.zeros(n) if marker is None else np.asarray(marker, dtype=float)
-        if marker.shape != (n,) or not np.all(np.isin(marker, (0, 1))):
-            raise ValueError(f"{label} must be {n} values of 0 or 1, like the waveform.")
-        markers.append(marker)
-
     if amplitude is None:
         amplitude = choose_amplitude(wave)
-    elif not MIN_VPP <= amplitude <= MAX_VPP:
-        raise ValueError(f"Channel amplitude {amplitude:g} Vpp is outside {MIN_VPP:g} to {MAX_VPP:g} Vpp.")
-    elif np.max(np.abs(wave)) > amplitude / 2:
-        raise ValueError(f"The waveform reaches {np.max(np.abs(wave)):.4g} V, beyond the +/-{amplitude / 2:.4g} V of "
-                         f"a {amplitude:g} Vpp channel amplitude: it would be clipped.")
-
-    # The ONE place where the file's scaling and the channel's amplitude are decided: from `amplitude`
-    wfmx = awg.makeWFMXFile(np.stack([wave, *markers]), amplitude)
-    filename = f"{name}.wfmx"
+    markers = _checked(wave, marker1, marker2, amplitude)       # every refusal before anything is sent
 
     awg.mode("AWG")
+    n, send_s, load_s = load_waveform(awg, wave, marker1=markers[0], marker2=markers[1], name=name,
+                                      amplitude=amplitude, timeout=timeout)
+
+    ch = awg.submodules[f"ch{channel}"]
+    awg.sample_rate(sample_rate)
+    ch.resolution(RESOLUTION)
+    ch.setWaveform(name)
+    ch.awg_amplitude(amplitude)                     # the SAME amplitude the file was scaled with
+    offset = ch.offset()
+    if abs(offset) > 1e-6:
+        logging.warning(f"AWG channel {channel} has a DC offset of {offset:g} V (into 50 ohm), added to the waveform. "
+                        f"Through a bias tee it doesn't arrive, but changing it, or switching the output, puts a "
+                        f"step on whatever is connected.")
+    logging.info(f"AWG channel {channel}: '{name}', {n} samples at {si(sample_rate, 'Sa/s')}, {amplitude:.4g} Vpp "
+                 f"(sent in {send_s:.1f} s, loaded in {load_s:.1f} s)")
+    return Uploaded(name=name, channel=channel, amplitude_vpp=amplitude, samples=n, sample_rate=sample_rate,
+                    send_s=send_s, load_s=load_s)
+
+
+def load_waveform(awg, wave, *, marker1=None, marker2=None, name: str, amplitude: float,
+                  timeout: float = 120.0) -> tuple[int, float, float]:
+    """
+    Send a waveform file, scaled for a channel amplitude of `amplitude` Vpp, and load it into the AWG's
+    waveform list, replacing an older copy of the same name. Assigns nothing and changes no setting: e.g. to
+    replace what a channel plays while it runs (then channel.setWaveform(name), with the channel already at
+    `amplitude`). Returns (samples, seconds to send, seconds to load).
+    """
+    wave = np.asarray(wave, dtype=float)
+    markers = _checked(wave, marker1, marker2, amplitude)
+    # The file's scaling comes from `amplitude`: the channel must be (or be set) at the same amplitude
+    wfmx = awg.makeWFMXFile(np.stack([wave, *markers]), amplitude)
+    filename = f"{name}.wfmx"
     old_timeout = awg.timeout()
     awg.timeout(timeout)
     try:
@@ -217,18 +228,27 @@ def upload_waveform(awg, channel: int, wave, sample_rate: float, *, marker1=None
         t2 = time.perf_counter()
     finally:
         awg.timeout(old_timeout)
+    logging.debug(f"AWG: '{name}' loaded, {wave.size} samples (sent in {t1 - t0:.1f} s, loaded in {t2 - t1:.1f} s)")
+    return wave.size, t1 - t0, t2 - t1
 
-    ch = awg.submodules[f"ch{channel}"]
-    awg.sample_rate(sample_rate)
-    ch.resolution(RESOLUTION)
-    ch.setWaveform(name)
-    ch.awg_amplitude(amplitude)                     # the SAME amplitude the file was scaled with
-    offset = ch.offset()
-    if abs(offset) > 1e-6:
-        logging.warning(f"AWG channel {channel} has a DC offset of {offset:g} V (into 50 ohm), added to the waveform. "
-                        f"Through a bias tee it doesn't arrive, but changing it, or switching the output, puts a "
-                        f"step on whatever is connected.")
-    logging.info(f"AWG channel {channel}: '{name}', {n} samples at {si(sample_rate, 'Sa/s')}, {amplitude:.4g} Vpp "
-                 f"(sent in {t1 - t0:.1f} s, loaded in {t2 - t1:.1f} s)")
-    return Uploaded(name=name, channel=channel, amplitude_vpp=amplitude, samples=n, sample_rate=sample_rate,
-                    send_s=t1 - t0, load_s=t2 - t1)
+
+def _checked(wave: np.ndarray, marker1, marker2, amplitude: float) -> list[np.ndarray]:
+    """Refuse a waveform the AWG can't take, or that the amplitude would clip. Returns the two markers (0/1)."""
+    n = wave.size
+    if wave.ndim != 1 or n < MIN_SAMPLES:
+        raise ValueError(f"The waveform has {n} samples; the AWG needs at least {MIN_SAMPLES}. Repeat the "
+                         f"pattern within one waveform, or use a higher sample rate.")
+    if not np.all(np.isfinite(wave)):
+        raise ValueError("The waveform contains NaN or infinite values.")
+    markers = []
+    for label, marker in (("marker1", marker1), ("marker2", marker2)):
+        marker = np.zeros(n) if marker is None else np.asarray(marker, dtype=float)
+        if marker.shape != (n,) or not np.all(np.isin(marker, (0, 1))):
+            raise ValueError(f"{label} must be {n} values of 0 or 1, like the waveform.")
+        markers.append(marker)
+    if not MIN_VPP <= amplitude <= MAX_VPP:
+        raise ValueError(f"Channel amplitude {amplitude:g} Vpp is outside {MIN_VPP:g} to {MAX_VPP:g} Vpp.")
+    if np.max(np.abs(wave)) > amplitude / 2 * (1 + 1e-12):
+        raise ValueError(f"The waveform reaches {np.max(np.abs(wave)):.4g} V, beyond the +/-{amplitude / 2:.4g} V of "
+                         f"a {amplitude:g} Vpp channel amplitude: it would be clipped.")
+    return markers

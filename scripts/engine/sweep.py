@@ -70,8 +70,10 @@ PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, w
     - The AWG output is switched only while the bias is at 0 V and off (see the order of events below), and
       it must be off when the measurement starts. The AWG side is pulses/player.py.
     - A pulse's settings can be swept like any control: Axis(control="pulse.high", values=...), with the names
-      written in the pulse (pulses/settings.py). Every value is worked out and checked first. (Being built:
-      the checks are in place; the engine doesn't sweep them yet.)
+      written in the pulse (pulses/settings.py). Every value is worked out and checked first. At each new
+      value the pulse is replaced while it plays (the bias stays on: the step is within the checked gate
+      limits), the auxout follows the DC shift if it is on, and the tee settles for 10 tau. The setting is a
+      data column (pulse_high, pulse_read_level...); with the DC shift, so is the auxout's shift.
 
 SO FAR these give the same instrument commands and data as measurements/gate_trace.py, IV_sweep.py,
 charge_stability.py and gate_trace_as_function_of_field.py, which are kept until the engine has been
@@ -93,6 +95,7 @@ Order of events in a run (the gate is always 'outside' the bias, and a pulse is 
 
 import logging
 import time
+from functools import partial
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -110,7 +113,8 @@ from measurements.instrument_helpers.mips import make_field_parameter, hold_fiel
 from measurements.instrument_helpers.outputs import MFLIOutputs
 from pulses.for_awg import plan_pulse
 from pulses.player import PulsePlayer
-from pulses.settings import is_pulse_setting, setting_of, unit_of
+from pulses.settings import column_of, is_pulse_setting, setting_of, unit_of
+from pulses.swept import plan_swept_pulse
 
 # The controls a description can use, with the words used for each in progress bars and messages
 CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field"}
@@ -259,11 +263,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
     for every measurement (pulses and awg_lines are only needed if the sweep has a pulse).
     """
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
-    if any(is_pulse_setting(axis.control) for axis in sweep.axes):    # until the engine sweeps them: refuse
-        raise NotImplementedError(f"{sweep.name}: sweeping pulse settings isn't built yet. Remove the pulse.* "
-                                  f"axis to run it.")
 
-    inner = sweep.axes[-1]                                     # the fast axis (the only one, if there is one)
+    inner = sweep.axes[-1]                                    # the fast axis (the only one, if there is one)
     outer = sweep.axes[0] if len(sweep.axes) == 2 else None       # the slow axis, if there are two
     end_gate_value = sweep.end["V_g"]
 
@@ -294,12 +295,22 @@ def run_sweep(station, exp, sweep: Sweep, *,
     outputs.V_sd.validate(float(np.min(bias_values)))
     outputs.V_sd.validate(float(np.max(bias_values)))
 
-    # --- A pulse: worked out and checked as in the pre-flight; the AWG's output must be off ---
-    player = None
+    # --- A pulse: worked out and checked as in the pre-flight (every value, if its settings are swept); the AWG's
+    #     output must be off ---
+    player = swept = shift_column = None
     if sweep.pulse is not None:
-        plan, problems = plan_pulse(sweep.pulse, pulses, awg_lines)
-        if plan is not None:
-            problems += plan.gate_problems(sweep.values_of("V_g"), outputs.V_g.limits)
+        pulse_axes = [axis.control for axis in sweep.axes if is_pulse_setting(axis.control)]
+        pulse_now = {setting_of(control): float(sweep.values_of(control)[0]) for control in pulse_axes}
+        if pulse_axes:
+            swept, problems, _ = plan_swept_pulse(sweep.pulse, pulses, awg_lines,
+                                                  {setting_of(c): list(sweep.values_of(c)) for c in pulse_axes})
+            plan = swept.plans.get(swept.plan_key(pulse_now)) if swept is not None else None
+            if swept is not None:
+                problems += swept.gate_problems(sweep.values_of("V_g"), outputs.V_g.limits)
+        else:
+            plan, problems = plan_pulse(sweep.pulse, pulses, awg_lines)
+            if plan is not None:
+                problems += plan.gate_problems(sweep.values_of("V_g"), outputs.V_g.limits)
         if problems:
             raise ValueError("\n".join(problems) + "\nNothing has been moved.")
         assert plan is not None
@@ -308,11 +319,41 @@ def run_sweep(station, exp, sweep: Sweep, *,
             raise RuntimeError(f"{sweep.name} plays pulse '{sweep.pulse}', but the AWG isn't connected.")
         player = PulsePlayer(awg, plan)
         player.check_off()
-        if plan.dc_shift:
+
+        shifts = any(p.dc_shift for p in (swept.plans.values() if swept is not None else [plan]))
+        gate_now = {"value": None, "shift": plan.dc_shift}      # V_g as written, and the DC shift of the pulse playing
+        if shifts:
             # The auxout is set to V_g + shift; V_g as written is what is saved
-            shift, gate = plan.dc_shift, outputs.V_g
-            controls["V_g"] = Parameter(name="V_g", label="Gate voltage", unit="V",
-                                        set_cmd=lambda value: gate(value + shift), get_cmd=lambda: gate() - shift)
+            gate = outputs.V_g
+
+            def set_gate(value):
+                gate_now["value"] = value
+                gate(value + gate_now["shift"])
+            controls["V_g"] = Parameter(name="V_g", label="Gate voltage", unit="V", set_cmd=set_gate,
+                                        get_cmd=lambda: gate() - gate_now["shift"])
+
+        if swept is not None:
+            # Each pulse setting is a control: a new value replaces the pulse while it plays (the bias stays on;
+            # the step is within the checked gate limits), moves the auxout if the shift changes, then waits for
+            # the tee to settle
+            def set_pulse(setting, value):
+                pulse_now[setting] = float(value)
+                new = swept.plan_for(pulse_now)
+                if new is player.plan:
+                    return
+                player.change(new)
+                if shifts:
+                    gate_now["shift"] = new.dc_shift
+                    if gate_now["value"] is not None:
+                        outputs.V_g(gate_now["value"] + new.dc_shift)
+                logging.debug(f"Pulse '{sweep.pulse}': " + ", ".join(f"{s} = {v:g}" for s, v in pulse_now.items()))
+                time.sleep(player.settle_s)
+            for control in pulse_axes:
+                setting = setting_of(control)
+                controls[control] = Parameter(name=column_of(control), label=f"Pulse {setting}", unit=unit_of(setting),
+                                              set_cmd=partial(set_pulse, setting))
+            if shifts:      # it changes with the pulse: saved at every point
+                shift_column = Parameter(name="auxout_shift", label="Auxout shift (the pulse's DC shift)", unit="V")
 
     outputs.check_gate_before_start([*sweep.values_of("V_g"), end_gate_value])
 
@@ -327,12 +368,15 @@ def run_sweep(station, exp, sweep: Sweep, *,
     readout.register(meas, setpoints=stored)
     if field_measured is not None:
         meas.register_parameter(field_measured, setpoints=(controls["field_z"],))
+    if shift_column is not None:
+        meas.register_parameter(shift_column, setpoints=stored)
 
     if outer is None:
         how_swept = {"hysteretic": inner.hysteretic}
     else:
-        how_swept = {f"{outer.control}_hysteretic": outer.hysteretic, f"{inner.control}_hysteretic": inner.hysteretic,
-                     f"{inner.control}_zigzag": inner.zigzag}
+        how_swept = {f"{column_of(outer.control)}_hysteretic": outer.hysteretic,
+                     f"{column_of(inner.control)}_hysteretic": inner.hysteretic,
+                     f"{column_of(inner.control)}_zigzag": inner.zigzag}
     if outer is not None and uses_field:
         how_swept.update({"field_z_end": float(sweep.end["field_z"]), "field_pause": float(outer.pause),
                           "extra_initial_wait_s": float(outer.first_wait)})
@@ -340,7 +384,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         "measurement_type": sweep.name,
         **{control: float(value) for control, value in sweep.hold.items()},
         **{key: value for axis in sweep.axes
-           for key, value in sweep_metadata(axis.control, axis.points()).items()},   # e.g. V_g_min, V_g_max, V_g_points
+           for key, value in sweep_metadata(column_of(axis.control), axis.points()).items()},   # e.g. V_g_min, V_g_max, V_g_points
         **how_swept,
         "V_g_end": float(end_gate_value),
         "V_g_limit_low": outputs.V_g.limits[0],
@@ -350,7 +394,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         **outputs.metadata(),                    # wiring, dividers, output amplitude
         **optional_station_metadata(station),    # e.g. field_at_start (the field BEFORE any ramp), if the iPS is connected
         **(config_metadata(config, "mfli", "mips") if uses_field else config_metadata(config, "mfli")),
-        **(player.metadata() if player is not None else {}),
+        **(player.metadata(swept) if player is not None else {}),
         **extra_metadata,
     }
 
@@ -402,10 +446,12 @@ def run_sweep(station, exp, sweep: Sweep, *,
             # line per value of the outer axis. The progress bar follows the outermost axis.
             set_inner = controls[inner.control]
             set_outer = None if outer is None else controls[outer.control]
+            def described(control):
+                return CONTROLS.get(control) or f"the pulse's {setting_of(control)}"
             if outer is None:
-                lines = [(None, tqdm(inner.points(), desc=f"Sweeping {CONTROLS[inner.control]}"))]
+                lines = [(None, tqdm(inner.points(), desc=f"Sweeping {described(inner.control)}"))]
             else:
-                lines = ((value, inner.points()) for value in tqdm(outer.points(), desc=f"Sweeping {CONTROLS[outer.control]}"))
+                lines = ((value, inner.points()) for value in tqdm(outer.points(), desc=f"Sweeping {described(outer.control)}"))
 
             for line_number, (outer_value, line) in enumerate(lines):
                 if set_outer is not None:
@@ -423,6 +469,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
                     setpoints = [(set_inner, value)]
                     if set_outer is not None:
                         setpoints.append((set_outer, outer_value))
+                    if shift_column is not None:
+                        setpoints.append((shift_column, gate_now["shift"]))
                     datasaver.add_result(*setpoints, *readout.read())
                     points_saved += 1
 

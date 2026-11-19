@@ -11,7 +11,8 @@ Checked:
     for the whole sweep, with the resolution warning redone at that amplitude;
   - the gate limits count every pulse and the step when one replaces the next (two switching margins);
   - in the description and the pre-flight: the dataset name, the time for each change (outer and inner
-    axis), the confirmation line, mistakes; until the engine sweeps them, such measurements are refused.
+    axis), the confirmation line, mistakes.
+(The engine sweeping them: tests/test_pulse_engine.py.)
 """
 
 import numpy as np
@@ -24,8 +25,8 @@ from config.user_config import UserConfig  # noqa: E402
 from config.wiring import resolve_wiring  # noqa: E402
 from core.utils import lin  # noqa: E402
 from engine.confirmation import confirmation_text  # noqa: E402
-from engine.preflight import NOT_SWEPT_YET, preflight  # noqa: E402
-from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
+from engine.preflight import preflight  # noqa: E402
+from engine.sweep import Axis, Sweep  # noqa: E402
 from pulses.settings import changed, names  # noqa: E402
 from pulses.shapes import FGen, Levels, OnAWG, Samples, ThreeLevel, TwoLevel  # noqa: E402
 from pulses.swept import plan_swept_pulse  # noqa: E402
@@ -122,7 +123,7 @@ def test_in_the_pre_flight_check():
                                       Axis(control="V_g", values=lin(0.2, 0.4, 5))],
                   hold={"V_sd": 1e-3}, end={"V_g": 0.2}, pulse="square", plot_x="V_g")
     report = check(outer)
-    assert report.problems == [NOT_SWEPT_YET], report.problems
+    assert report.ok, report.problems
     assert report.pulse.shape.high == 0.0, "the first value is what is played first"
     assert outer.dataset_name() == "split | pulse.high = 0 to 0.01 V, V_g = 0.2 to 0.4 V, V_sd = 0.001 V, pulse square"
     each = report.swept.plan_for({"high": 0.0}).seconds_to_start
@@ -146,17 +147,6 @@ def test_mistakes_in_the_description():
     unknown = check(Sweep(name="x", axes=[Axis(control="pulse.hihg", values=[1e-3])], hold={"V_g": 0.3, "V_sd": 0.0},
                           end={"V_g": 0.3}, pulse="square"))
     assert unknown.problems[0].startswith("pulse.hihg: pulse 'square' (TwoLevel) has no setting 'hihg'"), unknown.problems
-
-
-def test_until_the_engine_sweeps_them_it_refuses():
-    sweep = Sweep(name="x", axes=[Axis(control="pulse.high", values=[1e-3, 2e-3])], hold={"V_g": 0.3, "V_sd": 0.0},
-                  end={"V_g": 0.3}, pulse="square")
-    try:
-        run_sweep(None, None, sweep, voltage_steps=STEPS, extra_metadata={}, config=fixed_config(), wiring=WIRING)
-    except NotImplementedError as e:
-        assert "sweeping pulse settings isn't built yet" in str(e)
-    else:
-        raise AssertionError("a measurement sweeping a pulse setting ran without sweeping it")
 
 
 if __name__ == "__main__":
