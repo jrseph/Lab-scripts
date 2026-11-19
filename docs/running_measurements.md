@@ -5,8 +5,10 @@
 1. **Everything written in main.py is checked before any instrument is connected:** the wiring, every
    lock-in setting, and every value each measurement will visit (bias within the output range, gate values
    and end values within `device_limits`, fields within the magnet limit, pulses within the AWG's range...).
-   All problems are listed at once, and nothing runs until they are fixed. Warnings (e.g. a filter that
-   won't have settled) are shown but don't stop anything.
+   All problems are listed at once, and nothing runs until they are fixed. Warnings are shown but don't
+   stop anything: a filter that won't have settled; the sinc filter on for a DC measurement or above
+   100 Hz; AC coupling on the signal input for a DC measurement; a sigout range barely used (under 10 %)
+   when a smaller one would hold the signal.
 2. **Only the instruments the queue needs are connected.**
 3. **The re-cabling check:** if the WIRING differs from the one last confirmed on this PC (or there is no
    record yet), the outputs involved are brought safely to 0 V (bias first) before you touch any cable.

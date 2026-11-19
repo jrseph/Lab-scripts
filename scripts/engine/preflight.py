@@ -177,11 +177,49 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
         report.warnings.append(f"Each point is read after {settle:g} time constants: with filter order {order} the "
                                f"signal has only settled to {reached} (99% needs {needed:g}). Raise 'settle' if "
                                f"that isn't intended.")
+    report.warnings += setting_warnings(sweep, config, wiring, outputs)
     if report.problems:          # no duration for a measurement that can't run as written
         return report
 
     report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse, report.swept)
     return report
+
+
+SINC_MAX_FREQUENCY = 100.0                # Hz: above this the sinc filter isn't needed
+SIGOUT_RANGES = (0.01, 0.1, 1.0, 10.0)    # V: the MFLI's sigout ranges
+RANGE_USED_AT_LEAST = 0.1                 # below 10 % of the sigout range used: suggest a smaller range
+
+
+def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: MFLIOutputs) -> list[str]:
+    """Lock-in settings that are allowed but probably not intended for this measurement (warnings: you decide)."""
+    cfg = config.mfli
+    assert cfg is not None
+    warnings = []
+    frequency = cfg.oscillator.frequency
+    dc = bool(np.isclose(frequency, 0.0))
+    if cfg.demod.sinc and dc:
+        warnings.append("The sinc filter is on for a DC measurement (frequency 0). It removes the ripple at twice "
+                        "the lock-in frequency, and at DC there is none. Set 'sinc': False unless that is intended.")
+    elif cfg.demod.sinc and frequency > SINC_MAX_FREQUENCY:
+        warnings.append(f"The sinc filter is on at {frequency:g} Hz. It is meant for low frequencies (below about "
+                        f"{SINC_MAX_FREQUENCY:g} Hz), where the ordinary filter can't remove the ripple at twice the "
+                        f"lock-in frequency; above that it isn't needed. Set 'sinc': False unless that is intended.")
+    if dc and cfg.demod.input_type == "sigin" and cfg.sigin.coupling == "ac":
+        warnings.append("A DC measurement through the signal input with AC coupling: the coupling blocks the DC "
+                        "signal, so the current reads close to 0. Set 'sigin_coupling': 'dc' unless that is intended.")
+
+    # The sigout range: how much of it this measurement uses (the DC bias, if the sigout carries it, plus the AC)
+    used = 0.0
+    if outputs.kind == "sigout":
+        used += float(np.max(np.abs(sweep.values_of("V_sd")))) * wiring.divider("V_sd")
+    if not dc:
+        used += cfg.sigout.amplitude_output(wiring.divider("V_ac"))
+    smaller = [r for r in SIGOUT_RANGES if r < cfg.sigout.range and used <= 0.9 * r]
+    if used > 0 and used < RANGE_USED_AT_LEAST * cfg.sigout.range and smaller:
+        warnings.append(f"The sigout reaches at most {used:.3g} V, {100 * used / cfg.sigout.range:.2g} % of its "
+                        f"{cfg.sigout.range:g} V range. The {min(smaller):g} V range would hold it, with finer steps and "
+                        f"less noise: 'sigout_range': {min(smaller):g}.")
+    return warnings
 
 
 def _pulse_plan(name: str, pulses: dict | None, awg_lines: dict | None, report: Preflight) -> AwgPlan | None:

@@ -182,5 +182,32 @@ def test_the_printed_report():
     assert "Instruments needed: mfli, mips." in text and "(not counting those with problems)" in text
 
 
+def test_settings_that_are_probably_not_intended_get_a_warning():
+    """Sinc at DC or above 100 Hz; AC coupling for a DC measurement through sigin; a sigout range barely used.
+    Warnings only: the measurement still runs."""
+    def warnings_for(sweep, freq=79.0, sinc=False, coupling="dc", input_type="sigin", sigout_range=10.0, wiring=STANDARD):
+        cfg = fixed_config(freq)
+        cfg.mfli.demod.sinc, cfg.mfli.sigin.coupling, cfg.mfli.demod.input_type = sinc, coupling, input_type
+        cfg.mfli.sigout.range = sigout_range
+        report = preflight(sweep, wiring=wiring, config=cfg, voltage_steps=STEPS, device_limits=LIMITS)
+        assert report.ok, report.problems
+        return [w for w in report.warnings if "settled" not in w]
+    iv = SWEEPS["IV sweep"]                                  # +/-4 mV x 1000 = 4 V at the sigout, + 30 mV AC
+    assert warnings_for(iv) == []
+    assert any("sinc filter is on for a DC measurement" in w for w in warnings_for(iv, freq=0.0, sinc=True))
+    assert warnings_for(iv, freq=79.0, sinc=True) == [], "sinc at 79 Hz: what it is for"
+    assert any("sinc filter is on at 1000 Hz" in w for w in warnings_for(iv, freq=1000.0, sinc=True))
+    assert any("blocks the DC signal" in w for w in warnings_for(iv, freq=0.0, coupling="ac"))
+    assert warnings_for(iv, freq=0.0, coupling="ac", input_type="currin") == [], "currin has no coupling setting"
+    assert warnings_for(iv, freq=79.0, coupling="ac") == [], "AC coupling is right for a lock-in measurement"
+    small = Sweep(name="gt", axes=[Axis(control="V_g", values=G)], hold={"V_sd": 5e-6}, end={"V_g": 0.1})  # 5 mV + 30 mV
+    shown = warnings_for(small)
+    assert len(shown) == 1 and "reaches at most 0.035 V, 0.35 % of its 10 V range" in shown[0], shown
+    assert "'sigout_range': 0.1" in shown[0]
+    assert warnings_for(small, sigout_range=0.1) == [], "35 mV in the 100 mV range: fine"
+    external, _ = WIRINGS["external summing"]                 # the sigout carries only the AC (30 mV x 1e5: 3 V)
+    assert warnings_for(iv, wiring=external) == []
+
+
 if __name__ == "__main__":
     run_tests(globals())
