@@ -214,7 +214,7 @@ def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: 
         if harmonic >= 1 and abs(frequency - harmonic * MAINS_HZ) <= MAINS_NEAR_HZ:
             warnings.append(f"The lock-in frequency, {frequency:g} Hz, is at or near {harmonic * MAINS_HZ:g} Hz, a "
                             f"harmonic of the {MAINS_HZ:g} Hz mains, where pickup is strongest. A frequency between "
-                            f"the harmonics (e.g. 79 Hz or 137 Hz) avoids it.")
+                            f"the harmonics (e.g. 137 Hz or 229 Hz) avoids it.")
         tc = cfg.demod.filter_time_constant
         if not cfg.demod.sinc and tc < 1 / frequency:
             warnings.append(f"The time constant ({tc:g} s) is shorter than one period of the lock-in frequency "

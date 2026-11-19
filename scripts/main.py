@@ -115,7 +115,7 @@ device_limits = {
 #   (full table: reference/MFLI_demod_filter_settling.py; the confirmation screen shows it for each measurement)
 lockin = {
     # --- excitation and filter ---
-    "frequency": 79.0,             # Hz; 0 = DC (the lock-in then measures the current directly)
+    "frequency": 229.0,            # Hz; 0 = DC (the lock-in then measures the current directly)
     "amplitude": 30e-6,            # V peak AT THE DEVICE (lock-in only; the divider is applied for you)
     "time_constant": 0.5,          # s. Lock-in: TC >> 1/frequency. DC: the smallest TC giving a stable signal
     "order": 8,                    # filter order, 1-8
@@ -146,7 +146,7 @@ lockin = {
 
 lockin_presets = {
     "current": {"frequency": 0, "time_constant": 0.1, "order": 4, "settle": 10},     # DC current: 99% settled
-    "dIdV":    {"frequency": 79.0, "time_constant": 0.5, "order": 8, "settle": 16},  # lock-in dI/dV: 99% settled
+    "dIdV":    {"frequency": 229.0, "time_constant": 0.5, "order": 8, "settle": 16},  # lock-in dI/dV: 99% settled
 }
 
 
