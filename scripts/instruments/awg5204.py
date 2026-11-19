@@ -118,6 +118,18 @@ class AWG5204(TektronixAWG70000Base):
         return self.ask("*OPT?").strip()
 
 
+def outputs_on(awg) -> list[int]:
+    """The channels whose output is on."""
+    return [n for n in range(1, CHANNELS + 1) if int(awg.submodules[f"ch{n}"].state()) != 0]
+
+
+def switch_outputs_off(awg, channels) -> None:
+    """Switch these channels' outputs off, then stop the AWG (e.g. before touching any cable)."""
+    for n in channels:
+        awg.submodules[f"ch{n}"].state(0)
+    awg.stop()
+
+
 @dataclass
 class Uploaded:
     """What upload_waveform() did."""

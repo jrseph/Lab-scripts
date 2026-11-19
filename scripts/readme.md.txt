@@ -128,7 +128,8 @@ shown in plottr-inspectr; it can also be seen with an SQLite browser (each metad
 
 Other tools (run from this folder)
 ----------------------------------
-    python make_safe.py        bring every MFLI output safely to 0 V (bias first), e.g. before re-cabling
+    python make_safe.py        bring every MFLI output safely to 0 V and switch the AWG outputs off (bias
+                               first, then the AWG, then the gates), e.g. before re-cabling
     python awg_check.py        bench check of the AWG with a scope (levels and upload times); NOT on the fridge
     python preview_pulse.py elzerman   see a pulse from main.py before using it: what the gate should see,
                                what the AWG plays, one edge through the cable, and why (offline; --save x.png)

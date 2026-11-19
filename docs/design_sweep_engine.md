@@ -220,7 +220,8 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
    shift is in the metadata.
 4. **Waveforms on the AWG:** one entry per pulse name (`lab_<name>`), with an older copy deleted before
    loading, so the list doesn't fill up.
-5. **make_safe.py also switches the AWG outputs off** (still to be built).
+5. **make_safe.py also switches the AWG outputs off**: after the bias outputs, before the gates (last,
+   if the outputs' roles aren't known).
 6. **10 τ wait** after switching the AWG output on, before the bias goes on.
 7. **The measured cable** is used to predict what the gate sees, not to correct it; its phase is the
    minimum phase of its gain.

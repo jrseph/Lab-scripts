@@ -31,6 +31,7 @@ import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 from measurements.instrument_helpers.mfli import take_manual_control  # noqa: E402
 from measurements.instrument_helpers.rewiring import check_wiring  # noqa: E402
 import make_safe  # noqa: E402
+from fake_awg import FakeAWG  # noqa: E402
 from fake_mfli import FakeMFLI  # noqa: E402
 
 no_waiting(mfli_mod)
@@ -241,6 +242,70 @@ def test_make_safe_changes_nothing_unless_asked():
     with keyboard("n"):
         make_safe.main()
     assert not mfli.events and mfli.sigouts[0]._offset == 2.0
+
+
+def make_safe_with_awg(mfli, awg=None, answer="y", config=None, load=None):
+    """Run make_safe.py with this MFLI and (optionally) AWG. Returns the console lines."""
+    class Station:
+        pass
+    station = Station()
+    station.mfli = mfli
+    if awg is not None:
+        station.awg = awg
+    if config is not None:
+        station.config, station.load_instrument = config, load
+    make_safe.initialise_station = lambda required_instruments: station
+    with keyboard(answer) as (_, printed):
+        make_safe.main()
+    return printed
+
+
+def test_make_safe_switches_the_awg_off_between_the_bias_and_the_gate():
+    fresh_record(STANDARD)
+    mfli = mfli_with(bias_on_at=2.0, aux=(2.5, 0, 0, 0))
+    awg = FakeAWG(events=mfli.events)
+    awg.submodules["ch1"].on = 1
+    printed = make_safe_with_awg(mfli, awg)
+    names = [e[0] for e in mfli.events]
+    bias_off, awg_off, stop = first_index(mfli, "sigout0.on", False), names.index("awg: output off"), names.index("awg: stop")
+    assert bias_off < awg_off < stop < first_index(mfli, "auxout0.offset"), "bias, then the AWG, then the gate"
+    assert awg.submodules["ch1"].on == 0 and not awg.running and mfli.auxouts[0]._offset == 0.0
+    assert any("output ON on channel 1" in line for line in printed) and any("All outputs are safe" in line for line in printed)
+
+
+def test_make_safe_with_unknown_roles_switches_the_awg_last():
+    fresh_record()                                            # no record: the roles aren't known
+    mfli = mfli_with(bias_on_at=2.0, aux=(0.5, 0, 0, 0))
+    awg = FakeAWG(events=mfli.events)
+    awg.submodules["ch2"].on = 1
+    make_safe_with_awg(mfli, awg)
+    names = [e[0] for e in mfli.events]
+    assert names.index("awg: output off") > max(i for i, n in enumerate(names) if n.endswith(".offset") or n.endswith(".on"))
+
+
+def test_make_safe_with_only_the_awg_on():
+    fresh_record(STANDARD)
+    mfli = mfli_with()
+    awg = FakeAWG()
+    awg.submodules["ch3"].on = 1
+    printed = make_safe_with_awg(mfli, awg)
+    assert awg.submodules["ch3"].on == 0 and not mfli.events and any("All outputs are safe" in l for l in printed)
+    untouched = FakeAWG()
+    untouched.submodules["ch1"].on = 1
+    make_safe_with_awg(mfli_with(), untouched, answer="n")
+    assert untouched.submodules["ch1"].on == 1 and not untouched.log, "nothing changes unless asked"
+
+
+def test_make_safe_carries_on_if_the_awg_does_not_answer():
+    fresh_record(STANDARD)
+    mfli = mfli_with(bias_on_at=2.0)
+    def refuse(name):
+        raise ConnectionError("simulated: no answer")
+    printed = make_safe_with_awg(mfli, config={"instruments": {"awg": {}, "mfli": {}}}, load=refuse)
+    assert any("The AWG didn't answer" in line and "by hand" in line for line in printed), printed
+    assert not mfli.sigouts[0]._on and any("All outputs are safe" in line for line in printed)
+    no_awg = make_safe_with_awg(mfli_with(bias_on_at=1.0), config={"instruments": {"mfli": {}}}, load=refuse)
+    assert not any("AWG" in line for line in no_awg), "no AWG in the station config: not mentioned at all"
 
 
 # ---------------------------------------------------------------- handing the auxouts to manual mode

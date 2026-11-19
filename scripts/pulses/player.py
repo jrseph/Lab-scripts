@@ -48,8 +48,8 @@ class PulsePlayer:
     def check_off(self) -> None:
         """Before anything moves: the channel's output must be off (it is switched on only in the safe order)."""
         if int(self.channel.state()) != 0:
-            raise RuntimeError(f"AWG channel {self.plan.channel}'s output is already on. Switch it off on the AWG, "
-                               f"then run again. Nothing has been moved.")
+            raise RuntimeError(f"AWG channel {self.plan.channel}'s output is already on. Switch it off (on the AWG, "
+                               f"or with python make_safe.py), then run again. Nothing has been moved.")
 
     def load(self) -> None:
         """Put the pulse on the AWG, with the channel's output still off."""

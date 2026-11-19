@@ -1,11 +1,16 @@
 """
-make_safe.py - make the MFLI outputs safe before touching any cables.
+make_safe.py - make the MFLI and AWG outputs safe before touching any cables.
 
-Ramps the DC on every MFLI output to 0 V (bias outputs first, gate outputs last) and switches the
-sigout and its AC excitation off. It shows the live state first and asks before moving anything.
+Ramps the DC on every MFLI output to 0 V and switches the sigout and its AC excitation off, and switches
+every AWG output off (then stops the AWG). It shows the live state first and asks before moving anything.
+
+The order is the measurements' own: bias outputs first, then the AWG outputs, then the gate outputs. If
+the outputs' roles aren't known (no wiring record on this PC), the AWG goes last, so it is never switched
+while a bias might still be on.
 
 Step sizes come from the wiring last confirmed on this PC (see config/wiring_state.py); if there is
-no record, small cautious steps are used.
+no record, small cautious steps are used. The AWG is checked if config/station_config.yaml has one; if it
+doesn't answer, you are told, and its outputs must be checked by hand.
 
 Run from this folder, in the Anaconda Prompt with qcodes-plottr-env active:
     python make_safe.py
@@ -18,6 +23,7 @@ from config.wiring_state import load_record, output_roles
 from core import ask
 from core.safety import ctrl_c_guard
 from core.setup_station import initialise_station
+from instruments.awg5204 import outputs_on, switch_outputs_off
 from measurements.instrument_helpers.rewiring import (OUTPUTS, describe_output, is_safe, make_outputs_safe,
                                                       order_outputs, ramp_plan, read_outputs)
 
@@ -32,6 +38,39 @@ def show(state, record):
         print(f"    {o:7s} {describe_output(o, state[o]):40s} ({role}){'' if is_safe(o, state[o]) else '   <- live'}")
 
 
+def connect_awg(station):
+    """The AWG, if the station config has one and it answers; None otherwise (with a warning if it should have)."""
+    if getattr(station, "awg", None) is not None:
+        return station.awg
+    configured = (getattr(station, "config", None) or {}).get("instruments", {})
+    if "awg" not in configured:
+        return None
+    try:
+        return station.load_instrument("awg")
+    except Exception as e:
+        logging.warning(f"The AWG didn't answer ({type(e).__name__}: {e}), so its outputs are NOT checked. If it is "
+                        f"on, switch its outputs off by hand.")
+        return None
+
+
+def show_awg(awg, on):
+    if awg is None:
+        return
+    if on:
+        print(f"    AWG     output ON on channel {', '.join(map(str, on))}   <- live")
+    else:
+        print("    AWG     every output off")
+
+
+def split_at_gates(ordered, record):
+    """(the outputs before the AWG, the gate outputs after it). Unknown roles: all before (the AWG goes last)."""
+    if record is None:
+        return list(ordered), []
+    roles = output_roles(record.wiring)
+    gates = [o for o in ordered if "V_g" in roles[o] and "V_sd" not in roles[o]]
+    return [o for o in ordered if o not in gates], gates
+
+
 @ctrl_c_guard()   # Ctrl+C stops a ramp in progress; further presses are ignored until it has stopped
 def main():
     record, reason = load_record()
@@ -44,27 +83,48 @@ def main():
 
     station = initialise_station(required_instruments=["mfli"])
     mfli = station.mfli
+    awg = connect_awg(station)
 
     state = read_outputs(mfli)
-    print("\n  MFLI outputs right now:")
+    awg_on = outputs_on(awg) if awg is not None else []
+    print("\n  Outputs right now:")
     show(state, record)
+    show_awg(awg, awg_on)
     live = order_outputs([o for o in OUTPUTS if not is_safe(o, state[o])], old_wiring)
-    if not live:
-        logging.info("All outputs are already safe (0 V, sigout off). You can handle the cables.")
+    if not live and not awg_on:
+        logging.info("All outputs are already safe (0 V, sigout off" + (", AWG outputs off" if awg is not None else "")
+                     + "). You can handle the cables.")
         return
 
     plan = {o: ramp_plan(o, old_wiring, steps, None, {}) for o in live}
+    before, gates = split_at_gates(live, record)
     print("\n  Plan, in this order:")
-    for o in live:
+    for o in before:
         print(f"    {o:7s} -> 0 V in steps of {plan[o][0]:g} V" + (", then AC and output OFF" if o == "sigout" else ""))
+    if awg_on:
+        print(f"    AWG     -> output OFF on channel {', '.join(map(str, awg_on))}, then the AWG stopped")
+    for o in gates:
+        print(f"    {o:7s} -> 0 V in steps of {plan[o][0]:g} V")
     if ask.choose("make_safe_confirm", "", options=("y", "n"), prompt="Make these outputs safe now? (y/n): ",
                   safe="n") != "y":
         logging.info("Nothing was changed.")
         return
 
-    problems = make_outputs_safe(mfli, live, plan)
-    print("\n  MFLI outputs now:")
+    problems = make_outputs_safe(mfli, before, plan)
+    if awg_on:
+        logging.info(f"Switching the AWG output off on channel {', '.join(map(str, awg_on))}, then stopping it...")
+        try:
+            switch_outputs_off(awg, awg_on)
+        except Exception as e:
+            problems.append(f"AWG outputs ({type(e).__name__}: {e})")
+    problems += make_outputs_safe(mfli, gates, plan)
+
+    print("\n  Outputs now:")
     show(read_outputs(mfli), record)
+    try:
+        show_awg(awg, outputs_on(awg) if awg is not None else [])
+    except Exception as e:
+        print(f"    AWG     could not be read ({type(e).__name__})")
     for p in problems:
         logging.warning(f"Could not make safe: {p}")
     if not problems:
@@ -77,5 +137,5 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        logging.info("Stopped with Ctrl+C. Check the MFLI outputs before touching any cables.")
+        logging.info("Stopped with Ctrl+C. Check the MFLI and AWG outputs before touching any cables.")
         sys.exit(1)
