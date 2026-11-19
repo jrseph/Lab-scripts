@@ -298,6 +298,8 @@ pulses["bench_sine"] = FGen(shape="sine", frequency=100e3, vpp=50e-3)
 | ☐ | **AWG output already on** | Switch channel 1's output on at the AWG, then run | Refused: "...output is already on...". Nothing moves (LabOne and the scope unchanged). |
 | ☐ | **make_safe.py with the AWG** | Leave channel 1 on, set aux0 to 1 V and the sigout on at 0.5 V in LabOne; `python make_safe.py`; **y** | It lists the AWG among the live outputs. Order: the sigout to 0 and off, **then** the AWG output off (the square disappears), **then** aux0 to 0. "All outputs are safe". |
 | ☐ | **Function generator** | `pulse="bench_sine"` | A 100 kHz sine, 50 mVpp, on the scope. If it stops with "The AWG did not start playing", note it (function generator mode may report its state differently). |
+| ☐ | **A swept setting** | Axes `[Axis(control="pulse.high", values=[20e-3, 40e-3, 60e-3]), Axis(control="V_sd", values=lin(-1e-3, 1e-3, 5))]`, `hold={"V_g": 0.5}`, `pulse="bench"` | The confirmation screen gives "high from 20 mV to 60 mV (3 values)". On the scope the square steps 20 → 40 → 60 mV between lines, and the AWG **keeps running**: no gap, just the change. The AWG's list has `lab_bench` and `lab_bench_2` only. **If the AWG stops at each change, note it**: the code would then upload every value first. In plottr, `pulse_high` is an axis. |
+| ☐ | **Preview one value** | `python preview_pulse.py bench --set high=20e-3` | The window shows the 20 mV version, titled "bench with high = 20 mV". |
 | ☐ | **Optional: a bench bias tee** | If one is available: AWG → its RF port, aux0 → its DC port, scope (1 MΩ) on its output. `tee_tau` = its R×C; pulse `square` with `dc_shift=False`, then `True` | Flat tops. Off: the square is centred on 0.5 V. On: it sits at 0.5 V and 0.505 V. Watch the step on the scope when the output switches on and off (it settles within a few τ). |
 
 **Result:**
@@ -316,9 +318,11 @@ voltage, whatever the lever arm.
   - About 5 mV: the attenuation and the gate's ×2 (open end) are right.
   - About 2.5 mV: the gate isn't seeing the ×2, or there are 6 dB more attenuation than set.
   - Anything else: the ratio is the line's real gain. Send me the number.
-- [ ] Optional: the same with a function-generator sine (`FGen(shape="sine", frequency=f, vpp=2e-3)`) at a
-      few frequencies, e.g. 100 kHz, 1 MHz, 10 MHz: the two maxima should be about 2 mV apart at each. Where
-      they aren't, the line's gain at that frequency differs from its description.
+- [ ] Optional: `split_vs_height` (the example in `main.py`): the two peaks move apart linearly with the
+      pulse height, the separation equal to the height at every value.
+- [ ] Optional: `line_gain` (the example in `main.py`): a function-generator sine of 2 mVpp from 100 kHz to
+      10 MHz. The two maxima should stay about 2 mV apart at every frequency; where they aren't, the line's
+      gain at that frequency differs from its description in `awg_lines`.
 
 **Result:**
 

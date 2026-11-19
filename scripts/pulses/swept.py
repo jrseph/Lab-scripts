@@ -22,7 +22,7 @@ from typing import Optional
 import numpy as np
 
 from core.utils import si
-from pulses.for_awg import AwgPlan, Shape, find_pulse, for_awg, gate_limit_problems, resolution_warning
+from pulses.for_awg import AwgPlan, Shape, _offset, find_pulse, for_awg, gate_limit_problems, resolution_warning
 from pulses.lines import Line
 from pulses.settings import PREFIX, changed, names, unit_of
 
@@ -72,8 +72,8 @@ class SweptPulse:
         plans = list(self.plans.values())
         where = f"AWG channel {self.channel} -> {getattr(self.line, 'gate', 'the gate')}"
         known = [plan for plan in plans if plan.gate_low is not None and plan.gate_high is not None]
-        gate = (f"; the gate from V_g {min(p.gate_low for p in known) * 1e3:+.3g} mV to V_g "
-                f"{max(p.gate_high for p in known) * 1e3:+.3g} mV" if known else "")
+        gate = (f"; the gate from {_offset(min(p.gate_low for p in known))} to "
+                f"{_offset(max(p.gate_high for p in known))}" if known else "")
         if plans and plans[0].mode == "fgen":
             amplitudes = [plan.amplitude_vpp for plan in plans if plan.amplitude_vpp is not None]
             awg = f"; AWG up to {si(max(amplitudes), 'Vpp')} (function generator)" if amplitudes else ""

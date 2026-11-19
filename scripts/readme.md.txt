@@ -88,6 +88,16 @@ the gate limits with the pulse on. The bias tee lets no average through, so a pu
 with dc_shift=True on the pulse, the auxout is moved by the average instead and the gate sees the levels as
 written. V_g is saved as written, and the metadata holds everything needed to make the pulse again.
 
+A pulse's settings can be swept like any control, with the names written in the pulse (pulses/settings.py):
+    Axis(control="pulse.high", values=lin(0, 10e-3, 11))        e.g. the outer axis of a map against V_g
+    TwoLevel: low, high, t_low, t_high    ThreeLevel: read.level, read.duration (and empty, load)
+    Levels: <step>.level, <step>.duration (ramps: .start, .stop)    FGen: frequency, vpp, phase
+Every value is worked out and checked before anything moves. At each new value the pulse is replaced while
+it plays (the bias stays on; the step is within the checked gate limits), with one channel amplitude for the
+whole sweep, then the bias tee settles for 10 tau. On an inner axis that means an upload at every point
+(about 0.1-0.6 s); on an outer one, at every line. The setting is saved as a data column (pulse_high, ...).
+To see one value:   python preview_pulse.py square --set high=8e-3
+
 
 Safety rules (built in, for every measurement)
 ----------------------------------------------
@@ -132,7 +142,8 @@ Other tools (run from this folder)
                                first, then the AWG, then the gates), e.g. before re-cabling
     python awg_check.py        bench check of the AWG with a scope (levels and upload times); NOT on the fridge
     python preview_pulse.py elzerman   see a pulse from main.py before using it: what the gate should see,
-                               what the AWG plays, one edge through the cable, and why (offline; --save x.png)
+                               what the AWG plays, one edge through the cable, and why (offline; --save x.png;
+                               --set high=8e-3 for one value of a swept setting)
     python main_classic.py     the ORIGINAL main.py (start-up prompts, config/last_config.yaml, the scripts in
                                measurements/), kept as a fallback until the sweep engine has been checked on
                                hardware. Delete it (and those scripts) once you are happy.
@@ -204,7 +215,8 @@ Still to be checked on hardware
   the demodulator sample ('auxin0') when the 'add' setting has to change with the sigout on.
 - Pulses in measurements (stage 9 of docs/lab_test_plan.md, on the bench): the order on a scope, replacing
   a waveform by name on the AWG (WLISt:WAVeform:DELete), the function generator reporting 'Running' after
-  Play, and the step on the gate when the AWG output is switched.
+  Play, the step on the gate when the AWG output is switched, and a swept setting: that the AWG keeps
+  running when a channel is switched to another waveform while it plays.
 - pulses/lines.py assumes the gate end of a fast line is an open circuit (twice the 50 ohm voltage):
   check that a square pulse of height V splits a Coulomb peak by V (stage 10).
 - Once the engine is trusted: delete main_classic.py and the scripts in measurements/ it uses.

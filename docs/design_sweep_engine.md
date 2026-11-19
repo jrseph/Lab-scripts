@@ -2,9 +2,9 @@
 
 Status (2026-11-19): written as a plan on 2026-11-16; most of it is now built and tested offline: the
 engine with the lock-in acquisition, the magnet, the queue, the pre-flight check and confirmation screen,
-and AWG pulses (a fixed pulse per measurement). What has been checked on hardware is listed in
-scripts/readme.md.txt. Still to come: pulse settings as controls, time-resolved acquisitions, more named
-outputs and virtual gates, a GUI.
+and AWG pulses (a pulse per measurement, and its settings as controls). What has been checked on hardware
+is listed in scripts/readme.md.txt. Still to come: time-resolved acquisitions, more named outputs and
+virtual gates, a GUI.
 
 ## The idea
 
@@ -75,7 +75,9 @@ Each has a save mode: **raw** (default) or **reduced** (averages, histograms).
   the gate limits with the pulse on, including a margin for the moments its output is switched.
 - **Playing it** (`player.py`, used by the engine): see "What the engine does" below.
 - **The preview** (`preview_pulse.py`): what the gate should see, what the AWG plays, one edge through
-  the cable, and the chain explained with the numbers.
+  the cable, and the chain explained with the numbers (`--set high=8e-3` for one value of a sweep).
+- **Settings as controls** (`settings.py`, `swept.py`): `Axis(control="pulse.high", ...)`; every value is
+  worked out and checked first, and replaced while the pulse plays (decisions below).
 
 Beyond the instruments' own limits, the engine warns rather than refuses: the user decides. The AWG
 itself is `instruments/awg5204.py`; all its voltages are into 50 ohm.
@@ -121,20 +123,25 @@ iv_pulsed = Sweep(
     end={"V_g": 0.0},
     pulse="square",          # from `pulses` in main.py; played only during this measurement
 )
+
+split_vs_height = Sweep(
+    name="split_vs_height",
+    axes=[Axis(control="pulse.high", values=lin(0, 10e-3, 11)),     # outer: a setting of the pulse
+          Axis(control="V_g", values=lin(2.30, 2.40, 401))],        # inner
+    hold={"V_sd": 50e-6},
+    end={"V_g": 2.30},
+    pulse="square",
+    plot_x="V_g",
+)
 ```
 
-Planned, not built (sketches): pulse settings as controls, so a pulse can be swept like any other
-control (each value means a new upload, so the engine warns about the time), and a choice of acquisition:
+Planned, not built (a sketch): a choice of acquisition, e.g. a time-resolved one triggered by the marker:
 
 ```python
-pulsed_current = Sweep(
-    name="current_vs_pulse_height",
-    axes=[Axis(control="V_g", values=lin(0.2, 0.4, 101)),            # outer
-          Axis(control="pulse.high", values=lin(0, 10e-3, 21))],     # inner: a pulse setting
-    hold={"V_sd": 100e-6},
-    end={"V_g": 0.0},
-    pulse="square",
-    acquire=LockinPoint(),       # or a time-resolved acquisition, triggered by the marker
+elzerman_shots = Sweep(
+    ...,
+    pulse="elzerman",
+    acquire=TimeTraces(trigger="marker 1", shots=1000),    # the MFLI's aux input, per read step
 )
 ```
 
@@ -192,9 +199,9 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
    and saves identical data. (Done; checked on hardware, November 2026.)
 3. Port the other measurements one at a time, each proven identical. (Done; the magnet still to be
    checked on hardware.)
-4. AWG pulses: shapes, the line and its compensation, the preview, and a fixed pulse played during a
-   measurement. (Done, tested offline; the lab test plan has the bench and device checks.) Next: pulse
-   settings as controls; a time-resolved acquisition triggered by the marker.
+4. AWG pulses: shapes, the line and its compensation, the preview, a pulse played during a measurement,
+   and its settings as controls. (Done, tested offline; the lab test plan has the bench and device
+   checks.) Next: a time-resolved acquisition triggered by the marker.
 5. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates.
 6. Queue. (Done.) GUI later.
 
@@ -225,3 +232,14 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
 6. **10 τ wait** after switching the AWG output on, before the bias goes on.
 7. **The measured cable** is used to predict what the gate sees, not to correct it; its phase is the
    minimum phase of its gain.
+
+## Decisions on pulse settings as controls (agreed 2026-11-19)
+
+1. **Names** are the ones written in the pulse: `pulse.high`, `pulse.read.level`, `pulse.<step>.duration`,
+   `pulse.frequency`... (`pulses/settings.py`). In the data and metadata: `pulse_high`, `pulse_read_level`.
+2. **Pulse changes with the bias on**: the step is counted in the gate limits (the switching margins of
+   the old and new pulses together). Switching the AWG output itself still happens only with the bias off.
+3. **Upload each value as it is reached**, alternating between two names so the one playing is never
+   touched. (Fallback, if the AWG stops when a channel's waveform is switched: upload every value first.)
+4. **One channel amplitude for the whole sweep**: the largest any value needs.
+5. **With the DC shift on, the auxout follows each pulse's average**; the shift is saved at every point.

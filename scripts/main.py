@@ -233,6 +233,24 @@ queue = [
 #           axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)),
 #                 Axis(control="V_sd", values=lin(-1.2e-3, 0.8e-3, 21))],
 #           end={"V_g": 0}, plot_x="V_g", lockin="dIdV", pulse="square"),
+#
+# Sweeping a pulse's settings: an axis on pulse.<setting>, with the names written in the pulse (high, t_high,
+# read.level, frequency...: pulses/settings.py). At each new value the pulse is replaced while it plays; on an
+# inner axis that means an upload at every point (about 0.1-0.6 s). To see one value first:
+#   python preview_pulse.py square --set high=8e-3
+#
+# The split against the pulse height (outer), across a Coulomb peak (inner): the peaks move apart linearly.
+#     Sweep(name="split_vs_height",
+#           axes=[Axis(control="pulse.high", values=lin(0, 10e-3, 11)),
+#                 Axis(control="V_g", values=lin(2.30, 2.40, 401))],
+#           hold={"V_sd": 50e-6}, end={"V_g": 2.30}, pulse="square", plot_x="V_g"),
+#
+# The line's gain against frequency: a function-generator sine at each frequency (outer). The two maxima stay
+# vpp apart wherever the line is as described in awg_lines.
+#     Sweep(name="line_gain",
+#           axes=[Axis(control="pulse.frequency", values=log(100e3, 10e6, 9)),
+#                 Axis(control="V_g", values=lin(2.30, 2.40, 401))],
+#           hold={"V_sd": 50e-6}, end={"V_g": 2.30}, pulse="sine", plot_x="V_g"),
 
 
 # =======================

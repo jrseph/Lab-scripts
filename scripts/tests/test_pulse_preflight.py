@@ -112,13 +112,15 @@ def test_the_pulse_examples_in_main_py_are_valid():
     block = text[text.index("# PULSES: any measurement"):text.index("#     Execution block")]
     code = "\n".join(line[6:] if line.startswith("#     ") else "" for line in block.splitlines())
     sweeps = [eval(example.strip().rstrip(","), vars(main)) for example in re.split(r"\n\s*\n", code) if example.strip()]
-    assert [s.name for s in sweeps] == ["peak_split", "IV_pulsed", "charge_stability_pulsed"], [s.name for s in sweeps]
+    assert [s.name for s in sweeps] == ["peak_split", "IV_pulsed", "charge_stability_pulsed", "split_vs_height",
+                                        "line_gain"], [s.name for s in sweeps]
     settings = resolve_settings([s.lockin for s in sweeps], lockin=main.lockin, lockin_presets=main.lockin_presets)
     reports = preflight_queue(sweeps, wiring=resolve_wiring(main.wiring, main.dividers, main.amp_sensitivity),
                               config=[UserConfig(mfli=s.config, mips=magnet_settings(main.magnet_setup)) for s in settings],
                               voltage_steps=main.voltage_steps, device_limits=main.device_limits,
                               pulses=main.pulses, awg_lines=main.awg_lines)
     assert all(r.ok and r.pulse is not None for r in reports), [r.problems for r in reports]
+    assert [r.swept is not None for r in reports] == [False, False, False, True, True]
 
 
 if __name__ == "__main__":

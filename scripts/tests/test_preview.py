@@ -99,5 +99,22 @@ def test_the_preview_script():
     assert os.path.getsize(path) > 10_000
 
 
+def test_the_preview_with_a_setting_changed():
+    """--set: one value of a sweep, with the same names as pulse.<setting>; mistakes are refused with the reason."""
+    import preview_pulse
+    shown = io.StringIO()
+    with contextlib.redirect_stdout(shown):
+        assert preview_pulse.run(["square", "--set", "high=8e-3", "--set", "pulse.t_high=1e-4", "--no-window"]) == 0
+    assert "Pulse 'square with high = 8 mV, t_high = 100 us'" in shown.getvalue(), shown.getvalue()[:300]
+    assert "high  8 mV" in shown.getvalue() and "100 us" in shown.getvalue(), shown.getvalue()
+    for wrong, expected in ((["--set", "hihg=1e-3"], "has no setting 'hihg'"),
+                            (["--set", "high"], "write it as setting=value"),
+                            (["--set", "t_high=0"], "pulse.t_high = 0 s: Input should be greater than 0")):
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown):
+            assert preview_pulse.run(["square", *wrong, "--no-window"]) == 1
+        assert expected in shown.getvalue(), shown.getvalue()
+
+
 if __name__ == "__main__":
     run_tests(globals())
