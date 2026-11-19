@@ -171,9 +171,9 @@ class _Steps(BaseModel):
     model_config = _STRICT
     sample_rate: float = Field(gt=0)            # Sa/s: the timing resolution and the waveform size
     marker_on: Optional[str] = None             # the step during which marker 1 is high (None: always low)
-    marker_lead: float = Field(0.0, ge=0)       # s: marker 1 rises this long BEFORE that step starts
+    marker_lead: float = Field(default=0.0, ge=0)   # s: marker 1 rises this long BEFORE that step starts
     marker2_on: Optional[str] = None            # the same for marker 2
-    marker2_lead: float = Field(0.0, ge=0)
+    marker2_lead: float = Field(default=0.0, ge=0)
     dc_shift: bool = False                      # True: move the gate's DC by the average (see the module docstring)
 
     def step_names(self) -> list[str]:
@@ -396,7 +396,7 @@ class FGen(BaseModel):
     shape: Literal["sine", "square", "triangle"]
     frequency: float = Field(ge=FGEN_MIN_FREQUENCY)     # Hz
     vpp: float = Field(gt=0)                            # V peak-to-peak AT THE GATE
-    phase: float = Field(0.0, ge=-180, le=180)          # degrees
+    phase: float = Field(default=0.0, ge=-180, le=180)  # degrees
 
     @model_validator(mode="after")
     def _below_the_maximum(self):

@@ -126,8 +126,8 @@ def _minimum_phase(magnitude: np.ndarray) -> np.ndarray:
 class Cable(BaseModel):
     """The coax and attenuators between the AWG and the sample board, measured into 50 ohm (see the module docstring)."""
     model_config = _STRICT
-    attenuation_dB: float = Field(0.0, ge=0)                # dB, flat
-    f_3dB: Optional[float] = Field(None, gt=0)              # Hz: a one-pole roll-off (None: none)
+    attenuation_dB: float = Field(default=0.0, ge=0)        # dB, flat
+    f_3dB: Optional[float] = Field(default=None, gt=0)      # Hz: a one-pole roll-off (None: none)
     file: Optional[Union[str, list[str]]] = None            # measured Bode file(s): replaces both of the above
     _table: Optional[tuple] = PrivateAttr(None)             # (Hz, dB), loaded from `file`
 
@@ -256,8 +256,8 @@ class Line(BaseModel):
     model_config = _STRICT
     cable: Cable = Field(default_factory=Cable)
     open_end: bool = True                           # the gate is an open circuit: twice the voltage into 50 ohm
-    tee_tau: Optional[float] = Field(None, gt=0)    # s, the bias tee's R*C (None: no bias tee)
-    max_boost: float = Field(100.0, gt=1)           # compensating the tee never boosts a frequency more than this
+    tee_tau: Optional[float] = Field(default=None, gt=0)    # s, the bias tee's R*C (None: no bias tee)
+    max_boost: float = Field(default=100.0, gt=1)   # compensating the tee never boosts a frequency more than this
 
     @property
     def gain(self) -> float:

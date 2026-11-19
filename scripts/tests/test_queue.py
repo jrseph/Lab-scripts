@@ -158,12 +158,15 @@ def test_main_py_passes_every_check_without_connecting_anything():
     reports = preflight_queue(main.queue, wiring=wiring, config=[UserConfig(mfli=s.config, mips=magnet) for s in settings],
                               voltage_steps=main.voltage_steps, device_limits=main.device_limits,
                               pulses=main.pulses, awg_lines=main.awg_lines)
-    assert all(r.ok for r in reports) and all(not r.warnings for r in reports), format_preflight(reports)
-    for name, changes in main.lockin_presets.items():                 # the example presets settle properly too
+    # Problems would stop the run; warnings are shown but you decide (your queue may have some on purpose)
+    assert all(r.ok for r in reports), format_preflight(reports)
+    for name, changes in main.lockin_presets.items():                 # the presets settle properly too
         s = resolve_settings([name], lockin=main.lockin, lockin_presets=main.lockin_presets)
-        r = preflight(main.queue[0], wiring=wiring, config=UserConfig(mfli=s[0].config), voltage_steps=main.voltage_steps,
-                      device_limits=main.device_limits)
-        assert r.ok and not r.warnings, f"preset {name}: {r.warnings}"
+        r = preflight(main.queue[0], wiring=wiring, config=UserConfig(mfli=s[0].config, mips=magnet),
+                      voltage_steps=main.voltage_steps, device_limits=main.device_limits,
+                      pulses=main.pulses, awg_lines=main.awg_lines)
+        unsettled = [w for w in r.warnings if "only settled" in w]
+        assert r.ok and not unsettled, f"preset {name}: {r.problems + unsettled}"
     import py_compile
     for script in ("main.py", "main_classic.py"):
         py_compile.compile(script, doraise=True)

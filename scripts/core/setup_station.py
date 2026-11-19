@@ -25,13 +25,26 @@ def initialise_station(required_instruments: list[str]) -> Station:
 
     # Iteratively lazy-load only the required instruments
     for inst_name in required_instruments:
-        logging.debug(f"Connecting to {inst_name}...")
+        where = address_of(station, inst_name)
+        # Said BEFORE trying, so a wrong address is visible straight away rather than after the time-out
+        logging.info(f"Connecting to {inst_name}" + (f" at {where}" if where else "") + "...")
         try:
             station.load_instrument(inst_name)
             logging.info(f"Connected: {inst_name}")
         except Exception as e:
-            logging.error(f"Failed to connect to instrument {inst_name}: {e}")
+            logging.error(f"Failed to connect to instrument {inst_name}" + (f" at {where}" if where else "")
+                          + f": {e}. Is it on, and is that still its address? (config/station_config.yaml)")
             raise RuntimeError(f"Could not connect to {inst_name}") from e
-    
+
     return station
+
+
+def address_of(station: Station, name: str) -> str:
+    """The address an instrument is reached at, from config/station_config.yaml (e.g. "169.254.130.18:8004")."""
+    init = ((station.config or {}).get("instruments", {}).get(name) or {}).get("init") or {}
+    if "address" in init:
+        return str(init["address"])
+    if "host" in init:
+        return f"{init['host']}:{init['port']}" if "port" in init else str(init["host"])
+    return ""
     
