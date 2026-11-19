@@ -69,6 +69,9 @@ PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, w
       the shift (in the metadata, with everything needed to make the pulse again).
     - The AWG output is switched only while the bias is at 0 V and off (see the order of events below), and
       it must be off when the measurement starts. The AWG side is pulses/player.py.
+    - A pulse's settings can be swept like any control: Axis(control="pulse.high", values=...), with the names
+      written in the pulse (pulses/settings.py). Every value is worked out and checked first. (Being built:
+      the checks are in place; the engine doesn't sweep them yet.)
 
 SO FAR these give the same instrument commands and data as measurements/gate_trace.py, IV_sweep.py,
 charge_stability.py and gate_trace_as_function_of_field.py, which are kept until the engine has been
@@ -107,6 +110,7 @@ from measurements.instrument_helpers.mips import make_field_parameter, hold_fiel
 from measurements.instrument_helpers.outputs import MFLIOutputs
 from pulses.for_awg import plan_pulse
 from pulses.player import PulsePlayer
+from pulses.settings import is_pulse_setting, setting_of, unit_of
 
 # The controls a description can use, with the words used for each in progress bars and messages
 CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field"}
@@ -166,8 +170,18 @@ class Sweep(BaseModel):
             raise ValueError(f"{self.axes[-1].control}: choose zigzag or hysteretic, not both (a there-and-back line "
                              f"already ends where it started).")
         for control in [*swept, *self.hold, *self.end]:
-            if control not in CONTROLS:
-                raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}.")
+            if is_pulse_setting(control):
+                if control in self.hold or control in self.end:
+                    raise ValueError(f"{control}: a pulse setting can only be swept. To fix it at one value, write "
+                                     f"that value in the pulse itself (main.py's `pulses`).")
+                if self.pulse is None:
+                    raise ValueError(f"{control} is a pulse setting, but this measurement has no pulse: add "
+                                     f"pulse=\"...\".")
+                if swept.count(control) > 1:
+                    raise ValueError(f"{control} appears more than once.")
+            elif control not in CONTROLS:
+                raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}, and the "
+                                 f"pulse's settings as pulse.<setting>.")
         for axis in self.axes:
             if not axis.values:
                 raise ValueError(f"The axis for {axis.control} has no values.")
@@ -217,8 +231,8 @@ class Sweep(BaseModel):
         "charge_stability | V_g = 2.8 to 2.9 V, V_sd = -0.001 to 0.001 V", and ", pulse square" if it has one."""
         parts = []
         if len(self.axes) == 2:
-            parts += [f"{SHORT[axis.control]} = {axis.values[0]:g} to {axis.values[-1]:g} {UNITS[axis.control]}"
-                      for axis in self.axes]
+            parts += [f"{SHORT.get(axis.control, axis.control)} = {axis.values[0]:g} to {axis.values[-1]:g} "
+                      f"{UNITS.get(axis.control) or unit_of(setting_of(axis.control))}" for axis in self.axes]
         parts += [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in self.hold.items()]
         if self.pulse is not None:
             parts.append(f"pulse {self.pulse}")
@@ -245,8 +259,11 @@ def run_sweep(station, exp, sweep: Sweep, *,
     for every measurement (pulses and awg_lines are only needed if the sweep has a pulse).
     """
     assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
+    if any(is_pulse_setting(axis.control) for axis in sweep.axes):    # until the engine sweeps them: refuse
+        raise NotImplementedError(f"{sweep.name}: sweeping pulse settings isn't built yet. Remove the pulse.* "
+                                  f"axis to run it.")
 
-    inner = sweep.axes[-1]                                      # the fast axis (the only one, if there is one)
+    inner = sweep.axes[-1]                                     # the fast axis (the only one, if there is one)
     outer = sweep.axes[0] if len(sweep.axes) == 2 else None       # the slow axis, if there are two
     end_gate_value = sweep.end["V_g"]
 

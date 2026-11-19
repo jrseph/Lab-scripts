@@ -26,10 +26,11 @@ def confirmation_text(*, wiring, magnet, names: list[str], settings: list, repor
     if uses_magnet and magnet is not None:
         lines.append(f"  Magnet: ramp rate {magnet.ramp_rate:g} T/min, limit +/-{magnet.max_field_z:g} T")
     lines += ["", "  Lock-in settings for each measurement:", format_settings(names, settings)]
-    pulsed = [(number, report.pulse) for number, report in enumerate(reports, start=1) if report.pulse is not None]
+    pulsed = [(number, report.swept or report.pulse) for number, report in enumerate(reports, start=1)
+              if report.swept is not None or report.pulse is not None]
     if pulsed:
         lines += ["", "  Pulses (each only during its own measurement; the others have the AWG output off):"]
-        lines += [f"    {number}. {plan.summary()}" for number, plan in pulsed]
+        lines += [f"    {number}. {pulse.summary()}" for number, pulse in pulsed]
     lines += ["", format_preflight(reports)]
     if uses_magnet:
         lines += ["", "  " + MAGNET_REMINDER]

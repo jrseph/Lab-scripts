@@ -13,7 +13,9 @@ For each measurement it reports:
     value) beyond your gate limits, fields beyond the magnet's limit, an AC amplitude that doesn't fit,
     a missing preamp sensitivity or magnet configuration;
   - with a pulse: everything pulses/for_awg.py checks (what the AWG must play, its range...), and the gate
-    limits with the pulse on (V_g plus the pulse, plus the margin while its output is switched);
+    limits with the pulse on (V_g plus the pulse, plus the margin while its output is switched); with its
+    settings swept (pulse.<setting> axes), all that for every value (pulses/swept.py), and the time for each
+    change of pulse;
   - the number of points, and how long it should take, with where the time goes (settling, ramps, magnet);
   - which instruments it needs.
 
@@ -42,8 +44,12 @@ from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
 from measurements.instrument_helpers.mips import make_field_parameter
 from measurements.instrument_helpers.outputs import MFLIOutputs
 from pulses.for_awg import AwgPlan, plan_pulse
+from pulses.settings import is_pulse_setting, setting_of
+from pulses.swept import SweptPulse, plan_swept_pulse
 
 FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
+NOT_SWEPT_YET = ("The engine doesn't sweep pulse settings yet (the checks above are in place; sweeping them is the "
+                 "next step of the work). Remove the pulse.* axis to run this measurement.")
 
 
 class _NoInstrument:
@@ -65,7 +71,9 @@ class Preflight:
     instruments: set = field(default_factory=set)
     starts_from: dict = field(default_factory=dict)
     ends_at: dict = field(default_factory=dict)   # where the gate (and field) are left: the next measurement starts there
-    pulse: AwgPlan | None = None                  # what the AWG plays, if the measurement has a pulse
+    pulse: AwgPlan | None = None                  # what the AWG plays, if the measurement has a pulse (the first
+                                                  # value, if its settings are swept)
+    swept: SweptPulse | None = None               # every value, if the measurement sweeps the pulse's settings
 
     @property
     def ok(self) -> bool:
@@ -125,11 +133,24 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     except ValueError as e:
         report.problems.append(str(e))
 
+    pulse_axes = [axis.control for axis in sweep.axes if is_pulse_setting(axis.control)]
     if sweep.pulse is not None:
         report.instruments.add("awg")
-        report.pulse = _pulse_plan(sweep.pulse, pulses, awg_lines, report)
-        if report.pulse is not None and gate is not None:   # V_g plus the pulse (the end value is without it)
-            report.problems += report.pulse.gate_problems(sweep.values_of("V_g"), gate.limits)
+        if pulse_axes:
+            swept, problems, warnings = plan_swept_pulse(sweep.pulse, pulses, awg_lines,
+                                                         {setting_of(c): list(sweep.values_of(c)) for c in pulse_axes})
+            report.problems += problems
+            report.warnings += warnings
+            report.swept = swept
+            if swept is not None:
+                first = {setting_of(c): float(sweep.values_of(c)[0]) for c in pulse_axes}
+                report.pulse = swept.plans.get(swept.plan_key(first))
+                if gate is not None:        # V_g plus every pulse (the end value is without it)
+                    report.problems += swept.gate_problems(sweep.values_of("V_g"), gate.limits)
+        else:
+            report.pulse = _pulse_plan(sweep.pulse, pulses, awg_lines, report)
+            if report.pulse is not None and gate is not None:   # V_g plus the pulse (the end value is without it)
+                report.problems += report.pulse.gate_problems(sweep.values_of("V_g"), gate.limits)
 
     field_parameter = None
     if uses_field:
@@ -161,7 +182,9 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     if report.problems:          # no duration for a measurement that can't run as written
         return report
 
-    report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse)
+    report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse, report.swept)
+    if pulse_axes:
+        report.problems.append(NOT_SWEPT_YET)
     return report
 
 
@@ -176,7 +199,7 @@ def _pulse_plan(name: str, pulses: dict | None, awg_lines: dict | None, report: 
 
 
 def _estimate(sweep: Sweep, outputs: MFLIOutputs, wiring: Wiring, config: UserConfig, settling: float,
-              start: dict, pulse: AwgPlan | None = None) -> dict:
+              start: dict, pulse: AwgPlan | None = None, swept: SweptPulse | None = None) -> dict:
     """Walk through the run in the engine's order (engine/sweep.py), adding up its waits."""
     t = {"settling": 0.0, "voltage ramps": 0.0, "magnet ramps": 0.0, "magnet pauses": 0.0}
     if pulse is not None:
@@ -184,9 +207,18 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs, wiring: Wiring, config: UserCo
     divider = wiring.divider("V_sd")
     rate = (config.mips.ramp_rate / 60.0) if config.mips is not None else None     # T/s
     now = {"V_g": float(start["V_g"]), "V_sd": 0.0, "field_z": float(start["field_z"])}
+    if swept is not None:                          # the first values: what is uploaded at the start
+        now.update({f"pulse.{s}": float(sweep.values_of(f"pulse.{s}")[0]) for s in swept.settings})
 
     def set_control(control: str, value: float) -> None:
         value = float(value)
+        if is_pulse_setting(control):   # a new pulse: uploaded (or set), then the tee settles
+            if swept is not None and value != now[control]:
+                now[control] = value
+                these = {s: now[f"pulse.{s}"] for s in swept.settings}
+                if swept.plan_key(these) in swept.plans:
+                    t["AWG"] = t.get("AWG", 0.0) + swept.plan_for(these).seconds_to_start
+            return
         if control == "V_g":        # in volts at the auxout
             t["voltage ramps"] += _dc_ramp_seconds(now["V_g"], value, outputs.gate_increment, outputs.gate_pause)
         elif control == "V_sd":     # the engine ramps in output volts: device volts x divider

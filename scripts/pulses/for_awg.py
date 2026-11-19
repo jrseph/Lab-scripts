@@ -158,17 +158,9 @@ class AwgPlan:
         """
         if self.gate_low is None or self.gate_high is None:
             return []                     # OnAWG: not known (a warning says so)
-        values = np.asarray(gate_values, dtype=float).ravel()
-        margin = self.switching_margin
-        low, high = float(values.min()) + self.gate_low - margin, float(values.max()) + self.gate_high + margin
-        if limits[0] <= low and high <= limits[1]:
-            return []
-        title = f"Pulse '{self.name}'" if self.name else "The pulse"
-        switching = (f", and up to {si(margin, 'V')} more for a few ms each time the AWG output is switched"
-                     if margin >= 1e-6 else "")
-        return [f"{title}: with it on, the gate goes from {low:.6g} V to {high:.6g} V (V_g from {values.min():g} to "
-                f"{values.max():g} V, the pulse from {_offset(self.gate_low)} to {_offset(self.gate_high)}{switching}), "
-                f"outside its limits of {limits[0]:g} to {limits[1]:g} V."]
+        return gate_limit_problems(f"Pulse '{self.name}'" if self.name else "The pulse", gate_values, self.gate_low,
+                                   self.gate_high, self.switching_margin, limits,
+                                   "each time the AWG output is switched")
 
     def summary(self) -> str:
         """One line, e.g. for the confirmation screen."""
@@ -232,20 +224,49 @@ def _offset(volts: float) -> str:
     return f"V_g {'+' if volts > 0 else '-'} {si(abs(volts), 'V')}"
 
 
+def gate_limit_problems(title: str, gate_values, low: float, high: float, margin: float,
+                        limits: tuple[float, float], when: str) -> list[str]:
+    """
+    Does the gate stay within `limits` at every V_g in `gate_values`, with a pulse that takes it from V_g + low
+    to V_g + high, plus `margin` for a few ms `when` (e.g. "each time the AWG output is switched")?
+    """
+    values = np.asarray(gate_values, dtype=float).ravel()
+    lowest, highest = float(values.min()) + low - margin, float(values.max()) + high + margin
+    if limits[0] <= lowest and highest <= limits[1]:
+        return []
+    extra = f", and up to {si(margin, 'V')} more for a few ms {when}" if margin >= 1e-6 else ""
+    return [f"{title}: with it on, the gate goes from {lowest:.6g} V to {highest:.6g} V (V_g from {values.min():g} to "
+            f"{values.max():g} V, the pulse from {_offset(low)} to {_offset(high)}{extra}), outside its limits of "
+            f"{limits[0]:g} to {limits[1]:g} V."]
+
+
+def resolution_warning(size: float, amplitude_vpp: float, gain: float) -> Optional[str]:
+    """A warning if one step of the AWG's output, at this channel amplitude, is more than 1 % of a pulse of `size`
+    (V peak-to-peak at the gate); None if it is fine."""
+    step = amplitude_vpp / 2 ** RESOLUTION * gain       # one AWG level, in V at the gate
+    if size <= 0 or step <= FINE_ENOUGH * size:
+        return None
+    return (f"The pulse is {si(size, 'V')} at the gate, but at a channel amplitude of {amplitude_vpp:.3g} Vpp one step "
+            f"of the AWG's {RESOLUTION}-bit output is {si(step, 'V')} there: steps of {100 * step / size:.2g} % of the "
+            f"pulse. A bigger pulse, or more attenuation in the line (so the AWG plays a bigger waveform), gives finer "
+            f"steps.")
+
+
 # ---------------------------------------------------------------------------------------------------
 # Working it out
 # ---------------------------------------------------------------------------------------------------
 
-def plan_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
-               gate: str = "V_g") -> tuple[Optional[AwgPlan], list[str]]:
+def find_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
+               gate: str = "V_g") -> tuple[Optional[tuple], list[str]]:
     """
-    The pulse `name` from main.py's `pulses`, worked out for the AWG channel that awg_lines connects to
-    `gate`. Used by the pre-flight check and the engine alike. Returns (plan, problems): problems include
-    the plan's own (e.g. more than the AWG's 0.75 Vpp); plan is None if it can't be worked out at all.
+    The pulse `name` from main.py's `pulses`, and the AWG line awg_lines connects to `gate`. Returns
+    ((shape, line, channel), []) or (None, problems).
     """
     if not pulses or name not in pulses:
         return None, [f"There is no pulse called '{name}' in main.py's `pulses` "
                       f"(it has: {', '.join(pulses or {}) or 'none'})."]
+    if not isinstance(pulses[name], (Levels, TwoLevel, ThreeLevel, Samples, OnAWG, FGen)):
+        return None, [f"pulses['{name}'] in main.py: not a pulse shape ({type(pulses[name]).__name__})."]
     try:
         lines = read_awg_lines(awg_lines or {})
     except ValueError as e:
@@ -255,10 +276,21 @@ def plan_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
         return None, [f"awg_lines in main.py has no AWG channel connected to {gate}." if not channels else
                       f"awg_lines connects channels {', '.join(map(str, channels))} to {gate}: only one can play a "
                       f"pulse on it, for now."]
-    try:
-        plan = for_awg(pulses[name], lines[channels[0]], channel=channels[0], name=name)
-    except TypeError as e:
-        return None, [f"pulses['{name}'] in main.py: {e}"]
+    return (pulses[name], lines[channels[0]], channels[0]), []
+
+
+def plan_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
+               gate: str = "V_g") -> tuple[Optional[AwgPlan], list[str]]:
+    """
+    The pulse `name` from main.py's `pulses`, worked out for the AWG channel that awg_lines connects to
+    `gate`. Used by the pre-flight check and the engine alike. Returns (plan, problems): problems include
+    the plan's own (e.g. more than the AWG's 0.75 Vpp); plan is None if it can't be worked out at all.
+    """
+    found, problems = find_pulse(name, pulses, awg_lines, gate)
+    if found is None:
+        return None, problems
+    shape, line, channel = found
+    plan = for_awg(shape, line, channel=channel, name=name)
     return plan, [f"Pulse '{name}': {problem}" for problem in plan.problems]
 
 
@@ -321,14 +353,9 @@ def _waveform(plan: AwgPlan, shape: Union[Levels, TwoLevel, ThreeLevel, Samples]
     plan.awg_wave = np.tile(compensated.awg_wave, plan.repeats)
     plan.marker1, plan.marker2 = np.tile(pattern.marker1, plan.repeats), np.tile(pattern.marker2, plan.repeats)
 
-    size = float(np.ptp(pattern.gate_wave))
-    step = plan.amplitude_vpp / 2 ** RESOLUTION * line.gain       # one AWG level, in V at the gate
-    if size > 0 and step > FINE_ENOUGH * size:
-        plan.warnings.append(
-            f"The pulse is {si(size, 'V')} at the gate, but at a channel amplitude of {plan.amplitude_vpp:.3g} Vpp one "
-            f"step of the AWG's {RESOLUTION}-bit output is {si(step, 'V')} there: steps of {100 * step / size:.2g} % "
-            f"of the pulse. A bigger pulse, or more attenuation in the line (so the AWG plays a bigger waveform), "
-            f"gives finer steps.")
+    warning = resolution_warning(float(np.ptp(pattern.gate_wave)), plan.amplitude_vpp, line.gain)
+    if warning:
+        plan.warnings.append(warning)
 
 
 def _function_generator(plan: AwgPlan, shape: FGen) -> None:
