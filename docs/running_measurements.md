@@ -8,7 +8,9 @@
    All problems are listed at once, and nothing runs until they are fixed. Warnings are shown but don't
    stop anything: a filter that won't have settled; the sinc filter on for a DC measurement or above
    100 Hz; AC coupling on the signal input for a DC measurement; a sigout range barely used (under 10 %)
-   when a smaller one would hold the signal.
+   when a smaller one would hold the signal; a lock-in frequency within 2 Hz of a 50 Hz mains harmonic; a
+   time constant shorter than one period of the lock-in frequency without the sinc filter; the signal input
+   at 50 Ω (it loads a current preamp). A lock-in measurement with an excitation of 0 is refused.
 2. **Only the instruments the queue needs are connected.**
 3. **The re-cabling check:** if the WIRING differs from the one last confirmed on this PC (or there is no
    record yet), the outputs involved are brought safely to 0 V (bias first) before you touch any cable.

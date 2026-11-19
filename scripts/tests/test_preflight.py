@@ -188,7 +188,7 @@ def test_settings_that_are_probably_not_intended_get_a_warning():
     def warnings_for(sweep, freq=79.0, sinc=False, coupling="dc", input_type="sigin", sigout_range=10.0, wiring=STANDARD):
         cfg = fixed_config(freq)
         cfg.mfli.demod.sinc, cfg.mfli.sigin.coupling, cfg.mfli.demod.input_type = sinc, coupling, input_type
-        cfg.mfli.sigout.range = sigout_range
+        cfg.mfli.sigout.range, cfg.mfli.demod.filter_time_constant = sigout_range, 0.1
         report = preflight(sweep, wiring=wiring, config=cfg, voltage_steps=STEPS, device_limits=LIMITS)
         assert report.ok, report.problems
         return [w for w in report.warnings if "settled" not in w]
@@ -207,6 +207,36 @@ def test_settings_that_are_probably_not_intended_get_a_warning():
     assert warnings_for(small, sigout_range=0.1) == [], "35 mV in the 100 mV range: fine"
     external, _ = WIRINGS["external summing"]                 # the sigout carries only the AC (30 mV x 1e5: 3 V)
     assert warnings_for(iv, wiring=external) == []
+
+
+def test_more_settings_that_get_a_warning():
+    """A mains harmonic; a time constant shorter than one period without sinc; the signal input at 50 ohm.
+    (An AC measurement with no excitation is refused outright.)"""
+    def warnings_for(freq=79.0, tc=0.1, sinc=False, amplitude=30e-6, imp50=False, input_type="sigin"):
+        cfg = fixed_config(freq)
+        cfg.mfli.demod.filter_time_constant, cfg.mfli.demod.sinc = tc, sinc
+        cfg.mfli.sigout.amplitude_device, cfg.mfli.sigin.imp50, cfg.mfli.demod.input_type = amplitude, imp50, input_type
+        cfg.mfli.sigin.coupling = "dc"
+        report = preflight(SWEEPS["IV sweep"], wiring=STANDARD, config=cfg, voltage_steps=STEPS, device_limits=LIMITS)
+        assert report.ok, report.problems
+        return [w for w in report.warnings if "settled" not in w]
+    assert warnings_for() == [], "79 Hz, TC 0.1 s > 1/79 s: fine"
+    assert any("shorter than one period" in w for w in warnings_for(tc=0.01)), "0.01 s < 1/79 s = 0.0127 s"
+    for freq in (50.0, 101.5, 148.0):
+        assert any("harmonic of the 50 Hz mains" in w for w in warnings_for(freq=freq, tc=1.0)), freq
+    assert not any("mains" in w for w in warnings_for(freq=137.0, tc=1.0))
+    short = warnings_for(freq=79.0, tc=0.005)
+    assert len(short) == 1 and "shorter than one period" in short[0] and "turn the sinc filter on" in short[0], short
+    assert warnings_for(freq=79.0, tc=0.005, sinc=True) == [], "with the sinc filter: fine"
+    above = warnings_for(freq=1037.0, tc=0.0005)
+    assert len(above) == 1 and "Lengthen the time constant." in above[0], "above 100 Hz: no sinc suggested"
+    zero = fixed_config(79.0)                                 # (already refused, not just warned about)
+    zero.mfli.sigout.amplitude_device = 0.0
+    refused_zero = preflight(SWEEPS["IV sweep"], wiring=STANDARD, config=zero, voltage_steps=STEPS, device_limits=LIMITS)
+    assert any("amplitude is zero" in p for p in refused_zero.problems), refused_zero.problems
+    assert warnings_for(freq=0.0, amplitude=0.0) == [], "DC: no excitation needed"
+    assert any("set to 50 ohm" in w for w in warnings_for(imp50=True))
+    assert not any("50 ohm" in w for w in warnings_for(imp50=True, input_type="currin"))
 
 
 if __name__ == "__main__":

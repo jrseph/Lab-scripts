@@ -179,7 +179,7 @@ def test_a_low_settling_warning_is_shown_but_does_not_stop_anything():
     warned = preflight(sweep, wiring=STANDARD, config=UserConfig(mfli=low.config), voltage_steps=STEPS, device_limits=LIMITS)
     fine = preflight(sweep, wiring=STANDARD, config=UserConfig(mfli=ok.config), voltage_steps=STEPS, device_limits=LIMITS)
     assert warned.ok and warned.warnings and "only settled to <50%" in warned.warnings[0] and "99% needs 16" in warned.warnings[0]
-    assert fine.ok and not fine.warnings
+    assert fine.ok and not [w for w in fine.warnings if "settled" in w]
     assert "WARNING: Each point is read after 5 time constants" in format_preflight([warned])
 
 

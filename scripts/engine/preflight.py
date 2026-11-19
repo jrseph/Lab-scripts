@@ -186,6 +186,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
 
 
 SINC_MAX_FREQUENCY = 100.0                # Hz: above this the sinc filter isn't needed
+MAINS_HZ, MAINS_NEAR_HZ = 50.0, 2.0       # a lock-in frequency within 2 Hz of a mains harmonic: a warning
 SIGOUT_RANGES = (0.01, 0.1, 1.0, 10.0)    # V: the MFLI's sigout ranges
 RANGE_USED_AT_LEAST = 0.1                 # below 10 % of the sigout range used: suggest a smaller range
 
@@ -205,8 +206,25 @@ def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: 
                         f"{SINC_MAX_FREQUENCY:g} Hz), where the ordinary filter can't remove the ripple at twice the "
                         f"lock-in frequency; above that it isn't needed. Set 'sinc': False unless that is intended.")
     if dc and cfg.demod.input_type == "sigin" and cfg.sigin.coupling == "ac":
-        warnings.append("A DC measurement through the signal input with AC coupling: the coupling blocks the DC "
-                        "signal, so the current reads close to 0. Set 'sigin_coupling': 'dc' unless that is intended.")
+        warnings.append("A DC measurement through the signal input with AC coupling: the coupling is a high-pass "
+                        "filter (a few Hz), so it blocks the DC signal and the current reads close to 0. Set "
+                        "'sigin_coupling': 'dc' unless that is intended.")
+    if not dc:
+        harmonic = round(frequency / MAINS_HZ)
+        if harmonic >= 1 and abs(frequency - harmonic * MAINS_HZ) <= MAINS_NEAR_HZ:
+            warnings.append(f"The lock-in frequency, {frequency:g} Hz, is at or near {harmonic * MAINS_HZ:g} Hz, a "
+                            f"harmonic of the {MAINS_HZ:g} Hz mains, where pickup is strongest. A frequency between "
+                            f"the harmonics (e.g. 79 Hz or 137 Hz) avoids it.")
+        tc = cfg.demod.filter_time_constant
+        if not cfg.demod.sinc and tc < 1 / frequency:
+            warnings.append(f"The time constant ({tc:g} s) is shorter than one period of the lock-in frequency "
+                            f"(1/{frequency:g} Hz = {1 / frequency:.3g} s), and the sinc filter is off: the ripple at "
+                            f"twice the frequency stays in the data. Lengthen the time constant"
+                            + (", or turn the sinc filter on ('sinc': True)." if frequency <= SINC_MAX_FREQUENCY else "."))
+    if cfg.demod.input_type == "sigin" and cfg.sigin.imp50:
+        warnings.append("The signal input is set to 50 ohm ('sigin_50ohm': True). With a current preamp driving it, "
+                        "the 50 ohm load roughly halves the preamp's output, so the current reads too low. Set "
+                        "'sigin_50ohm': False unless that is intended.")
 
     # The sigout range: how much of it this measurement uses (the DC bias, if the sigout carries it, plus the AC)
     used = 0.0
