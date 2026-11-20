@@ -34,10 +34,14 @@ Our waveforms appear in the AWG's waveform list as `lab_<pulse name>` (and `lab_
 one per value, for a swept pulse).
 
 Found on the bench (round 2), and handled in `awg5204.py`:
-- **The sample rate.** A pulse written for 10 MSa/s played at 2.5 GSa/s (250 x too fast). Assigning a
-  waveform can apply the waveform's own "recommended" settings (`AWGControl:ARSettings`), and QCoDeS's files
-  leave the recommended rate blank. The code now stores our rate with each waveform, sets the clock after
-  assigning, and reads the sample rate and channel amplitude back before the output goes on.
+- **The sample rate is fixed at 2.5 GSa/s on this AWG.** A pulse written for 10 MSa/s played at 2.5 GSa/s
+  (250 x too fast). `CLOCk:SRATe` is accepted with no error but ignored, with `ARSettings` off, the clock
+  internal, nothing on channels 2-4 and no IQ option (`awg_rate_check.py`), and the front panel (Setup >
+  Clock) won't change it either; the licence list shows "sample rate range 2.5 GSa/s to 5 GSa/s". The code
+  reads the sample rate and channel amplitude back before the output goes on. (DDR, under Setup > Channel >
+  DAC options, interpolates the output to 5 GSa/s without changing the timing: leave it off.)
+- `awg_load_while_playing_check.py` (bench): does the AWG keep playing while a new waveform is loaded,
+  assigned, or another deleted? It decides how swept pulses with thousands of values are played.
 - **Mode switches are slow:** AWG to function generator mode (or back) can take about a minute. The code
   only switches when needed and waits for it (up to 3 minutes); the AWG's command timeout is 30 s
   (`station_config.yaml`).
