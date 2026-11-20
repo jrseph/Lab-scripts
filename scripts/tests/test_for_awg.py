@@ -24,12 +24,12 @@ from pulses.shapes import FGen, Levels, OnAWG, TwoLevel  # noqa: E402
 
 TAU = 1.1e-3                                                 # s, QBoard bias tee
 LINE = Line(cable=Cable(attenuation_dB=13), tee_tau=TAU)     # gain to the gate 2 x 10^(-13/20) = 0.448
-SR = 10e6                                                    # Sa/s
+SR = 2.5e9                                                   # Sa/s: the AWG's fixed rate
 
 
 def square(**changes):
-    """5 mV for 50 us, 0 for 50 us: 1000 samples at 10 MSa/s."""
-    settings = dict(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=SR) | changes
+    """5 mV for 50 us, 0 for 50 us: 250,000 samples at 2.5 GSa/s."""
+    settings = dict(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6) | changes
     return TwoLevel(**settings)
 
 
@@ -37,12 +37,14 @@ def test_a_waveform_arrives_as_asked():
     """The AWG waveform, played through the line, gives the pulse at the gate; repeated to 2400 samples."""
     plan = for_awg(square(marker_on="high", dc_shift=True), LINE, channel=1)
     assert plan.ok and plan.mode == "awg" and plan.warnings == [], (plan.problems, plan.warnings)
-    assert plan.repeats == 3 and plan.awg_wave.size == 3000 and np.array_equal(plan.awg_wave[:1000], plan.awg_wave[2000:])
-    assert plan.marker1.size == 3000 and plan.marker1.sum() == 1500 and not plan.marker2.any()
-    at_gate = LINE.at_gate(plan.awg_wave, SR)[:1000] + plan.dc_shift
+    assert plan.repeats == 1 and plan.awg_wave.size == 250_000 and plan.marker1.sum() == 125_000
+    at_gate = LINE.at_gate(plan.awg_wave, SR) + plan.dc_shift
     assert np.max(np.abs(at_gate - plan.pattern.gate_wave)) < 1e-9, "the gate doesn't see the pulse asked for"
     assert plan.amplitude_vpp == 0.25, "11 mVpp needed: the channel amplitude is the smallest allowed"
     assert abs(plan.compensated.awg_vpp - 2 * np.max(np.abs(plan.awg_wave))) < 1e-15
+    short = for_awg(square(t_low=0.4e-6, t_high=0.4e-6, marker_on="high"), LINE, channel=1)   # 2000 samples
+    assert short.repeats == 2 and short.awg_wave.size == 4000 and np.array_equal(short.awg_wave[:2000], short.awg_wave[2000:])
+    assert short.marker1.size == 4000 and short.marker1.sum() == 2000 and not short.marker2.any()
 
 
 def test_the_dc_shift():
@@ -61,11 +63,12 @@ def test_the_dc_shift():
 
 
 def test_problems_are_reported_with_the_reason():
-    too_slow = for_awg(square(sample_rate=1e3), LINE, channel=1)
-    assert too_slow.problems == ["Sample rate 1 kSa/s: the AWG runs from 1.49 kSa/s to 2.5 GSa/s."], too_slow.problems
-    too_short = for_awg(Levels(steps=[("a", 1e-3, 0.1e-9), ("b", 0.0, 10e-6)], sample_rate=1e9), LINE, channel=1)
+    other_rate = for_awg(square(sample_rate=10e6), LINE, channel=1)
+    assert other_rate.problems == ["Sample rate 10 MSa/s: this AWG only plays at 2.5 GSa/s (its clock can't be "
+                                   "changed). Leave sample_rate out."], other_rate.problems
+    too_short = for_awg(Levels(steps=[("a", 1e-3, 0.1e-9), ("b", 0.0, 10e-6)]), LINE, channel=1)
     assert len(too_short.problems) == 1 and "Shorter than half a sample" in too_short.problems[0]
-    too_big = for_awg(square(high=10e-3, t_low=100e-3, t_high=100e-3, sample_rate=1e4), LINE, channel=1)
+    too_big = for_awg(square(high=1.0), LINE, channel=1)
     assert len(too_big.problems) == 1 and "more than the 0.75 Vpp" in too_big.problems[0], too_big.problems
     assert too_big.awg_wave is None and too_big.amplitude_vpp is None, "nothing to upload when it can't be played"
 
@@ -81,20 +84,20 @@ def test_the_gate_limits_include_the_pulse():
 
 def test_the_switching_margin_covers_switching_at_any_moment():
     """Simulated step by step: the output switched on at every point of the pattern (the tee starting from
-    rest), then off again. The gate never goes beyond the steady pattern by more than the margin."""
-    sr = 100e3
-    plan = for_awg(square(t_low=1e-3, t_high=1e-3, sample_rate=sr), LINE, channel=1)   # heavily compensated
-    played = LINE.gain * plan.compensated.awg_wave
-    a = np.exp(-1 / (sr * TAU))
+    rest), then off again. The gate never goes beyond the steady pattern by more than the margin. (A fast tee,
+    tau = 2 us, with a 4 us period: as heavily compensated as 2 ms through the QBoard's 1.1 ms, but small.)"""
+    from scipy.signal import lfilter
+    tau = 2e-6
+    line = Line(cable=Cable(attenuation_dB=13), tee_tau=tau)
+    plan = for_awg(square(t_low=2e-6, t_high=2e-6), line, channel=1)       # heavily compensated
+    played = line.gain * plan.compensated.awg_wave
+    a = np.exp(-1 / (SR * tau))
     low, high, worst = plan.gate_low - plan.switching_margin, plan.gate_high + plan.switching_margin, 0.0
-    for start in range(0, played.size, 5):
-        x = np.roll(played, -start)                       # switched on here, then 10 tau of playing
-        y, previous, ys = 0.0, 0.0, []
-        for value in np.concatenate([np.tile(x, 6), np.zeros(1100)]):      # ...then switched off
-            y = a * y + (value - previous)
-            previous = value
-            ys.append(y)
-        worst = max(worst, max(ys) - high, low - min(ys))
+    for start in range(0, played.size, 100):
+        x = np.roll(played, -start)                       # switched on here, then 20 tau of playing
+        x = np.concatenate([np.tile(x, 10), np.zeros(int(10 * tau * SR))])  # ...then switched off
+        ys = lfilter([1.0, -1.0], [1.0, -a], x)           # the tee: y[n] = a y[n-1] + x[n] - x[n-1]
+        worst = max(worst, ys.max() - high, low - ys.min())
     assert worst < 3e-3 * 5e-3, f"beyond the margin by {worst * 1e6:.1f} uV"
     assert plan.switching_margin > 1e-3, "this pulse needs a large correction, so switching moves the gate a lot"
     assert for_awg(square(), Line(cable=Cable(attenuation_dB=13)), channel=1).switching_margin == 0, "no tee"
@@ -103,17 +106,16 @@ def test_the_switching_margin_covers_switching_at_any_moment():
 def test_summary_and_time_to_start():
     plan = for_awg(square(dc_shift=True), LINE, channel=1, name="square")
     assert plan.summary() == ("'square', AWG channel 1 -> the gate: V_g to V_g + 5 mV, period 100 us, dc_shift on; "
-                              "AWG 11.42 mVpp at 10 MSa/s"), plan.summary()
-    assert abs(plan.seconds_to_start - (0.1 + 0.5e-6 * 3000 + 10 * TAU)) < 1e-12
+                              "AWG 11.42 mVpp at 2.5 GSa/s"), plan.summary()
+    assert abs(plan.seconds_to_start - (0.1 + 0.5e-6 * 250_000 + 10 * TAU)) < 1e-12
     sine = for_awg(FGen(shape="sine", frequency=100e3, vpp=2e-3), LINE, channel=1, name="sine")
     assert sine.summary() == "'sine', AWG channel 1 -> the gate: sine 100 kHz, V_g - 1 mV to V_g + 1 mV; AWG 4.467 mVpp " \
                              "(function generator)", sine.summary()
 
 
 def test_warnings():
-    """Capped compensation (a 1 s period); a pulse too small for the AWG's resolution."""
-    capped = for_awg(square(high=1e-3, t_low=0.5, t_high=0.5, sample_rate=1e4), Line(tee_tau=TAU, open_end=False),
-                     channel=1)
+    """Capped compensation (a period 1000 x tau); a pulse too small for the AWG's resolution."""
+    capped = for_awg(square(high=1e-3, t_low=0.5e-3, t_high=0.5e-3), Line(tee_tau=1e-6, open_end=False), channel=1)
     assert capped.ok and any("compensation was capped" in w for w in capped.warnings), capped.warnings
     tiny = for_awg(square(high=0.3e-3), LINE, channel=1)              # one AWG step is 6.8 uV at the gate
     assert tiny.ok and len(tiny.warnings) == 1 and "steps of 2.3 % of the pulse" in tiny.warnings[0], tiny.warnings
@@ -146,7 +148,7 @@ def test_describe():
     print("   " + text.replace("\n", "\n   "))
     for expected in ("Pulse 'square' on AWG channel 1 (AWG mode: uploaded as a waveform)",
                      "Line: cable 13 dB, flat; open end (x2); bias tee tau = 1.1 ms. Gain to the gate 0.4477 V/V",
-                     "compensated for the bias tee", "Channel amplitude 0.25 Vpp (at most 0.75); uploaded: 3 periods",
+                     "compensated for the bias tee", "Channel amplitude 0.25 Vpp (at most 0.75); uploaded: 1 period",
                      "Marker 1: rises at 50 us, falls at 100 us"):
         assert expected in text, f"{expected!r} not in:\n{text}"
 

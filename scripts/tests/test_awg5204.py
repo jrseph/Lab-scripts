@@ -62,7 +62,7 @@ def test_played_volts_equal_the_volts_asked_for():
     for low, high in ((-0.1, 0.1), (0.0, 0.1), (-0.3, 0.35), (0.002, 0.012)):
         awg = FakeAWG()
         wave = square(low, high)
-        result = upload_waveform(awg, 1, wave, 10e6)
+        result = upload_waveform(awg, 1, wave)
         played, values, _ = played_volts(awg)
         assert np.allclose(played, wave, rtol=1e-6, atol=1e-9), f"{low}..{high} V"
         assert np.max(np.abs(values)) <= 1 + 1e-7, "file values must stay within -1..+1"
@@ -80,7 +80,7 @@ def test_a_chosen_amplitude_gives_the_same_volts():
     wave = square(0.0, 0.1)
     for amplitude in (0.25, 0.5, 0.75):
         awg = FakeAWG()
-        upload_waveform(awg, 2, wave, 10e6, amplitude=amplitude)
+        upload_waveform(awg, 2, wave, amplitude=amplitude)
         played, values, _ = played_volts(awg, 2)
         assert np.allclose(played, wave, rtol=1e-6, atol=1e-9) and abs(values.max() - 0.1 / (amplitude / 2)) < 1e-6
 
@@ -89,23 +89,23 @@ def test_markers_are_stored():
     awg = FakeAWG()
     m1 = np.zeros(10_000); m1[:100] = 1
     m2 = np.zeros(10_000); m2[5000:5100] = 1
-    upload_waveform(awg, 1, square(0, 0.1), 10e6, marker1=m1, marker2=m2)
+    upload_waveform(awg, 1, square(0, 0.1), marker1=m1, marker2=m2)
     _, _, markers = played_volts(awg)
     assert np.array_equal(markers, (m1 + 2 * m2).astype(np.uint8))
 
 
 def test_order_of_commands_and_timeout_restored():
     awg = FakeAWG()
-    upload_waveform(awg, 3, square(0, 0.1), 25e6, name="pulse_a", timeout=300)
+    upload_waveform(awg, 3, square(0, 0.1), name="pulse_a", timeout=300)
     steps = [step for step, _ in awg.log]
-    assert steps == ["timeout", "folder", "send", "*OPC?", "load", "write", "timeout", "resolution",
+    assert steps == ["timeout", "folder", "send", "*OPC?", "load", "timeout", "resolution",
                      "setWaveform", "awg_amplitude"], steps
-    assert awg.log[5] == ("write", 'WLISt:WAVeform:SRATe "pulse_a",25000000'), awg.log[5]
-    assert awg.log[0] == ("timeout", 300) and awg._timeout == 10.0 and awg.sr == 25e6
+    assert "sample_rate" not in steps, "the clock is fixed: never set"
+    assert awg.log[0] == ("timeout", 300) and awg._timeout == 10.0
     assert awg.submodules["ch3"].res == 14 and awg.submodules["ch3"].waveform == "pulse_a"
     failing = FakeAWG(fail_send=True)
     try:
-        upload_waveform(failing, 1, square(0, 0.1), 10e6, timeout=300)
+        upload_waveform(failing, 1, square(0, 0.1), timeout=300)
     except TimeoutError:
         pass
     assert failing._timeout == 10.0, "the VISA timeout must be put back even when the upload fails"
@@ -114,46 +114,33 @@ def test_order_of_commands_and_timeout_restored():
 
 def test_uploading_again_replaces_the_old_copy():
     awg = FakeAWG()
-    upload_waveform(awg, 1, square(0, 0.1), 10e6, name="lab_square")
-    upload_waveform(awg, 1, square(0, 0.2), 10e6, name="lab_square")
+    upload_waveform(awg, 1, square(0, 0.1), name="lab_square")
+    upload_waveform(awg, 1, square(0, 0.2), name="lab_square")
     assert ("write", 'WLISt:WAVeform:DELete "lab_square"') in awg.log
     deleted = awg.log.index(("write", 'WLISt:WAVeform:DELete "lab_square"'))
     assert [s for s, _ in awg.log[deleted:]][:2] == ["write", "load"], "deleted just before loading the new one"
     assert awg.waveformList == ["lab_square"] and np.allclose(played_volts(awg)[0], square(0, 0.2), atol=1e-9)
 
 
-def test_the_sample_rate_is_right_whether_or_not_assigning_applies_the_waveforms_own():
-    """The bench fault: assigning a waveform applied its (blank) recommended rate, 2.5 GSa/s. Our rate is stored
-    with the waveform and the clock set after assigning, so either way it plays at the rate asked for."""
-    for auto in (True, False):
-        awg = FakeAWG(auto_settings=auto)
-        upload_waveform(awg, 1, square(0, 0.1), 10e6, name="lab_square")
-        assert awg.sr == 10e6, f"auto_settings={auto}: {awg.sr}"
-        assert awg.log.index(("setWaveform", "lab_square")) < max(
-            [i for i, (s, _) in enumerate(awg.log) if s == "sample_rate"], default=len(awg.log)), "clock after assigning"
-
-
-class StubbornAWG(FakeAWG):
-    """An AWG whose clock stays at 2.5 GSa/s whatever it is told."""
+class OtherClockAWG(FakeAWG):
+    """An AWG whose clock is not at the 2.5 GSa/s the waveforms are written for."""
     def sample_rate(self, v=None):
-        if v is None:
-            return 2.5e9
-        self.record("sample_rate", v)
+        return 10e6
 
 
 def test_a_wrong_sample_rate_or_amplitude_is_refused():
-    awg = StubbornAWG()
+    awg = OtherClockAWG()
     try:
-        upload_waveform(awg, 1, square(0, 0.1), 10e6)
+        upload_waveform(awg, 1, square(0, 0.1))
         raise AssertionError("played at the wrong sample rate without complaint")
     except RuntimeError as e:
-        assert "sample rate is 2.5 GSa/s, not the 10 MSa/s asked for" in str(e), e
+        assert "sample rate is 10 MSa/s, not the 2.5 GSa/s every waveform is written for" in str(e), e
     assert ("output on", 1) not in awg.log
 
     awg = FakeAWG()
     awg.submodules["ch1"].awg_amplitude = lambda v=None: 0.5      # ignores what it is told
     try:
-        upload_waveform(awg, 1, square(0, 0.1), 10e6, amplitude=0.25)
+        upload_waveform(awg, 1, square(0, 0.1), amplitude=0.25)
         raise AssertionError("a wrong channel amplitude passed")
     except RuntimeError as e:
         assert "amplitude is 0.5 Vpp, not the 0.25 Vpp" in str(e), e
@@ -161,23 +148,23 @@ def test_a_wrong_sample_rate_or_amplitude_is_refused():
 
 def test_a_mode_switch_is_waited_for_and_only_made_when_needed():
     awg = FakeAWG(mode="FGEN")
-    upload_waveform(awg, 1, square(0, 0.1), 10e6)
+    upload_waveform(awg, 1, square(0, 0.1))
     assert awg.log[:3] == [("timeout", 180.0), ("mode", "AWG"), ("*OPC?", None)], awg.log[:3]
     assert awg.log[3] == ("timeout", 10.0) and awg.mode() == "AWG"
     again = FakeAWG(mode="AWG")
-    upload_waveform(again, 1, square(0, 0.1), 10e6)
+    upload_waveform(again, 1, square(0, 0.1))
     assert "mode" not in [s for s, _ in again.log], "already in AWG mode: nothing sent"
 
 
 def test_mistakes_are_refused_with_a_reason():
     awg = FakeAWG()
-    _refused(lambda: upload_waveform(awg, 1, np.zeros(MIN_SAMPLES - 1), 10e6), f"at least {MIN_SAMPLES}")
-    _refused(lambda: upload_waveform(awg, 1, square(0, 0.5), 10e6), "Make the waveform smaller")
-    _refused(lambda: upload_waveform(awg, 1, square(0, 0.2), 10e6, amplitude=0.3), "would be clipped")
-    _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), 10e6, amplitude=1.0), "outside 0.25 to 0.75 Vpp")
-    _refused(lambda: upload_waveform(awg, 1, np.full(MIN_SAMPLES, np.nan), 10e6), "NaN")
-    _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), 10e6, marker1=np.zeros(5)), "marker1 must be")
-    _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), 10e6, marker2=np.full(10_000, 0.5)), "marker2 must be")
+    _refused(lambda: upload_waveform(awg, 1, np.zeros(MIN_SAMPLES - 1)), f"at least {MIN_SAMPLES}")
+    _refused(lambda: upload_waveform(awg, 1, square(0, 0.5)), "Make the waveform smaller")
+    _refused(lambda: upload_waveform(awg, 1, square(0, 0.2), amplitude=0.3), "would be clipped")
+    _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), amplitude=1.0), "outside 0.25 to 0.75 Vpp")
+    _refused(lambda: upload_waveform(awg, 1, np.full(MIN_SAMPLES, np.nan)), "NaN")
+    _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), marker1=np.zeros(5)), "marker1 must be")
+    _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), marker2=np.full(10_000, 0.5)), "marker2 must be")
     assert awg.log == [], "nothing may be sent when the waveform is refused"
 
 

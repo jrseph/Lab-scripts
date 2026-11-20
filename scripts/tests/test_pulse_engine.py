@@ -43,9 +43,9 @@ EXP = temporary_experiment("pulses")
 STEPS = {"gate_increment": 0.05, "gate_pause": 0.0, "bias_increment": 1e-3, "bias_pause": 0.0}
 WIRING = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
 LINES = {1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}}}
-PULSES = {"square": TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=10e6),
-          "shifted": TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=10e6, dc_shift=True),
-          "huge": TwoLevel(low=0.0, high=10e-3, t_low=100e-3, t_high=100e-3, sample_rate=1e4),
+PULSES = {"square": TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6),
+          "shifted": TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, dc_shift=True),
+          "huge": TwoLevel(low=0.0, high=1.0, t_low=50e-6, t_high=50e-6),       # 1 V at the gate: more than the AWG has
           "sine": FGen(shape="sine", frequency=100e3, vpp=2e-3),
           "own": OnAWG(waveform="mine")}
 SETTLE = 10 * 1.1e-3
@@ -140,7 +140,7 @@ def test_what_is_logged():
     with keyboard() as (_, shown):
         outcome, _, _, _ = run(bias_sweep())
     assert outcome == "completed"
-    assert any(line.startswith("AWG channel 1: 'lab_square', 3000 samples at 10 MSa/s") for line in shown), shown
+    assert any(line.startswith("AWG channel 1: 'lab_square', 250000 samples at 2.5 GSa/s") for line in shown), shown
     assert "Gate to 0.3 V, pulse 'square' on (AWG channel 1), bias output on" in shown, shown
     assert any("Bias at 0 V and off, AWG output off, gate at 0.5 V." in line for line in shown), shown
 
@@ -224,25 +224,43 @@ def swept_sweep(pulse="square", setting="pulse.high", values=(1e-3, 2e-3, 3e-3),
                  hold={"V_sd": 1e-3}, end={"V_g": 0.5}, pulse=pulse)
 
 
+def running_at(events, index) -> bool:
+    """Whether the simulated AWG was running at events[index]: play starts it; stop, or a delete, stops it."""
+    running = False
+    for e in events[:index + 1]:
+        if e[0] == "awg: play":
+            running = True
+        elif e[0] == "awg: stop" or (e[0] == "awg: write" and "DELete" in str(e[1])):
+            running = False
+    return running
+
+
 def test_a_swept_setting_replaces_the_pulse_while_it_plays():
-    """Outer axis: every value uploaded before the AWG starts (replacing a waveform stops it); at each new value
-    the channel switches to it, the output and the bias staying on, then 10 tau; one channel amplitude; what is
-    played is the plan for that value."""
+    """Outer axis: at each new value, the waveform that isn't playing is replaced and the channel switches to it,
+    the output and the bias staying on; if the replacement stopped the AWG it is started again, BEFORE the 10 tau
+    wait, so it runs whenever data is taken. Two names only; old numbered copies are deleted before anything plays.
+    One channel amplitude; what is played is the plan for that value."""
     from test_awg5204 import played_volts
     from pulses.swept import plan_swept_pulse
-    outcome, run_id, mfli, awg = run(swept_sweep())
+    old = FakeAWG()
+    old.loaded.update({"lab_square_7", "lab_squared_1", "mine"})       # an earlier version's, another pulse, the user's
+    outcome, run_id, mfli, awg = run(swept_sweep(), awg=old)
     ev = mfli.events
     assert outcome == "completed", outcome
     assigned = [e[1] for e in ev if e[0] == "awg: setWaveform"]
-    assert assigned == ["lab_square_1", "lab_square_2", "lab_square_3"], assigned
-    assert last(ev, "awg: load") < first(ev, "awg: play"), "every value uploaded before the AWG starts"
-    assert awg.running is False and [e[0] for e in ev].count("awg: stop") == 1, "never stopped by an upload"
+    assert assigned == ["lab_square", "lab_square_2", "lab_square"], assigned
+    deletes = [ev[i][1] for i, e in enumerate(ev) if e[0] == "awg: write" and "DELete" in e[1]]
+    assert deletes[0] == 'WLISt:WAVeform:DELete "lab_square_7"' and 'DELete "lab_squared_1"' not in str(deletes)
+    assert set(awg.waveformList) == {"lab_square", "lab_square_2", "lab_squared_1", "mine"}, awg.waveformList
+    assert [e[0] for e in ev].count("awg: play") == 2, "started, then again after the replacement that stopped it"
     assert [e[0] for e in ev].count("awg: output on") == 1 and [e[0] for e in ev].count("awg: awg_amplitude") == 1
     bias_on, bias_off = first(ev, "sigout0.on", True), last(ev, "sigout0.on", False)
     changes = [i for i, e in enumerate(ev) if e[0] == "awg: setWaveform"][1:]      # (the first: the upload)
     assert len(changes) == 2
     for i in changes:
-        assert bias_on < i < bias_off and ev[i + 1] == ("sleep", SETTLE), "a change: with the bias on, then 10 tau"
+        wait = next(j for j in range(i, len(ev)) if ev[j][0] == "sleep")
+        assert bias_on < i < bias_off and ev[wait] == ("sleep", SETTLE), "a change: with the bias on, then 10 tau"
+        assert running_at(ev, wait), "running again before the wait, so before any data"
     assert check_rules(mfli_only(mfli), 0.2, 0.5, 1e-3) == []
     swept, _, _ = plan_swept_pulse("square", PULSES, LINES, {"high": [1e-3, 2e-3, 3e-3]})
     played, _, _ = played_volts(awg)                               # the last value: 3 mV
@@ -252,37 +270,41 @@ def test_a_swept_setting_replaces_the_pulse_while_it_plays():
     assert sorted(set(np.round(data["pulse_high"], 12))) == [1e-3, 2e-3, 3e-3] and len(data["pulse_high"]) == 6
     meta = dataset.metadata
     assert meta["pulse_swept"] == "high" and meta["pulse_high_min"] == 1e-3 and meta["pulse_high_points"] == 3
-    assert "pulse_dc_shift" not in meta and meta["pulse_awg_waveform"] == "lab_square_1 to lab_square_3"
+    assert "pulse_dc_shift" not in meta and meta["pulse_awg_waveform"] == "lab_square, lab_square_2"
 
 
 def test_a_swept_setting_on_the_inner_axis():
-    outcome, _, mfli, _ = run(swept_sweep(values=(1e-3, 2e-3), outer=False))
+    outcome, _, mfli, awg = run(swept_sweep(values=(1e-3, 2e-3), outer=False))
     names = [e[0] for e in mfli.events]
-    assert outcome == "completed" and names.count("awg: load") == 2, "one upload per value, not per change"
-    assert names.count("awg: setWaveform") == 4, "the first, then 3 changes (1 on the first line, 2 on the second)"
+    assert outcome == "completed" and names.count("awg: load") == 4, "the first, then 3 changes (1 + 2 lines)"
+    assert names.count("awg: setWaveform") == 4 and set(awg.waveformList) == {"lab_square", "lab_square_2"}
 
 
 class Misbehaving(FakeAWG):
-    """At the n-th assignment of a waveform: the AWG stops, or its clock goes back to 2.5 GSa/s."""
+    """At the n-th assignment of a waveform: the channel's output goes off, or the clock reads something else."""
     def __init__(self, at, what):
         super().__init__()
-        channel, self.count = self.submodules["ch1"], 0
+        channel, self.count, self.wrong_clock = self.submodules["ch1"], 0, False
         assign = channel.setWaveform
 
         def set_waveform(name):
             self.count += 1
-            if self.count == at and what == "stops":
-                self.running = False
+            if self.count == at and what == "output off":
+                channel.on = 0
             if self.count == at and what == "clock":
-                self.recommended.clear()             # the waveform's own rate forgotten: 2.5 GSa/s applied
+                self.wrong_clock = True
             assign(name)
         channel.setWaveform = set_waveform
 
+    def sample_rate(self, v=None):
+        return 10e6 if v is None and self.wrong_clock else super().sample_rate(v)
 
-def test_the_awg_stopping_or_changing_rate_at_a_change_stops_the_run():
-    """Data without the pulse (or at the wrong rate) is never recorded: the run stops, in the safe order."""
-    for what, expected in (("stops", "The AWG stopped ('Stopped') when pulse 'square' changed"),
-                           ("clock", "its sample rate is 2.5 GSa/s, not the 10 MSa/s asked for")):
+
+def test_the_output_going_off_or_a_wrong_rate_at_a_change_stops_the_run():
+    """Data without the pulse (or at the wrong rate) is never recorded, and the output is never switched on again
+    with the bias on: the run stops, in the safe order."""
+    for what, expected in (("output off", "output was switched off when pulse 'square' changed"),
+                           ("clock", "its sample rate is 10 MSa/s, not the 2.5 GSa/s")):
         outcome, _, mfli, awg = run(swept_sweep(), awg=Misbehaving(at=2, what=what))
         ev = mfli.events
         assert expected in outcome, f"{what}: {outcome}"

@@ -31,7 +31,7 @@ from pulses.settings import changed, names  # noqa: E402
 from pulses.shapes import FGen, Levels, OnAWG, Samples, ThreeLevel, TwoLevel  # noqa: E402
 from pulses.swept import plan_swept_pulse  # noqa: E402
 
-SQUARE = TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=10e6)
+SQUARE = TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6)
 PULSES = {"square": SQUARE, "sine": FGen(shape="sine", frequency=100e3, vpp=2e-3),
           "own": OnAWG(waveform="mine")}
 LINES = {1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}}}
@@ -78,14 +78,14 @@ def test_two_swept_settings_give_every_combination():
     swept, problems, _ = plan_swept_pulse("square", PULSES, LINES, {"high": [1e-3, 2e-3], "t_high": [50e-6, 1e-4]})
     assert problems == [] and len(swept.plans) == 4
     plan = swept.plan_for({"high": 2e-3, "t_high": 1e-4})
-    assert plan.shape.high == 2e-3 and plan.shape.t_high == 1e-4 and plan.pattern.samples == 1500
+    assert plan.shape.high == 2e-3 and plan.shape.t_high == 1e-4 and plan.pattern.samples == 375_000   # 150 us
 
 
 def test_mistakes_name_the_value():
     _, problems, _ = plan_swept_pulse("square", PULSES, LINES, {"t_high": [50e-6, 0.0]})
     assert problems == ["Pulse 'square': pulse.t_high = 0 s: Input should be greater than 0"], problems
-    _, problems, _ = plan_swept_pulse("square", PULSES, LINES, {"high": [5e-3, 0.5], "t_high": [100e-3]})
-    assert len(problems) == 1 and problems[0].startswith("Pulse 'square' with pulse.high = 500 mV, pulse.t_high = 100 ms:")
+    _, problems, _ = plan_swept_pulse("square", PULSES, LINES, {"high": [5e-3, 0.5], "t_high": [100e-6]})
+    assert len(problems) == 1 and problems[0].startswith("Pulse 'square' with pulse.high = 500 mV, pulse.t_high = 100 us:")
     assert "more than the 0.75 Vpp" in problems[0]
     swept, problems, _ = plan_swept_pulse("square", PULSES, LINES, {"hihg": [1e-3]})
     assert swept is None and problems == ["pulse.hihg: pulse 'square' (TwoLevel) has no setting 'hihg'. Its settings "

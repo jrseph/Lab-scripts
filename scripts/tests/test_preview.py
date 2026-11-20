@@ -32,7 +32,7 @@ from pulses.shapes import FGen, OnAWG, ThreeLevel, TwoLevel  # noqa: E402
 TAU = 1.1e-3
 LINE = Line(cable=Cable(attenuation_dB=13), tee_tau=TAU)
 ROUNDED = Line(cable=Cable(attenuation_dB=13, f_3dB=300e6), tee_tau=TAU)
-ELZERMAN = ThreeLevel(empty=(0.0, 1e-3), load=(8e-3, 2e-3), read=(4e-3, 1e-3), marker_on="read", sample_rate=1e6)
+ELZERMAN = ThreeLevel(empty=(0.0, 1e-3), load=(8e-3, 2e-3), read=(4e-3, 1e-3), marker_on="read")
 
 
 def test_the_curves():
@@ -45,7 +45,7 @@ def test_the_curves():
     sag = np.max(np.abs(traces.uncompensated - traces.target))
     assert 0.3 * 8e-3 < sag < 0.5 * 8e-3, f"without compensation the 2 ms step should sag: {sag * 1e3:.2f} mV"
     assert np.allclose(traces.awg_plain, traces.target / LINE.gain, rtol=0, atol=1e-15)
-    assert np.array_equal(traces.awg, plan.compensated.awg_wave) and traces.marker1.sum() == 1000
+    assert np.array_equal(traces.awg, plan.compensated.awg_wave) and traces.marker1.sum() == 2_500_000
 
 
 def test_the_explanation():
@@ -63,7 +63,7 @@ def test_the_explanation():
 
 def test_pictures_are_drawn_and_saved():
     folder = tempfile.mkdtemp()
-    square = TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=100e6)
+    square = TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6)
     for name, shape, line in (("elzerman", ELZERMAN, LINE), ("square", square, ROUNDED),
                               ("fgen", FGen(shape="square", frequency=30e3, vpp=2e-3), ROUNDED)):
         figure = draw(for_awg(shape, line, channel=1, name=name))

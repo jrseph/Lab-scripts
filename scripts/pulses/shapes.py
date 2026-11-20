@@ -1,13 +1,12 @@
 """
 Pulse shapes: the waveform a GATE should see from the AWG, in volts at the gate and seconds.
 
-    square   = TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=100e6)
+    square   = TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6)
     elzerman = ThreeLevel(empty=(0.0, 1e-3), load=(8e-3, 2e-3), read=(4e-3, 1e-3),
-                          marker_on="read", marker_lead=10e-6, sample_rate=100e6)
+                          marker_on="read", marker_lead=10e-6)
     ramped   = Levels(steps=[("up", "ramp", 0.0, 5e-3, 20e-6), ("top", 5e-3, 200e-6),
-                             ("down", "ramp", 5e-3, 0.0, 20e-6), ("rest", 0.0, 200e-6)],
-                      sample_rate=100e6)
-    mine     = Samples(volts=my_array, sample_rate=50e6)    # or Samples.from_file(...), .from_broadbean(...)
+                             ("down", "ramp", 5e-3, 0.0, 20e-6), ("rest", 0.0, 200e-6)])
+    mine     = Samples(volts=my_array)          # one sample every 0.4 ns; or Samples.from_file(...), .from_broadbean(...)
     stored   = OnAWG(waveform="my_waveform")                # already on the AWG
     sine     = FGen(shape="sine", frequency=100e3, vpp=2e-3)
 
@@ -37,11 +36,11 @@ WHAT THE NUMBERS MEAN
     to see this (attenuation, the open end, the tee's compensation) is worked out from the line, not
     here: a shape knows nothing about the line.
   - A pattern REPEATS continuously: the steps in order, then back to the first.
-  - The sample rate is yours to choose, and the code checks it. It sets the timing resolution (every
-    step starts and ends on a sample, 1 / sample_rate apart) and the size of the waveform (period x
-    sample_rate). Each step's duration is rounded to whole samples: describe() shows the durations as
-    played, and a step shorter than 20 samples gets a warning (its duration can then be off by more
-    than 2.5 %). The AWG has one sample rate for all its channels.
+  - The sample rate is the AWG's, 2.5 GSa/s, which can't be changed: leave sample_rate out. (It is a
+    setting only so a shape can be built at another rate, e.g. in tests; the AWG refuses any other.)
+    Every step starts and ends on a sample, 0.4 ns apart, and one period is period x 2.5 GSa/s samples:
+    1 ms is 2.5 million. Each step's duration is rounded to whole samples: describe() shows the durations
+    as played, and a step shorter than 20 samples (8 ns) gets a warning.
   - A ramp goes from start to stop over its duration; the next step starts where it ends.
 
 MARKERS: digital outputs played in step with the waveform, for triggering (e.g. the MFLI's trigger
@@ -65,8 +64,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from core.utils import si
 
+AWG_SAMPLE_RATE = 2.5e9          # Sa/s: the AWG's fixed sample rate (instruments/awg5204.py: SAMPLE_RATE)
 MIN_SAMPLES_PER_STEP = 20        # fewer: a warning (rounding to whole samples then changes a step by > 2.5 %)
-LARGE_PATTERN = 10_000_000       # samples in one period; more: a warning (slow to upload and to compensate)
+LARGE_PATTERN = 10_000_000       # samples in one period (4 ms); more: a warning (slow to upload and to compensate)
 FGEN_MIN_FREQUENCY = 25e3        # Hz: the AWG5204's function generator starts at 25 kHz
 FGEN_MAX_FREQUENCY = {"sine": 2.5e9, "square": 2.5e9, "triangle": 1.25e9}   # Hz, as found on the AWG5204
 
@@ -169,7 +169,7 @@ def _step(item):
 class _Steps(BaseModel):
     """What Levels, TwoLevel and ThreeLevel share: the sample rate and the markers."""
     model_config = _STRICT
-    sample_rate: float = Field(gt=0)            # Sa/s: the timing resolution and the waveform size
+    sample_rate: float = Field(default=AWG_SAMPLE_RATE, gt=0)   # Sa/s: leave it out (the AWG's fixed rate)
     marker_on: Optional[str] = None             # the step during which marker 1 is high (None: always low)
     marker_lead: float = Field(default=0.0, ge=0)   # s: marker 1 rises this long BEFORE that step starts
     marker2_on: Optional[str] = None            # the same for marker 2
@@ -298,14 +298,14 @@ class Samples(BaseModel):
     """
     Your own waveform: one period of samples, in volts at the gate (like every shape here), repeated.
 
-        Samples(volts=array, sample_rate=50e6, marker1=None, marker2=None)
-        Samples.from_file("pulse.npy", sample_rate=50e6)   # .npy; or .csv/.txt, one number per line
-        Samples.from_broadbean(element, channel=1)          # design the element in volts AT THE GATE
+        Samples(volts=array, marker1=None, marker2=None)    # one sample every 0.4 ns (2.5 GSa/s)
+        Samples.from_file("pulse.npy")                     # .npy; or .csv/.txt, one number per line
+        Samples.from_broadbean(element, channel=1)          # design the element in volts AT THE GATE, at 2.5 GSa/s
     """
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
     kind: Literal["samples"] = "samples"
     volts: np.ndarray                       # V at the gate, one period
-    sample_rate: float = Field(gt=0)        # Sa/s
+    sample_rate: float = Field(default=AWG_SAMPLE_RATE, gt=0)   # Sa/s: leave it out (the AWG's fixed rate)
     marker1: Optional[np.ndarray] = None    # 0 or 1 for each sample (None: always low)
     marker2: Optional[np.ndarray] = None
     source: str = "an array"                # where the samples came from (shown by describe())
@@ -342,7 +342,7 @@ class Samples(BaseModel):
         return self
 
     @classmethod
-    def from_file(cls, path: str, sample_rate: float, marker1=None, marker2=None) -> "Samples":
+    def from_file(cls, path: str, sample_rate: float = AWG_SAMPLE_RATE, marker1=None, marker2=None) -> "Samples":
         """One period of volts at the gate from a .npy file, or a .csv/.txt file with one number per line
         (lines starting with # are skipped)."""
         extension = os.path.splitext(path)[1].lower()
@@ -462,4 +462,4 @@ def _size_warnings(samples: int, sample_rate: float) -> list[str]:
         return []
     return [f"One period is {samples:,} samples ({si(samples / sample_rate, 's')} at {si(sample_rate, 'Sa/s')}): "
             f"large waveforms are slower to upload (on this AWG: under 1 s for a million samples) and to "
-            f"compensate. A lower sample rate, if the shortest step allows it, makes it smaller."]
+            f"compensate. A shorter period makes it smaller."]

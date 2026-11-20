@@ -32,7 +32,7 @@ THE DC SHIFT (a setting of the shape: dc_shift, off by default)
 THE CHECKS
   Problems (it can't be played):
     - a step shorter than half a sample, or a marker that would never go low (shapes.py);
-    - a sample rate outside the AWG's range;
+    - a sample rate other than the AWG's fixed 2.5 GSa/s;
     - more than the AWG's 0.75 Vpp needed (the compensated waveform, or the FGen amplitude);
     - from gate_problems(): the gate, DC plus pulse, outside its limits. That includes the switching
       margin: when the AWG output is switched on or off, the gate steps by what the AWG plays at that
@@ -54,8 +54,7 @@ import numpy as np
 from pydantic import ValidationError
 
 from core.utils import si
-from instruments.awg5204 import (CHANNELS, MAX_SAMPLE_RATE, MAX_VPP, MIN_SAMPLE_RATE, MIN_SAMPLES, MIN_VPP,
-                                 RESOLUTION)
+from instruments.awg5204 import CHANNELS, MAX_VPP, MIN_SAMPLES, MIN_VPP, RESOLUTION, SAMPLE_RATE
 from pulses.lines import Compensated, Line
 from pulses.shapes import FGen, Levels, OnAWG, Pattern, Samples, ThreeLevel, TwoLevel
 
@@ -313,9 +312,9 @@ def for_awg(shape: Shape, line: Line, *, channel: int, name: str = "") -> AwgPla
 
 def _waveform(plan: AwgPlan, shape: Union[Levels, TwoLevel, ThreeLevel, Samples]) -> None:
     line, sr = plan.line, shape.sample_rate
-    if not MIN_SAMPLE_RATE <= sr <= MAX_SAMPLE_RATE:
-        plan.problems.append(f"Sample rate {si(sr, 'Sa/s')}: the AWG runs from {si(MIN_SAMPLE_RATE, 'Sa/s')} to "
-                             f"{si(MAX_SAMPLE_RATE, 'Sa/s')}.")
+    if abs(sr - SAMPLE_RATE) > 1e-6 * SAMPLE_RATE:
+        plan.problems.append(f"Sample rate {si(sr, 'Sa/s')}: this AWG only plays at {si(SAMPLE_RATE, 'Sa/s')} (its "
+                             f"clock can't be changed). Leave sample_rate out.")
         return
     try:
         pattern = shape.build()

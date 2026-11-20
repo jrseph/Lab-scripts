@@ -10,10 +10,10 @@ Volts **at the gate**, on top of its DC value V_g, and seconds. Each repeats con
 
 | Shape | What it is |
 |---|---|
-| `TwoLevel(low, high, t_low, t_high, sample_rate)` | low, then high: e.g. pulsing on and off a Coulomb peak |
-| `ThreeLevel(empty=(V, t), load=(V, t), read=(V, t), sample_rate)` | Elzerman readout |
-| `Levels(steps=[...], sample_rate)` | any named steps, flat `("name", level, duration)` or ramps `("name", "ramp", start, stop, duration)` |
-| `Samples(volts=..., sample_rate)` | your own samples: an array, a .npy/.csv file (`Samples.from_file`) or a broadbean element (`Samples.from_broadbean`) |
+| `TwoLevel(low, high, t_low, t_high)` | low, then high: e.g. pulsing on and off a Coulomb peak |
+| `ThreeLevel(empty=(V, t), load=(V, t), read=(V, t))` | Elzerman readout |
+| `Levels(steps=[...])` | any named steps, flat `("name", level, duration)` or ramps `("name", "ramp", start, stop, duration)` |
+| `Samples(volts=...)` | your own samples, one every 0.4 ns: an array, a .npy/.csv file (`Samples.from_file`) or a broadbean element at 2.5 GSa/s (`Samples.from_broadbean`) |
 | `OnAWG(waveform="name")` | a waveform already on the AWG, played as it is |
 | `FGen(shape, frequency, vpp)` | the AWG's function generator: sine, square or triangle, from 25 kHz; `vpp` at the gate |
 
@@ -21,9 +21,11 @@ Options on the stepped shapes: `marker_on="read"` (marker 1 high during that ste
 `marker_lead` (it rises that long early), `marker2_on`, and `dc_shift` (below). All of them:
 `scripts/pulses/shapes.py`.
 
-The **sample rate** is yours to choose: it sets the timing resolution and the size of the waveform. Each step's
-duration is rounded to whole samples; the preview shows the durations as played, and a step shorter than 20
-samples gets a warning.
+The **sample rate** is the AWG's, fixed at 2.5 GSa/s (it can't be changed): a sample every 0.4 ns, so one
+period of 1 ms is 2.5 million samples. Periods up to a few ms are fine; above 4 ms a warning says the waveform
+is large (slower to upload and to work out). Each step's duration is rounded to whole samples; the preview
+shows the durations as played. In AWG mode there is no lowest frequency other than the waveform's size; the
+function generator (`FGen`) starts at 25 kHz.
 
 ## The line to the gate (`awg_lines`, WIRING section of main.py)
 

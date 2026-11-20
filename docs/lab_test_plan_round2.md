@@ -140,7 +140,7 @@ awg_lines = {1: {"gate": "V_g", "tee_tau": None, "cable": {"attenuation_dB": 0}}
 and just after the `pulses = {...}` dict:
 
 ```python
-pulses["bench"] = TwoLevel(low=0.0, high=50e-3, t_low=50e-6, t_high=50e-6, sample_rate=10e6)
+pulses["bench"] = TwoLevel(low=0.0, high=50e-3, t_low=50e-6, t_high=50e-6)
 pulses["bench_sine"] = FGen(shape="sine", frequency=100e3, vpp=50e-3)
 ```
 
@@ -149,13 +149,13 @@ The queue: `Sweep(name="IV_pulsed", axes=[Axis(control="V_sd", values=lin(-1e-3,
 | ☐ | Test | How | What should happen |
 |---|---|---|---|
 | ☐ | **C1. Preview** | `python preview_pulse.py bench`, then `python preview_pulse.py bench --set high=20e-3 --save bench20.png` | A window you can zoom and pan; then the 20 mV version, titled "bench with high = 20 mV", saved as a picture. |
-| ☐ | **C2. The run** | First `python awg_check.py` (scope only, not the fridge): note the sample-rate lines and the mode-switch times in its summary. Then `python main.py` | The confirmation screen lists the pulse. On the scope: a 0 to 50 mV square at 10 kHz (period 100 µs; it was 400 ns before the fix), appearing **after** aux0 reaches 0.5 V and **before** the sigout switches on; gone **after** the sigout is off and **before** aux0 goes to 0. The log: "Gate to 0.5 V, pulse 'bench' on (AWG channel 1), bias output on". |
+| ☐ | **C2. The run** | `python main.py` | The confirmation screen lists the pulse. On the scope: a 0 to 50 mV square at 10 kHz (period 100 µs; it was 400 ns before the fixed 2.5 GSa/s), appearing **after** aux0 reaches 0.5 V and **before** the sigout switches on; gone **after** the sigout is off and **before** aux0 goes to 0. The log: "Gate to 0.5 V, pulse 'bench' on (AWG channel 1), bias output on". |
 | ☐ | **C3. Run it again** | The same queue once more | On the AWG, the waveform list has ONE `lab_bench`, not a copy such as `lab_bench_1`. (This checks the delete-by-name command.) |
 | ☐ | **C4. Ctrl+C mid-sweep** | Ctrl+C halfway | The bias goes to 0 and off, the square disappears, then aux0 goes to its end value. |
 | ☐ | **C5. AWG output already on** | Switch channel 1's output on at the AWG, then run | Refused: "...output is already on. Switch it off (on the AWG, or with python make_safe.py)...". Nothing moves. |
 | ☐ | **C6. make_safe.py with the AWG** | Leave channel 1 on, aux0 at 1 V and the sigout on at 0.5 V in LabOne; `python make_safe.py`; **y** | The AWG is listed among the live outputs. In order: the sigout to 0 and off, **then** the AWG output off (the square disappears), **then** aux0 to 0. "All outputs are safe". |
 | ☐ | **C7. Function generator** | `pulse="bench_sine"` | A 100 kHz sine of 50 mVpp on the scope. If it stops with "The AWG did not start playing", note it: function generator mode may report its state differently. |
-| ☐ | **C8. A swept setting** | Axes `[Axis(control="pulse.high", values=[20e-3, 40e-3, 60e-3]), Axis(control="V_sd", values=lin(-1e-3, 1e-3, 5))]`, `hold={"V_g": 0.5}`, `pulse="bench"` | The confirmation screen: "high from 20 mV to 60 mV (3 values)". On the scope the square steps 20 → 40 → 60 mV between lines, and the AWG **keeps running**: no gap, just the change. The AWG's list has `lab_bench_1` to `lab_bench_3` (all uploaded before it starts). In plottr, `pulse_high` is an axis. If the AWG stops at a change, the run now stops itself with "The AWG stopped ... when pulse 'bench' changed": tell me if you see it. |
+| ☐ | **C8. A swept setting** | Axes `[Axis(control="pulse.high", values=[20e-3, 40e-3, 60e-3]), Axis(control="V_sd", values=lin(-1e-3, 1e-3, 5))]`, `hold={"V_g": 0.5}`, `pulse="bench"` | The confirmation screen: "high from 20 mV to 60 mV (3 values)". On the scope the square steps 20 → 40 → 60 mV between lines; a short gap at each change is fine (the AWG may stop while the new value loads, and is started again before the next point). The AWG's list has `lab_bench` and `lab_bench_2` only. In plottr, `pulse_high` is an axis. If the run stops with "...output was switched off when pulse 'bench' changed", tell me. |
 | ☐ | **C9. A swept function generator** | Axes `[Axis(control="pulse.frequency", values=[100e3, 200e3, 400e3]), Axis(control="V_sd", values=lin(-1e-3, 1e-3, 5))]`, `pulse="bench_sine"` | The sine's frequency steps 100 → 200 → 400 kHz between lines, without stopping. |
 | ☐ | **C10. Optional: a bench bias tee** | If one is available: AWG → its RF port, aux0 → its DC port, scope (1 MΩ) on its output. `tee_tau` = its R×C; pulse `square` with `dc_shift=False`, then `True` | Flat tops. Off: the square is centred on 0.5 V. On: it sits at 0.5 V and 0.505 V. Watch the step when the output switches on and off: it settles within a few τ. |
 

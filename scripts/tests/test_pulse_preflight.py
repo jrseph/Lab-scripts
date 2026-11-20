@@ -29,8 +29,8 @@ from pulses.shapes import FGen, TwoLevel  # noqa: E402
 
 STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
 STEPS = {"gate_increment": 0.05, "gate_pause": 0.0, "bias_increment": 1e-3, "bias_pause": 0.0}
-PULSES = {"square": TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6, sample_rate=10e6),
-          "huge": TwoLevel(low=0.0, high=10e-3, t_low=100e-3, t_high=100e-3, sample_rate=1e4),
+PULSES = {"square": TwoLevel(low=0.0, high=5e-3, t_low=50e-6, t_high=50e-6),
+          "huge": TwoLevel(low=0.0, high=1.0, t_low=50e-6, t_high=50e-6),       # 1 V at the gate: more than the AWG has
           "sine": FGen(shape="sine", frequency=100e3, vpp=2e-3)}
 AWG_LINES = {1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}}}
 BIAS = lin(-2e-3, 2e-3, 5)
@@ -98,7 +98,7 @@ def test_the_confirmation_screen_shows_each_pulse():
     print("   " + text[start:text.index("PRE-FLIGHT")].strip().replace("\n", "\n   "))
     assert ("  Pulses (each only during its own measurement; the others have the AWG output off):\n"
             "    2. 'square', AWG channel 1 -> V_g: V_g - 2.5 mV to V_g + 2.5 mV, period 100 us, dc_shift off; "
-            "AWG 11.42 mVpp at 10 MSa/s") in text
+            "AWG 11.42 mVpp at 2.5 GSa/s") in text
 
 
 if __name__ == "__main__":

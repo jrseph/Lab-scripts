@@ -1,8 +1,8 @@
 """
 Tektronix AWG5204 (4 channels), on top of the QCoDeS driver for the AWG70000 / AWG5208 family.
 
-    awg = AWG5204("awg", "USB0::0x0699::0x0503::B051276::INSTR")      # or through station_config.yaml
-    result = upload_waveform(awg, channel=1, wave=volts, sample_rate=10e6)
+    awg = AWG5204("awg", "TCPIP0::169.254.193.91::inst0::INSTR")      # or through station_config.yaml
+    result = upload_waveform(awg, channel=1, wave=volts)                # volts: one period at 2.5 GSa/s
     awg.ch1.state(1); awg.play()
 
 ALL VOLTAGES HERE ARE INTO 50 OHM, as the AWG defines them. A high-impedance load (e.g. a gate at the end
@@ -19,19 +19,17 @@ WHY A PROJECT CLASS, NOT THE QCODES DRIVER ALONE
      output gives at most 0.75 Vpp, so the limit is set to that here.
   3. The driver's play() never times out (the elapsed time has the wrong sign); fixed here.
 
-THE SAMPLE RATE IS CHECKED, NOT ASSUMED
-  On the bench a waveform written for 10 MSa/s played at 2.5 GSa/s (the AWG's maximum and its reset value):
-  250 x too fast. The AWG has a setting (AWGControl:ARSettings) that, when a waveform is assigned to a
-  channel, "attempts to use the waveform's recommended settings (sample rate, amplitude, and offset)", and
-  the files QCoDeS writes leave the recommended rate blank. So upload_waveform() writes our rate into the
-  waveform itself (WLISt:WAVeform:SRATe), sets the clock AFTER assigning it, then READS BACK the sample rate
-  and the channel amplitude, and refuses to go on if either isn't what was asked for.
+THE SAMPLE RATE IS FIXED AT 2.5 GSa/s
+  This AWG won't change its sample rate (CLOCk:SRATe is accepted but ignored, and the front panel won't
+  change it either), so every waveform is written at SAMPLE_RATE. assign_waveform() reads the clock and the
+  channel amplitude back and refuses to go on if either isn't what the waveform was made for.
 
 MODE SWITCHES ARE SLOW
   Switching between AWG and function generator mode can take about a minute, and commands sent meanwhile
   queue behind it (and time out). set_mode() only switches if needed, then waits for the AWG to finish.
   Deleting a waveform from the list STOPS the AWG (WLISt:WAVeform:DELete: "If the RUN state of the AWG is
-  ON, the state is turned OFF"), so nothing is deleted while a pulse plays.
+  ON, the state is turned OFF"), so replacing a waveform while a pulse plays means starting it again
+  (pulses/player.py does).
 
 HOW THE AWG SCALES A WAVEFORM (the "scaling quirk")
   A waveform file holds numbers from -1 to +1. The AWG plays +1 as +amplitude/2 and -1 as -amplitude/2,
@@ -56,8 +54,7 @@ MAX_VPP = 0.75       # V peak-to-peak into 50 ohm: the DC High BW output's maxim
 MIN_VPP = 0.25       # V peak-to-peak: the smallest channel amplitude the QCoDeS driver accepts
 MIN_SAMPLES = 2400   # the smallest waveform the AWG accepts (the driver refuses shorter ones)
 RESOLUTION = 14      # bits: 14 leaves room for 2 markers per channel (16 bits would leave none)
-MIN_SAMPLE_RATE = 1.49e3    # Sa/s: the QCoDeS driver's range for this family. (The AWG itself may go
-MAX_SAMPLE_RATE = 2.5e9     # higher with its sample-rate option, but the driver refuses it.)
+SAMPLE_RATE = 2.5e9  # Sa/s: this AWG's sample rate, which can't be changed (see the module docstring)
 MODE_SWITCH_TIMEOUT = 180.0  # s allowed for a switch between AWG and function generator mode (seen: ~1 minute)
 UPLOAD_TIMEOUT = 300.0      # s allowed for sending and loading one waveform (usually seconds; slower near a mode switch)
 RUNNING = ("Running", "Waiting for trigger")    # the run states (AWGControl:RSTate?) in which it is playing
@@ -134,15 +131,6 @@ class AWG5204(TektronixAWG70000Base):
         """The installed options (*OPT?), e.g. to see whether the DC High Volt output is present."""
         return self.ask("*OPT?").strip()
 
-    def auto_settings(self) -> str:
-        """AWGControl:ARSettings?: whether assigning a waveform applies its recommended settings (sample rate,
-        amplitude, offset). Read only, for the log: the read-backs in assign_waveform() catch its effects."""
-        return self.ask("AWGControl:ARSettings?").strip()
-
-    def waveform_sample_rate(self, name: str) -> float:
-        """The recommended sample rate stored with a waveform in the list (WLISt:WAVeform:SRATe?)."""
-        return float(self.ask(f'WLISt:WAVeform:SRATe? "{name}"'))
-
 
 def set_mode(awg, mode: str, timeout: float = MODE_SWITCH_TIMEOUT) -> None:
     """
@@ -167,40 +155,35 @@ def set_mode(awg, mode: str, timeout: float = MODE_SWITCH_TIMEOUT) -> None:
     logging.info(f"AWG in {label} mode after {time.perf_counter() - t0:.0f} s")
 
 
-def assign_waveform(awg, channel: int, name: str, sample_rate: float, amplitude: float) -> None:
+def assign_waveform(awg, channel: int, name: str, amplitude: float) -> None:
     """
-    Assign a waveform from the list to a channel, at this sample rate and channel amplitude (Vpp), then read
-    both back: raises if the AWG isn't playing what was asked for (see "THE SAMPLE RATE IS CHECKED").
-    The clock is set AFTER the assignment, which may apply the waveform's own recommended rate.
+    Assign a waveform from the list to a channel at this channel amplitude (Vpp), then check the AWG plays
+    it as it was made: raises otherwise (see check_playing_as_asked).
     """
     ch = awg.submodules[f"ch{channel}"]
     ch.resolution(RESOLUTION)
     ch.setWaveform(name)
-    if not _same(awg.sample_rate(), sample_rate):
-        awg.sample_rate(sample_rate)
     ch.awg_amplitude(amplitude)                     # the SAME amplitude the file was scaled with
-    check_playing_as_asked(awg, channel, sample_rate, amplitude)
+    check_playing_as_asked(awg, channel, amplitude)
 
 
 RATE_TOLERANCE = 1e-4          # relative: the sample rate read back must agree this well
 AMPLITUDE_TOLERANCE = 5e-3     # relative: the channel amplitude (the AWG may round it a little)
 
 
-def check_playing_as_asked(awg, channel: int, sample_rate: float, amplitude: float) -> None:
-    """Raise unless the AWG reports this sample rate and this channel amplitude (e.g. after assigning a waveform)."""
+def check_playing_as_asked(awg, channel: int, amplitude: float) -> None:
+    """Raise unless the AWG's clock is at SAMPLE_RATE and the channel at this amplitude (Vpp)."""
     actual_rate = float(awg.sample_rate())
     actual_amplitude = float(awg.submodules[f"ch{channel}"].awg_amplitude())
     wrong = []
-    if not _same(actual_rate, sample_rate, RATE_TOLERANCE):
-        wrong.append(f"its sample rate is {si(actual_rate, 'Sa/s')}, not the {si(sample_rate, 'Sa/s')} asked for "
-                     f"(every time in the waveform would be {sample_rate / actual_rate:.4g} x as long as written)")
+    if not _same(actual_rate, SAMPLE_RATE, RATE_TOLERANCE):
+        wrong.append(f"its sample rate is {si(actual_rate, 'Sa/s')}, not the {si(SAMPLE_RATE, 'Sa/s')} every waveform "
+                     f"is written for (times would be {SAMPLE_RATE / actual_rate:.4g} x as long as written)")
     if not _same(actual_amplitude, amplitude, AMPLITUDE_TOLERANCE):
         wrong.append(f"channel {channel}'s amplitude is {actual_amplitude:.4g} Vpp, not the {amplitude:.4g} Vpp the "
                      f"waveform was scaled for")
     if wrong:
-        raise RuntimeError("The AWG is not set as asked: " + "; ".join(wrong) + ". (AWGControl:ARSettings, which "
-                           "applies a waveform's own settings when it is assigned, may be the cause: see "
-                           "instruments/awg5204.py.)")
+        raise RuntimeError("The AWG is not set as asked: " + "; ".join(wrong) + ".")
 
 
 def _same(a, b, rel: float = RATE_TOLERANCE) -> bool:
@@ -249,15 +232,14 @@ def choose_amplitude(wave: np.ndarray) -> float:
     return max(needed, MIN_VPP)
 
 
-def upload_waveform(awg, channel: int, wave, sample_rate: float, *, marker1=None, marker2=None,
+def upload_waveform(awg, channel: int, wave, *, marker1=None, marker2=None,
                     name: str = "lab_waveform", amplitude: float | None = None,
                     timeout: float = UPLOAD_TIMEOUT) -> Uploaded:
     """
     Send one waveform to the AWG and assign it to a channel, with the channel amplitude and the file's
     scaling set from the SAME value (see the module docstring), then check the sample rate and amplitude.
 
-    wave:          volts AT THE AWG OUTPUT, INTO 50 OHM, one period (played in a loop in continuous mode)
-    sample_rate:   Sa/s. The AWG has ONE sample rate for all channels.
+    wave:          volts AT THE AWG OUTPUT, INTO 50 OHM, one period at SAMPLE_RATE (played in a loop)
     marker1/2:     optional arrays of 0/1, the same length as wave (e.g. to trigger the lock-in)
     amplitude:     channel amplitude in Vpp; default: just enough for the waveform (choose_amplitude)
     timeout:       seconds allowed for sending and loading (large waveforms take a while)
@@ -273,27 +255,27 @@ def upload_waveform(awg, channel: int, wave, sample_rate: float, *, marker1=None
 
     set_mode(awg, "AWG")
     n, send_s, load_s = load_waveform(awg, wave, marker1=markers[0], marker2=markers[1], name=name,
-                                      amplitude=amplitude, sample_rate=sample_rate, timeout=timeout)
-    assign_waveform(awg, channel, name, sample_rate, amplitude)
+                                      amplitude=amplitude, timeout=timeout)
+    assign_waveform(awg, channel, name, amplitude)
     ch = awg.submodules[f"ch{channel}"]
     offset = ch.offset()
     if abs(offset) > 1e-6:
         logging.warning(f"AWG channel {channel} has a DC offset of {offset:g} V (into 50 ohm), added to the waveform. "
                         f"Through a bias tee it doesn't arrive, but changing it, or switching the output, puts a "
                         f"step on whatever is connected.")
-    logging.info(f"AWG channel {channel}: '{name}', {n} samples at {si(sample_rate, 'Sa/s')}, {amplitude:.4g} Vpp "
+    logging.info(f"AWG channel {channel}: '{name}', {n} samples at {si(SAMPLE_RATE, 'Sa/s')}, {amplitude:.4g} Vpp "
                  f"(sent in {send_s:.1f} s, loaded in {load_s:.1f} s)")
-    return Uploaded(name=name, channel=channel, amplitude_vpp=amplitude, samples=n, sample_rate=sample_rate,
+    return Uploaded(name=name, channel=channel, amplitude_vpp=amplitude, samples=n, sample_rate=SAMPLE_RATE,
                     send_s=send_s, load_s=load_s)
 
 
 def load_waveform(awg, wave, *, marker1=None, marker2=None, name: str, amplitude: float,
-                  sample_rate: float | None = None, timeout: float = UPLOAD_TIMEOUT) -> tuple[int, float, float]:
+                  timeout: float = UPLOAD_TIMEOUT) -> tuple[int, float, float]:
     """
     Send a waveform file, scaled for a channel amplitude of `amplitude` Vpp, and load it into the AWG's
-    waveform list, replacing an older copy of the same name (which STOPS the AWG if it is running: load
-    everything before it plays). With `sample_rate`, that rate is stored with the waveform as its
-    recommended rate. Assigns nothing (see assign_waveform). Returns (samples, seconds to send, seconds to load).
+    waveform list, replacing an older copy of the same name (which STOPS the AWG if it is running).
+    Assigns nothing (see assign_waveform). Returns (samples, seconds to send,
+    seconds to load).
     """
     wave = np.asarray(wave, dtype=float)
     markers = _checked(wave, marker1, marker2, amplitude)
@@ -311,8 +293,6 @@ def load_waveform(awg, wave, *, marker1=None, marker2=None, name: str, amplitude
         if name in awg.waveformList:    # an older copy: replace it, so the list doesn't fill up with copies
             awg.write(f'WLISt:WAVeform:DELete "{name}"')     # (this stops the AWG if it is running)
         awg.loadWFMXFile(filename, awg.wfmxFileFolder)  # waits for *OPC? itself
-        if sample_rate is not None:     # the file leaves the waveform's recommended rate blank: store ours
-            awg.write(f'WLISt:WAVeform:SRATe "{name}",{float(sample_rate):.10g}')
         t2 = time.perf_counter()
     finally:
         awg.timeout(old_timeout)
@@ -325,7 +305,7 @@ def _checked(wave: np.ndarray, marker1, marker2, amplitude: float) -> list[np.nd
     n = wave.size
     if wave.ndim != 1 or n < MIN_SAMPLES:
         raise ValueError(f"The waveform has {n} samples; the AWG needs at least {MIN_SAMPLES}. Repeat the "
-                         f"pattern within one waveform, or use a higher sample rate.")
+                         f"pattern within one waveform.")
     if not np.all(np.isfinite(wave)):
         raise ValueError("The waveform contains NaN or infinite values.")
     markers = []
