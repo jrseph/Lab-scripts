@@ -56,6 +56,8 @@ def test_the_dc_shift():
     no_tee = for_awg(square(dc_shift=True), Line(cable=Cable(attenuation_dB=13)), channel=1)
     assert no_tee.dc_shift == 0 and abs(no_tee.gate_high - 5e-3) < 1e-9, "without a tee the average arrives anyway"
     assert "no bias tee, so nothing to shift" in no_tee.describe()
+    assert any("dc_shift=True does nothing here" in w for w in no_tee.warnings), "warned: it has no effect"
+    assert not any("dc_shift" in w for w in on.warnings + off.warnings)
 
 
 def test_problems_are_reported_with_the_reason():

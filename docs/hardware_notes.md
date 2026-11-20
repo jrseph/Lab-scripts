@@ -30,8 +30,20 @@ driver entirely.
 The QCoDeS driver only accepts the AWG5208. `scripts/instruments/awg5204.py` is a project class that works
 with the **unmodified** driver, so no edit in site-packages is needed (an older hand edit on the lab PC can
 stay or go). All AWG voltages are into 50 Ω; a high-impedance load (e.g. a gate) sees up to twice as much.
-Our waveforms appear in the AWG's waveform list as `lab_<pulse name>` (and `lab_<pulse name>_2` for a swept
-pulse).
+Our waveforms appear in the AWG's waveform list as `lab_<pulse name>` (and `lab_<pulse name>_1`, `_2`, ...,
+one per value, for a swept pulse).
+
+Found on the bench (round 2), and handled in `awg5204.py`:
+- **The sample rate.** A pulse written for 10 MSa/s played at 2.5 GSa/s (250 x too fast). Assigning a
+  waveform can apply the waveform's own "recommended" settings (`AWGControl:ARSettings`), and QCoDeS's files
+  leave the recommended rate blank. The code now stores our rate with each waveform, sets the clock after
+  assigning, and reads the sample rate and channel amplitude back before the output goes on.
+- **Mode switches are slow:** AWG to function generator mode (or back) can take about a minute. The code
+  only switches when needed and waits for it (up to 3 minutes); the AWG's command timeout is 30 s
+  (`station_config.yaml`).
+- **Replacing a waveform in the list stops the AWG** (its manual, `WLISt:WAVeform:DELete`), so a swept pulse
+  uploads every value before it starts.
+- The channel offset (`SOURce:VOLTage:OFFSet`) only applies on the DC Amplified path, not DC High BW.
 
 ## Checked on hardware (November 2026, dummy device)
 
@@ -54,7 +66,7 @@ All in [lab_test_plan_round2.md](lab_test_plan_round2.md):
 - Pulses in measurements (Part C, on the bench): the order on a scope, replacing a waveform by name on the AWG
   (`WLISt:WAVeform:DELete`), the function generator reporting "Running" after Play, the step on the gate when
   the AWG output is switched, and a swept setting: that the AWG keeps running when a channel is switched to
-  another waveform while it plays.
+  another (already uploaded) waveform while it plays. The sample-rate fix: the frequencies on a scope.
 - `scripts/pulses/lines.py` assumes the gate end of a fast line is an open circuit (twice the 50 Ω voltage):
   check that a square pulse of height V splits a Coulomb peak by V (Part E).
 - Once the engine is trusted: delete `main_classic.py` and the scripts in `measurements/` it uses.

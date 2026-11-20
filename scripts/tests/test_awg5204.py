@@ -98,9 +98,10 @@ def test_order_of_commands_and_timeout_restored():
     awg = FakeAWG()
     upload_waveform(awg, 3, square(0, 0.1), 25e6, name="pulse_a", timeout=300)
     steps = [step for step, _ in awg.log]
-    assert steps == ["mode", "timeout", "folder", "send", "*OPC?", "load", "timeout", "sample_rate", "resolution",
+    assert steps == ["timeout", "folder", "send", "*OPC?", "load", "write", "timeout", "resolution",
                      "setWaveform", "awg_amplitude"], steps
-    assert awg.log[1] == ("timeout", 300) and awg._timeout == 10.0 and awg.sr == 25e6
+    assert awg.log[5] == ("write", 'WLISt:WAVeform:SRATe "pulse_a",25000000'), awg.log[5]
+    assert awg.log[0] == ("timeout", 300) and awg._timeout == 10.0 and awg.sr == 25e6
     assert awg.submodules["ch3"].res == 14 and awg.submodules["ch3"].waveform == "pulse_a"
     failing = FakeAWG(fail_send=True)
     try:
@@ -119,6 +120,53 @@ def test_uploading_again_replaces_the_old_copy():
     deleted = awg.log.index(("write", 'WLISt:WAVeform:DELete "lab_square"'))
     assert [s for s, _ in awg.log[deleted:]][:2] == ["write", "load"], "deleted just before loading the new one"
     assert awg.waveformList == ["lab_square"] and np.allclose(played_volts(awg)[0], square(0, 0.2), atol=1e-9)
+
+
+def test_the_sample_rate_is_right_whether_or_not_assigning_applies_the_waveforms_own():
+    """The bench fault: assigning a waveform applied its (blank) recommended rate, 2.5 GSa/s. Our rate is stored
+    with the waveform and the clock set after assigning, so either way it plays at the rate asked for."""
+    for auto in (True, False):
+        awg = FakeAWG(auto_settings=auto)
+        upload_waveform(awg, 1, square(0, 0.1), 10e6, name="lab_square")
+        assert awg.sr == 10e6, f"auto_settings={auto}: {awg.sr}"
+        assert awg.log.index(("setWaveform", "lab_square")) < max(
+            [i for i, (s, _) in enumerate(awg.log) if s == "sample_rate"], default=len(awg.log)), "clock after assigning"
+
+
+class StubbornAWG(FakeAWG):
+    """An AWG whose clock stays at 2.5 GSa/s whatever it is told."""
+    def sample_rate(self, v=None):
+        if v is None:
+            return 2.5e9
+        self.record("sample_rate", v)
+
+
+def test_a_wrong_sample_rate_or_amplitude_is_refused():
+    awg = StubbornAWG()
+    try:
+        upload_waveform(awg, 1, square(0, 0.1), 10e6)
+        raise AssertionError("played at the wrong sample rate without complaint")
+    except RuntimeError as e:
+        assert "sample rate is 2.5 GSa/s, not the 10 MSa/s asked for" in str(e), e
+    assert ("output on", 1) not in awg.log
+
+    awg = FakeAWG()
+    awg.submodules["ch1"].awg_amplitude = lambda v=None: 0.5      # ignores what it is told
+    try:
+        upload_waveform(awg, 1, square(0, 0.1), 10e6, amplitude=0.25)
+        raise AssertionError("a wrong channel amplitude passed")
+    except RuntimeError as e:
+        assert "amplitude is 0.5 Vpp, not the 0.25 Vpp" in str(e), e
+
+
+def test_a_mode_switch_is_waited_for_and_only_made_when_needed():
+    awg = FakeAWG(mode="FGEN")
+    upload_waveform(awg, 1, square(0, 0.1), 10e6)
+    assert awg.log[:3] == [("timeout", 180.0), ("mode", "AWG"), ("*OPC?", None)], awg.log[:3]
+    assert awg.log[3] == ("timeout", 10.0) and awg.mode() == "AWG"
+    again = FakeAWG(mode="AWG")
+    upload_waveform(again, 1, square(0, 0.1), 10e6)
+    assert "mode" not in [s for s, _ in again.log], "already in AWG mode: nothing sent"
 
 
 def test_mistakes_are_refused_with_a_reason():

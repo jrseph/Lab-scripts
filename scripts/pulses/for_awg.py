@@ -42,6 +42,7 @@ THE CHECKS
     - the tee's compensation was capped (very long periods), with the error it leaves;
     - a pulse small compared with the AWG's resolution: steps of more than 1 % of the pulse;
     - an FGen square slow enough for the tee to tilt its flat parts by more than 1 %;
+    - dc_shift=True on a line without a bias tee (it has no effect);
     - OnAWG: its amplitude isn't known here, so the gate limits can't be checked.
 """
 
@@ -327,6 +328,10 @@ def _waveform(plan: AwgPlan, shape: Union[Levels, TwoLevel, ThreeLevel, Samples]
     compensated = line.compensate(pattern.gate_wave, sr)
     plan.compensated = compensated
     plan.dc_shift = compensated.dc_shift if shape.dc_shift else 0.0
+    if shape.dc_shift and not line.blocks_dc:
+        plan.warnings.append(f"dc_shift=True does nothing here: awg_lines gives channel {plan.channel} no bias tee "
+                             f"(tee_tau None), so the code expects the pulse's average to arrive anyway. If there IS a "
+                             f"tee, set its tee_tau.")
     gate = plan.gate_wave
     assert gate is not None
     plan.gate_low, plan.gate_high = float(gate.min()), float(gate.max())

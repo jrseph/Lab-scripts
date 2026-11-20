@@ -7,22 +7,26 @@ CONNECT THE AWG CHANNEL TO A SCOPE, NOT TO THE FRIDGE. Set the scope input to 50
 The levels printed are into 50 ohm; a 1 MOhm scope input shows TWICE as much.
 
 What it does:
-  0. Reads the AWG's identity, installed options and the channel's output path, and sets its DC offset to 0.
-  1. A square wave of -100 / +100 mV (1 kHz). Marker 1 is high during the +100 mV half (trigger the scope on it).
+  0. Reads the AWG's identity, installed options, the channel's output path and AWGControl:ARSettings, and
+     sets its DC offset to 0.
+  1. A square wave of -100 / +100 mV, 1 kHz (period 1 ms). Marker 1 is high during the +100 mV half (trigger
+     the scope on it). The sample rate is read back: the clock, and the rate stored with the waveform.
   2. A square wave of 0 / +100 mV, uploaded with the channel amplitude at 0.25 Vpp.
   3. The SAME 0 / +100 mV square wave, uploaded with the channel amplitude at 0.75 Vpp.
      If 2 and 3 look the same on the scope, the scaling (see instruments/awg5204.py) is handled correctly.
   4. Times uploads of 10 thousand to 1 million samples (10 million with --big), with the output OFF.
+  5. Times a switch to function generator mode and back, with the output OFF.
 At the end every output is switched off and the AWG stopped, however the script ends.
 """
 
 import argparse
 import logging
 import sys
+import time
 
 import numpy as np
 
-from instruments.awg5204 import AWG5204, upload_waveform
+from instruments.awg5204 import AWG5204, set_mode, upload_waveform
 
 DEFAULT_ADDRESS = "TCPIP0::169.254.193.91::inst0::INSTR"   # Ethernet (was USB0::0x0699::0x0503::B051276::INSTR)
 SAMPLE_RATE = 10e6   # Sa/s
@@ -42,7 +46,9 @@ def show(awg, channel, wave, marker, label, expect, amplitude=None):
     awg.submodules[f"ch{channel}"].state(1)
     awg.play()
     print(f"\n{label}\n   channel amplitude {result.amplitude_vpp:g} Vpp; uploaded in {result.send_s + result.load_s:.1f} s")
-    print(f"   EXPECT on a 50 ohm scope input: {expect}   (1 MOhm input: twice that)")
+    print(f"   sample rate read back: clock {awg.sample_rate():.6g} Sa/s, stored with the waveform "
+          f"{awg.waveform_sample_rate('awg_check'):.6g} Sa/s (asked for {SAMPLE_RATE:.6g})")
+    print(f"   EXPECT on a 50 ohm scope input: {expect}, period 1 ms (1 kHz)   (1 MOhm input: twice the volts)")
     reading = input("   Type what the scope shows (e.g. '-98 / +101 mV'), then Enter: ").strip()
     return f"{label}: expected {expect}; scope showed {reading or '(nothing typed)'}"
 
@@ -72,6 +78,10 @@ def main():
             report.append(f"channel {args.channel} output path (AWG mode): {awg.output_path(args.channel)}")
         except Exception as e:
             report.append(f"output path could not be read ({type(e).__name__}): check on the front panel that it is DC High BW")
+        try:
+            report.append(f"AWGControl:ARSettings (apply a waveform's own settings when assigned): {awg.auto_settings()}")
+        except Exception as e:
+            report.append(f"AWGControl:ARSettings could not be read ({type(e).__name__})")
         report.append(f"DC offset was {ch.offset():g} V; set to 0 for this check")
         ch.offset(0.0)
         print("\n" + "\n".join(report))
@@ -92,6 +102,14 @@ def main():
             result = upload_waveform(awg, args.channel, square(-0.1, 0.1, n)[0], SAMPLE_RATE,
                                      name=f"awg_check_{n}", timeout=600)
             line = f"   {n:>10,d} samples: sent in {result.send_s:6.1f} s, loaded in {result.load_s:6.1f} s"
+            print(line)
+            report.append(line.strip())
+
+        print("\n5. A switch to function generator mode and back (output OFF)")
+        for mode in ("FGEN", "AWG"):
+            t0 = time.perf_counter()
+            set_mode(awg, mode)
+            line = f"   to {mode}: {time.perf_counter() - t0:.1f} s"
             print(line)
             report.append(line.strip())
     finally:

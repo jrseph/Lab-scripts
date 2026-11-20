@@ -239,7 +239,9 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
    `pulse.frequency`... (`pulses/settings.py`). In the data and metadata: `pulse_high`, `pulse_read_level`.
 2. **Pulse changes with the bias on**: the step is counted in the gate limits (the switching margins of
    the old and new pulses together). Switching the AWG output itself still happens only with the bias off.
-3. **Upload each value as it is reached**, alternating between two names so the one playing is never
-   touched. (Fallback, if the AWG stops when a channel's waveform is switched: upload every value first.)
+3. **Upload every value before the AWG starts** (`lab_<name>_1`, `_2`, ...). Changed 2026-11-20: the
+   first plan uploaded each value as it was reached, but replacing a waveform in the list stops the AWG
+   (`WLISt:WAVeform:DELete`, per its manual). At each change the AWG is checked to be still running at the
+   same sample rate and amplitude; if not, the run stops.
 4. **One channel amplitude for the whole sweep**: the largest any value needs.
 5. **With the DC shift on, the auxout follows each pulse's average**; the shift is saved at every point.

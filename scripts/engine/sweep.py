@@ -317,7 +317,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         awg = getattr(station, "awg", None)
         if awg is None:
             raise RuntimeError(f"{sweep.name} plays pulse '{sweep.pulse}', but the AWG isn't connected.")
-        player = PulsePlayer(awg, plan)
+        player = PulsePlayer(awg, plan, swept)
         player.check_off()
 
         shifts = any(p.dc_shift for p in (swept.plans.values() if swept is not None else [plan]))

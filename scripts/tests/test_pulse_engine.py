@@ -225,15 +225,18 @@ def swept_sweep(pulse="square", setting="pulse.high", values=(1e-3, 2e-3, 3e-3),
 
 
 def test_a_swept_setting_replaces_the_pulse_while_it_plays():
-    """Outer axis: at each new value, upload under the other name and switch to it, the output and the bias
-    staying on, then 10 tau; one channel amplitude; what is played is the plan for that value."""
+    """Outer axis: every value uploaded before the AWG starts (replacing a waveform stops it); at each new value
+    the channel switches to it, the output and the bias staying on, then 10 tau; one channel amplitude; what is
+    played is the plan for that value."""
     from test_awg5204 import played_volts
     from pulses.swept import plan_swept_pulse
     outcome, run_id, mfli, awg = run(swept_sweep())
     ev = mfli.events
     assert outcome == "completed", outcome
     assigned = [e[1] for e in ev if e[0] == "awg: setWaveform"]
-    assert assigned == ["lab_square", "lab_square_2", "lab_square"], assigned
+    assert assigned == ["lab_square_1", "lab_square_2", "lab_square_3"], assigned
+    assert last(ev, "awg: load") < first(ev, "awg: play"), "every value uploaded before the AWG starts"
+    assert awg.running is False and [e[0] for e in ev].count("awg: stop") == 1, "never stopped by an upload"
     assert [e[0] for e in ev].count("awg: output on") == 1 and [e[0] for e in ev].count("awg: awg_amplitude") == 1
     bias_on, bias_off = first(ev, "sigout0.on", True), last(ev, "sigout0.on", False)
     changes = [i for i, e in enumerate(ev) if e[0] == "awg: setWaveform"][1:]      # (the first: the upload)
@@ -249,13 +252,42 @@ def test_a_swept_setting_replaces_the_pulse_while_it_plays():
     assert sorted(set(np.round(data["pulse_high"], 12))) == [1e-3, 2e-3, 3e-3] and len(data["pulse_high"]) == 6
     meta = dataset.metadata
     assert meta["pulse_swept"] == "high" and meta["pulse_high_min"] == 1e-3 and meta["pulse_high_points"] == 3
-    assert "pulse_dc_shift" not in meta and meta["pulse_awg_waveform"] == "lab_square, lab_square_2"
+    assert "pulse_dc_shift" not in meta and meta["pulse_awg_waveform"] == "lab_square_1 to lab_square_3"
 
 
 def test_a_swept_setting_on_the_inner_axis():
     outcome, _, mfli, _ = run(swept_sweep(values=(1e-3, 2e-3), outer=False))
-    loads = [e for e in mfli.events if e[0] == "awg: load"]
-    assert outcome == "completed" and len(loads) == 4, "the first upload, then 3 changes (1 on the first line, 2 on the second)"
+    names = [e[0] for e in mfli.events]
+    assert outcome == "completed" and names.count("awg: load") == 2, "one upload per value, not per change"
+    assert names.count("awg: setWaveform") == 4, "the first, then 3 changes (1 on the first line, 2 on the second)"
+
+
+class Misbehaving(FakeAWG):
+    """At the n-th assignment of a waveform: the AWG stops, or its clock goes back to 2.5 GSa/s."""
+    def __init__(self, at, what):
+        super().__init__()
+        channel, self.count = self.submodules["ch1"], 0
+        assign = channel.setWaveform
+
+        def set_waveform(name):
+            self.count += 1
+            if self.count == at and what == "stops":
+                self.running = False
+            if self.count == at and what == "clock":
+                self.recommended.clear()             # the waveform's own rate forgotten: 2.5 GSa/s applied
+            assign(name)
+        channel.setWaveform = set_waveform
+
+
+def test_the_awg_stopping_or_changing_rate_at_a_change_stops_the_run():
+    """Data without the pulse (or at the wrong rate) is never recorded: the run stops, in the safe order."""
+    for what, expected in (("stops", "The AWG stopped ('Stopped') when pulse 'square' changed"),
+                           ("clock", "its sample rate is 2.5 GSa/s, not the 10 MSa/s asked for")):
+        outcome, _, mfli, awg = run(swept_sweep(), awg=Misbehaving(at=2, what=what))
+        ev = mfli.events
+        assert expected in outcome, f"{what}: {outcome}"
+        assert last(ev, "sigout0.on", False) < first(ev, "awg: output off") < last(ev, "auxout0.offset")
+        assert check_rules(mfli_only(mfli), 0.2, 0.5, 1e-3) == [] and awg.submodules["ch1"].on == 0
 
 
 def test_the_dc_shift_follows_a_swept_pulse():
@@ -283,7 +315,7 @@ def test_stopping_during_a_swept_pulse():
     ev = mfli.events
     assert outcome.startswith("KeyboardInterrupt"), outcome
     assert last(ev, "sigout0.on", False) < first(ev, "awg: output off") < last(ev, "auxout0.offset")
-    outcome, _, mfli, awg = run(swept_sweep(), awg=FakeAWG(fail_at={"load": 2}))
+    outcome, _, mfli, awg = run(swept_sweep(), awg=FakeAWG(fail_at={"setWaveform": 2}))
     ev = mfli.events
     assert outcome.startswith("ConnectionError"), outcome
     assert last(ev, "sigout0.on", False) < first(ev, "awg: output off") < last(ev, "auxout0.offset")

@@ -38,6 +38,7 @@ instruments:
     init:
       address: "TCPIP0::169.254.193.91::inst0::INSTR"
       wfmx_folder: "\\Users\\tek_local_admin\\Documents\\WFMX_files"
+      timeout: 30    # s per command (QCoDeS default 10): the AWG can be slow just after a mode switch
   mips:
     type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS  # MAY BE --> qcodes.instrument_drivers.oxford.MercuryiPS_VISA.OxfordMercuryiPS
     init:
