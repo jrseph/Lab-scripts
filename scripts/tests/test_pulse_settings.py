@@ -60,7 +60,7 @@ def test_a_changed_pulse_is_checked_like_a_new_one():
     refused(lambda: changed(SQUARE, {"hihg": 1e-3}), "a TwoLevel has no setting 'hihg'. Its settings are: low, high")
     refused(lambda: changed(ramped, {"up.level": 1e-3}), "no setting 'up.level'")
     refused(lambda: changed(SQUARE, {"t_high": -1e-6}), "pulse.t_high = -1e-06 s: Input should be greater than 0")
-    refused(lambda: changed(FGen(shape="sine", frequency=1e5, vpp=1e-3), {"frequency": 1e3}), "25000")
+    refused(lambda: changed(FGen(shape="sine", frequency=1e5, vpp=1e-3), {"frequency": 1e3}), "from 25 kHz")
     refused(lambda: changed(OnAWG(waveform="w"), {"vpp": 1e-3}), "its settings can't be swept")
 
 
@@ -70,7 +70,7 @@ def test_every_value_is_worked_out_with_one_channel_amplitude():
     biggest = swept.plan_for({"high": 0.3})
     assert swept.amplitude_vpp == biggest.compensated.awg_vpp > 0.25, swept.amplitude_vpp
     assert all(plan.amplitude_vpp == swept.amplitude_vpp for plan in swept.plans.values())
-    # 1 mV is fine on its own (0.25 Vpp: 0.7 % steps) but coarse at the common amplitude (about 1.9 %)
+    # 1 mV is fine on its own (25 mVpp: 0.07 % steps) but coarse at the common amplitude (about 1.9 %)
     assert len(warnings) == 1 and "with pulse.high = 1 mV" in warnings[0] and "steps of 1.9 %" in warnings[0], warnings
 
 

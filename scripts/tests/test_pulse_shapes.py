@@ -157,8 +157,15 @@ def test_samples_from_broadbean():
 
 def test_fgen_and_on_awg():
     FGen(shape="sine", frequency=100e3, vpp=2e-3)
-    refused(lambda: FGen(shape="sine", frequency=10e3, vpp=2e-3), "25000")
-    refused(lambda: FGen(shape="triangle", frequency=2e9, vpp=2e-3), "up to 1.25 GHz")
+    refused(lambda: FGen(shape="sine", frequency=10e3, vpp=2e-3), "from 25 kHz to 2.5 GHz, not 10000 Hz")
+    refused(lambda: FGen(shape="triangle", frequency=2e9, vpp=2e-3), "to 1.25 GHz, not 2000000000 Hz")
+    # The limits themselves are allowed, also when a value is off them only by rounding (np.logspace from 25 kHz)
+    assert FGen(shape="sine", frequency=25e3, vpp=2e-3).frequency == 25e3
+    assert FGen(shape="sine", frequency=np.logspace(np.log10(25e3), 5, 4)[0], vpp=2e-3).frequency == 25e3
+    assert FGen(shape="triangle", frequency=1.25e9 * (1 + 1e-12), vpp=2e-3).frequency == 1.25e9
+    refused(lambda: FGen(shape="sine", frequency=24.99e3, vpp=2e-3), "not 24990 Hz")
+    assert FGen(shape="sine", frequency=1e6, vpp=0.0).vpp == 0.0, "0 Vpp is allowed (e.g. a sweep of vpp from 0)"
+    refused(lambda: FGen(shape="sine", frequency=1e6, vpp=-1e-3), "greater than or equal to 0")
     refused(lambda: FGen(shape="gaussian", frequency=1e6, vpp=2e-3), "'sine', 'square' or 'triangle'")
     refused(lambda: FGen(shape="sine", frequency=1e6, vpp=2e-3, phase=270), "less than or equal to 180")
     assert "2 mV peak-to-peak at the gate" in FGen(shape="sine", frequency=1e6, vpp=2e-3).describe()

@@ -5,7 +5,7 @@ Run from the scripts folder:      python tests/test_for_awg.py
 
 Checked:
   - a waveform: the compensated AWG waveform played through the line gives the pulse at the gate; the
-    period is repeated to the AWG's 2400 samples, markers too; the channel amplitude is at least 0.25 Vpp;
+    period is repeated to the AWG's 2400 samples, markers too; the channel amplitude is just enough, from 25 mVpp;
   - the DC shift: off, the pulse arrives centred on V_g; on, the levels as written, with the auxout moved;
   - problems (sample rate, too short a step, more than 0.75 Vpp, the gate limits) and warnings (capped
     compensation, the AWG's resolution, a slow FGen square, OnAWG), each with its reason;
@@ -40,7 +40,10 @@ def test_a_waveform_arrives_as_asked():
     assert plan.repeats == 1 and plan.awg_wave.size == 250_000 and plan.marker1.sum() == 125_000
     at_gate = LINE.at_gate(plan.awg_wave, SR) + plan.dc_shift
     assert np.max(np.abs(at_gate - plan.pattern.gate_wave)) < 1e-9, "the gate doesn't see the pulse asked for"
-    assert plan.amplitude_vpp == 0.25, "11 mVpp needed: the channel amplitude is the smallest allowed"
+    assert plan.amplitude_vpp == 0.025, "11 mVpp needed: the channel amplitude is the smallest allowed, 25 mVpp"
+    bigger = for_awg(square(high=30e-3), LINE, channel=1)
+    assert abs(bigger.amplitude_vpp - bigger.compensated.awg_vpp) < 1e-15 and bigger.amplitude_vpp > 0.025, \
+        "above 25 mVpp: exactly what the waveform needs, so it uses the whole range"
     assert abs(plan.compensated.awg_vpp - 2 * np.max(np.abs(plan.awg_wave))) < 1e-15
     short = for_awg(square(t_low=0.4e-6, t_high=0.4e-6, marker_on="high"), LINE, channel=1)   # 2000 samples
     assert short.repeats == 2 and short.awg_wave.size == 4000 and np.array_equal(short.awg_wave[:2000], short.awg_wave[2000:])
@@ -117,7 +120,7 @@ def test_warnings():
     """Capped compensation (a period 1000 x tau); a pulse too small for the AWG's resolution."""
     capped = for_awg(square(high=1e-3, t_low=0.5e-3, t_high=0.5e-3), Line(tee_tau=1e-6, open_end=False), channel=1)
     assert capped.ok and any("compensation was capped" in w for w in capped.warnings), capped.warnings
-    tiny = for_awg(square(high=0.3e-3), LINE, channel=1)              # one AWG step is 6.8 uV at the gate
+    tiny = for_awg(square(high=0.03e-3), LINE, channel=1)             # one AWG step is 0.68 uV at the gate
     assert tiny.ok and len(tiny.warnings) == 1 and "steps of 2.3 % of the pulse" in tiny.warnings[0], tiny.warnings
 
 
@@ -148,7 +151,7 @@ def test_describe():
     print("   " + text.replace("\n", "\n   "))
     for expected in ("Pulse 'square' on AWG channel 1 (AWG mode: uploaded as a waveform)",
                      "Line: cable 13 dB, flat; open end (x2); bias tee tau = 1.1 ms. Gain to the gate 0.4477 V/V",
-                     "compensated for the bias tee", "Channel amplitude 0.25 Vpp (at most 0.75); uploaded: 1 period",
+                     "compensated for the bias tee", "Channel amplitude 0.025 Vpp (at most 0.75); uploaded: 1 period",
                      "Marker 1: rises at 50 us, falls at 100 us"):
         assert expected in text, f"{expected!r} not in:\n{text}"
 

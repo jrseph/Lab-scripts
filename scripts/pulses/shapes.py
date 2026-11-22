@@ -69,6 +69,7 @@ MIN_SAMPLES_PER_STEP = 20        # fewer: a warning (rounding to whole samples t
 LARGE_PATTERN = 10_000_000       # samples in one period (4 ms); more: a warning (slow to upload and to compensate)
 FGEN_MIN_FREQUENCY = 25e3        # Hz: the AWG5204's function generator starts at 25 kHz
 FGEN_MAX_FREQUENCY = {"sine": 2.5e9, "square": 2.5e9, "triangle": 1.25e9}   # Hz, as found on the AWG5204
+ROUNDING = 1e-9                  # relative: a value this close outside a limit is taken as the limit (float rounding)
 
 _STRICT = ConfigDict(extra="forbid", allow_inf_nan=False)   # misspelt settings, NaN and inf are refused
 
@@ -394,16 +395,22 @@ class FGen(BaseModel):
     model_config = _STRICT
     kind: Literal["fgen"] = "fgen"
     shape: Literal["sine", "square", "triangle"]
-    frequency: float = Field(ge=FGEN_MIN_FREQUENCY)     # Hz
-    vpp: float = Field(gt=0)                            # V peak-to-peak AT THE GATE
+    frequency: float = Field(gt=0)                      # Hz: from 25 kHz (checked below, with rounding allowed)
+    vpp: float = Field(ge=0)                            # V peak-to-peak AT THE GATE (0: nothing, e.g. in a sweep)
     phase: float = Field(default=0.0, ge=-180, le=180)  # degrees
 
     @model_validator(mode="after")
-    def _below_the_maximum(self):
-        top = FGEN_MAX_FREQUENCY[self.shape]
-        if self.frequency > top:
-            raise ValueError(f"The AWG's function generator makes a {self.shape} up to {si(top, 'Hz')}, "
-                             f"not {si(self.frequency, 'Hz')}")
+    def _within_the_range(self):
+        """25 kHz up to the shape's maximum. A value off a limit only by rounding (e.g. np.logspace starting at
+        25 kHz gives 24999.999999999993) is taken as the limit itself."""
+        low, top = FGEN_MIN_FREQUENCY, FGEN_MAX_FREQUENCY[self.shape]
+        if low * (1 - ROUNDING) <= self.frequency < low:
+            self.frequency = low
+        elif top < self.frequency <= top * (1 + ROUNDING):
+            self.frequency = top
+        if not low <= self.frequency <= top:
+            raise ValueError(f"The AWG's function generator makes a {self.shape} from {si(low, 'Hz')} to "
+                             f"{si(top, 'Hz')}, not {self.frequency:.10g} Hz")
         return self
 
     def describe(self) -> str:

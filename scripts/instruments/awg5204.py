@@ -51,7 +51,8 @@ from core.utils import si
 
 CHANNELS = 4
 MAX_VPP = 0.75       # V peak-to-peak into 50 ohm: the DC High BW output's maximum
-MIN_VPP = 0.25       # V peak-to-peak: the smallest channel amplitude the QCoDeS driver accepts
+MIN_VPP = 0.025      # V peak-to-peak: the DC High BW output's smallest channel amplitude (the QCoDeS driver's
+                     # 0.25 is for its whole family; this class lowers its limit, see __init__)
 MIN_SAMPLES = 2400   # the smallest waveform the AWG accepts (the driver refuses shorter ones)
 RESOLUTION = 14      # bits: 14 leaves room for 2 markers per channel (16 bits would leave none)
 SAMPLE_RATE = 2.5e9  # Sa/s: this AWG's sample rate, which can't be changed (see the module docstring)
@@ -83,7 +84,7 @@ class AWG5204(TektronixAWG70000Base):
 
         for n in range(1, CHANNELS + 1):
             channel = self.submodules[f"ch{n}"]
-            # Into 50 ohm. DC High BW output: 0.25 (driver minimum) to 0.75 Vpp
+            # Into 50 ohm. DC High BW output: 0.025 to 0.75 Vpp (the driver's own limit starts at 0.25)
             channel.awg_amplitude.vals = vals.Numbers(MIN_VPP, MAX_VPP)
             # Function generator mode, into 50 ohm. (AC Direct allows less, ~0.36 Vpp: the AWG limits it itself)
             channel.fgen_amplitude.vals = vals.Numbers(0.0, MAX_VPP)

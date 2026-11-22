@@ -161,7 +161,7 @@ def test_mistakes_are_refused_with_a_reason():
     _refused(lambda: upload_waveform(awg, 1, np.zeros(MIN_SAMPLES - 1)), f"at least {MIN_SAMPLES}")
     _refused(lambda: upload_waveform(awg, 1, square(0, 0.5)), "Make the waveform smaller")
     _refused(lambda: upload_waveform(awg, 1, square(0, 0.2), amplitude=0.3), "would be clipped")
-    _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), amplitude=1.0), "outside 0.25 to 0.75 Vpp")
+    _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), amplitude=1.0), "outside 0.025 to 0.75 Vpp")
     _refused(lambda: upload_waveform(awg, 1, np.full(MIN_SAMPLES, np.nan)), "NaN")
     _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), marker1=np.zeros(5)), "marker1 must be")
     _refused(lambda: upload_waveform(awg, 1, square(0, 0.1), marker2=np.full(10_000, 0.5)), "marker2 must be")
@@ -191,7 +191,7 @@ def test_class_works_on_the_unmodified_driver():
         assert [f"ch{n}" in awg.submodules for n in range(1, 6)] == [True] * 4 + [False]
         for n in range(1, 5):
             assert awg.submodules[f"ch{n}"].awg_amplitude.vals._max_value == MAX_VPP
-        _refused(lambda: awg.ch1.awg_amplitude(1.0), "must be between 0.25 and 0.75")
+        _refused(lambda: awg.ch1.awg_amplitude(1.0), "must be between 0.025 and 0.75")
     finally:
         Instrument.close_all()
 

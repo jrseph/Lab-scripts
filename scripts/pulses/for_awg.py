@@ -16,7 +16,7 @@ WHAT for_awg DOES, FOR EACH KIND OF SHAPE
     2. what the AWG must play for the gate to see it: the line's attenuation and open end, and the
        bias tee's compensation (lines.py). The cable's edge rounding is predicted, not undone;
     3. the period is repeated within one waveform until it has the AWG's minimum of 2400 samples;
-    4. the channel amplitude: just enough for the waveform, and at least 0.25 Vpp.
+    4. the channel amplitude: just enough for the waveform (so its full range is used), at least 25 mVpp.
   FGen   ->  function generator mode, nothing uploaded: the AWG amplitude that gives `vpp` at the
              gate, from the line's gain at that frequency. Not compensated for the tee.
   OnAWG  ->  played as it is: nothing to work out.

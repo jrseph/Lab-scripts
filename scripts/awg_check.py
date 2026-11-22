@@ -10,7 +10,7 @@ What it does (everything at the AWG's fixed 2.5 GSa/s):
   0. Reads the AWG's identity, installed options and the channel's output path, and sets its DC offset to 0.
   1. A square wave of -100 / +100 mV, 10 kHz (period 100 us). Marker 1 is high during the +100 mV half
      (trigger the scope on it).
-  2. A square wave of 0 / +100 mV, uploaded with the channel amplitude at 0.25 Vpp.
+  2. A square wave of 0 / +100 mV, uploaded with the channel amplitude at 0.25 Vpp (the smallest that holds it).
   3. The SAME 0 / +100 mV square wave, uploaded with the channel amplitude at 0.75 Vpp.
      If 2 and 3 look the same on the scope, the scaling (see instruments/awg5204.py) is handled correctly.
   4. Times uploads of 10 thousand to 1 million samples (10 million with --big), with the output OFF.
