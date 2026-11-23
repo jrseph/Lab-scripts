@@ -11,13 +11,14 @@ instruments:
   # ASRL3::INSTR). Port 7020 is the iPS's socket port.
   #
   # !! This uses a LOCALLY MODIFIED copy of the QCoDeS driver (site-packages/qcodes/instrument_drivers/
-  #    oxford/MercuryiPS_VISA.py, edited July 2026). Two edits, both marked in that file:
+  #    oxford/MercuryiPS_VISA.py, edited July 2026). Three edits (docs/lab_pc_environment.md has the details):
   #      1. The check that only allows a TCP/IP socket address ("...::7020::SOCKET") is commented out.
   #         It was needed for the old serial address; with the Ethernet address below it no longer is.
   #      2. The creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except, because
   #         only GRPZ exists on this magnet. STILL NEEDED.
+  #      3. The magnet and PT temperature parameters are commented out. Treat as needed.
   #    Updating qcodes, or creating a new conda environment, REPLACES that file and silently removes
-  #    both edits: the iPS will then fail to connect (no GRPX / GRPY). Re-apply edit 2 by hand.
+  #    the edits: the iPS will then fail to connect (no GRPX / GRPY). Re-apply edits 2 and 3 by hand.
   #    (The lab PC's driver is older than the current QCoDeS one: it has no heater_switch parameter.
   #    The switch-heater check works around that, so there is no need to update qcodes for it.)
   #
@@ -39,6 +40,22 @@ instruments:
       address: "TCPIP0::169.254.193.91::inst0::INSTR"
       wfmx_folder: "\\Users\\tek_local_admin\\Documents\\WFMX_files"
       timeout: 30    # s per command (QCoDeS default 10): the AWG can be slow just after a mode switch
+  # ---------------------------------------------------------------------------------------------
+  # Proteox dilution fridge (oi.DECS), READ-ONLY for now: the mixing chamber temperature. Uses the PROJECT class
+  # instruments/proteox.py, through decs_visa: a small server from Oxford Instruments that runs on THIS PC, in a
+  # Python environment of its own, and that this class starts when needed and stops at the end. Setting it up:
+  # docs/lab_pc_environment.md. Try it with:  python proteox_check.py
+  #   decs_visa_folder   the src folder of the decs_visa repository (with decs_visa.py and its .env)
+  #   port               decs_visa's SERVER_PORT (its .env); 33576 unless changed there
+  #   python             ONLY if decs_visa runs in an environment of its own: that environment's python.exe.
+  #                      Left out, decs_visa runs in this one (it needs autobahn 24.4.2 and python-dotenv here).
+  # Nothing connects to it yet: no measurement uses the fridge so far.
+  # ---------------------------------------------------------------------------------------------
+  proteox:
+    type: instruments.proteox.Proteox
+    init:
+      decs_visa_folder: 'C:\Users\<lab user>\Documents\decs_visa\src'          # SET on the lab PC
+      port: 33576
   mips:
     type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS  # MAY BE --> qcodes.instrument_drivers.oxford.MercuryiPS_VISA.OxfordMercuryiPS
     init:
