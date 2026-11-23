@@ -97,11 +97,13 @@ the pre-flight check would warn when the requested rate is far above what the pr
 
 ## How it fits what exists
 
-- `docs/design.md` already plans an **acquisition** block (prepare, arm, acquire, with the data it returns
-  declared in advance). Today's lock-in reading becomes the first acquisition, `LockinPoint`, proven to give
-  exactly the same data and commands as now (as the engine was proven against the old scripts).
-- `TimeTraces` is the second. A second MFLI, a reflectometry readout or the VNA would later be further
-  acquisitions, without changing the engine.
+- The **acquisition interface** that `TimeTraces` plugs into is designed in
+  [design_acquisitions.md](design_acquisitions.md) (from block 2 of design.md: prepare, arm, read, declaring its
+  data in advance). Today's lock-in reading becomes the first acquisition, `Demod`, proven to give exactly
+  the same data and commands as now. The Proteox's `Temperature` uses the same interface; a second MFLI, a
+  reflectometry readout or the VNA would later be further acquisitions, without changing the engine.
+- Time traces can also be taken at every point of a **time axis** (same document), e.g. single-shot statistics
+  against time.
 - Pulses, markers and their checks exist already; the marker's lead (`marker_lead`) is there for the trigger
   delay.
 
@@ -109,7 +111,8 @@ the pre-flight check would warn when the requested rate is far above what the pr
 
 1. **Bench script:** measure the MFLI's ways of recording triggered traces (table above), with the AWG's marker
    as the trigger. You run it and send me the summary.
-2. **The acquisition interface** in the engine, with `LockinPoint` = today's reading, proven identical.
+2. **The acquisition interface** in the engine, with `Demod` = today's reading, proven identical (step 1 of
+   design_acquisitions.md; done once, for this plan and the Proteox's alike).
 3. **`TimeTraces`** on a simulated MFLI: arming, triggering, shots, time-outs, saving raw data in batches.
 4. **Reduction** and `save="reduced"`, and the data-volume estimate in the pre-flight check.
 5. **Checks and docs**: the marker and record length, the trigger cabling, the preamp's bandwidth; a lab test

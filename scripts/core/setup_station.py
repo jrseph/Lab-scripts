@@ -1,7 +1,6 @@
 """
-Everything that needs to happen once at startup.
-
-Initialise the instruments asked for by
+Connecting the instruments, once at start-up: only the ones asked for (main.py asks for those the queue needs),
+from config/station_config.yaml.
 """
 
 import os
@@ -15,10 +14,7 @@ STATION_CONFIG_PATH = os.path.join(_CURR_DIR, "../config/station_config.yaml")
 
 
 def initialise_station(required_instruments: list[str]) -> Station:
-    """
-    Initialises a QCoDeS Station and connects ONLY to the instruments 
-    specified in required_instruments. Applies settings from lockin_config.
-    """
+    """A QCoDeS Station connected to ONLY the instruments in required_instruments (no settings are applied here)."""
     # Instantiate the station configuration shell (does not open any connections)
     station = Station(config_file=STATION_CONFIG_PATH)
     logging.debug("QCoDeS station skeleton parsed from YAML file.")

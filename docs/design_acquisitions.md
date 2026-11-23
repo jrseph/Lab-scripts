@@ -1,0 +1,194 @@
+# Design: acquisitions, and time as an axis
+
+Status: a plan for review (2026-11-23). Nothing here is built. It completes block 2 of [design.md](design.md)
+("Acquisition: anything that returns data"), planned from the start. The time-resolved plan
+([design_time_resolved.md](design_time_resolved.md)) and the Proteox plan ([design_proteox.md](design_proteox.md))
+both build on it.
+
+## Where things stand
+
+- **Controls** (what is set) are looked up by name: `V_sd`, `V_g`, `field_z`, `pulse.<setting>`.
+- **What is measured is fixed.** `run_sweep` always makes one `MFLIReadout` (demodulator 0: I or dI/dV, X, Y,
+  R, phase), waits its settling time after every set, and saves it at every point. The measured field on
+  field sweeps is a second, separate special case.
+- That was deliberate: when the engine was written, the acquisition interface was to be added when a second
+  acquisition needed it. The Proteox's temperature and the time-resolved traces are that second one.
+
+## What you would write
+
+A measurement lists what it acquires. **Leaving `acquire` out means `[Demod()]`: today's data, exactly.**
+
+```python
+# Today, unchanged: the lock-in point, by default
+Sweep(name="gate_trace", axes=[Axis(control="V_g", values=lin(2.8, 2.9, 2001))],
+      hold={"V_sd": 5e-6}, end={"V_g": 2.8})
+
+# The lock-in and the mixing chamber temperature at every point
+Sweep(name="gate_trace", axes=[Axis(control="V_g", values=lin(2.8, 2.9, 2001))],
+      hold={"V_sd": 5e-6}, end={"V_g": 2.8},
+      acquire=[Demod(), Temperature("T_mc")])
+
+# Heating dynamics: the temperature once a second for 30 minutes, nothing on the device
+Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=1800)],
+      acquire=[Temperature("T_mc")])
+
+# The current at a fixed gate, against time (e.g. noise, or drift)
+Sweep(name="current_vs_time", axes=[Axis(control="time", every=0.5, duration=600)],
+      hold={"V_g": 2.85, "V_sd": 50e-6}, end={"V_g": 2.85}, lockin="current")
+
+# A gate trace every 10 minutes for 5 hours: time as the OUTER axis
+Sweep(name="gate_trace_vs_time",
+      axes=[Axis(control="time", every=600, duration=5 * 3600),
+            Axis(control="V_g", values=lin(2.8, 2.9, 501))],
+      hold={"V_sd": 5e-6}, end={"V_g": 2.8}, acquire=[Demod(), Temperature("T_mc")])
+```
+
+`acquire_always = [Temperature("T_mc")]` in main.py adds acquisitions to every measurement (on top of its own,
+or of the default).
+
+The lock-in's settings stay where they are (`lockin`, the presets, `lockin=` per measurement, carried forward):
+`Demod()` uses them. So nothing about writing a lock-in measurement changes.
+
+## The acquisitions
+
+| Acquisition | What it saves at each point | Instrument | When |
+|---|---|---|---|
+| `Demod()` | `I` or `dIdV`, `demod_X`, `demod_Y`, `demod_R`, `demod_phase` (today's columns) | MFLI | first: the default, identical to today |
+| `Temperature("T_mc")` | `T_mc` (K), and `T_mc_time` (s): when that reading was taken, from the start of the measurement | Proteox | with the Proteox (it reads once a second, in the background) |
+| `TimeTraces(...)` | a trace per shot, against its own time axis | MFLI | [design_time_resolved.md](design_time_resolved.md) |
+| later: `AuxIn(1)`, `Demod(demod=1)`, a VNA trace, a Keithley | | | each a new class; the engine doesn't change |
+
+Each is a small pydantic model (like `Sweep` and the pulse shapes), so it is checked as soon as it is written,
+saved in the metadata, and a GUI can make a form from it later.
+
+## The interface
+
+Every acquisition has the same few parts. The engine only ever uses these:
+
+| Part | When | What it does |
+|---|---|---|
+| `check(setup)` | the pre-flight check, offline | its problems (e.g. a missing preamp sensitivity) and warnings, all at once |
+| `instruments` | the pre-flight check | what must be connected (`{"mfli"}`, `{"proteox"}`) |
+| `settle_s(first_of_line)` | the pre-flight check and the run | how long to wait after a control changes, before reading. `Demod`: time constant × settle (4× at the start of a line), exactly as now. `Temperature`: 0 |
+| `seconds_per_point(setup)` | the pre-flight check | its own time per point beyond the settling (`TimeTraces`: shots × period) |
+| `parameters()` | before the run | what it saves: names, units, labels; arrays with their own axis (QCoDeS `ParameterWithSetpoints`, which plottr shows) |
+| `prepare(station)` | once, as the measurement starts | e.g. `Demod` makes today's `MFLIReadout`; `Temperature` makes sure the background reader runs |
+| `arm()` | before each point | `TimeTraces`: wait for the trigger. The others: nothing |
+| `read()` | each point | its values |
+| `metadata()` | once | e.g. the lock-in's mode and settling, the DECS version |
+| `finish()` | always, in the cleanup | e.g. disarm. Never moves an output |
+
+**At each point** the engine sets the controls as now, waits the longest `settle_s` of the measurement's
+acquisitions, arms each, then reads each **in the order written**, and saves one row. With `Demod` first,
+its demodulator sample is taken at the same moment as today.
+
+**Rules that keep it safe:**
+- **An acquisition only reads.** It may arm a trigger or configure its own readout, never move an output. So the
+  safe order of gate, pulse and bias (safety.md) is untouched by anything here.
+- **What a failed reading does is the acquisition's own rule, fixed and documented:**
+  - `Demod`: an error stops the measurement, as now (the cleanup runs, the queue stops);
+  - `Temperature`: the point is saved with `NaN` (QCoDeS stores it, plottr leaves a gap), counted in the
+    metadata (`T_mc_missing`), and the run goes on.
+- **The default `[Demod()]` must give identical commands and data.** The tests that prove the engine
+  matches the original scripts (`test_engine_matches_old_scripts.py`, `test_switching_rules.py`, the pulse
+  tests) must pass unchanged. That is the acceptance test for step 1 below.
+
+**The measured field** (`Field_measured`, saved once per field step) is a read-back of the field control, not
+an acquisition. It stays as it is; it would move into the field control if the controls get one interface too
+(design_proteox.md, "How this fits the engine").
+
+## Time as an axis
+
+`Axis(control="time", every=1.0, duration=1800)`: a point every `every` seconds, for `duration` seconds (or
+`points=N` instead of `duration`). Setting it means waiting until that moment.
+
+- **What is saved as the axis is the real elapsed time** at each reading (s, from the start of that axis), not
+  the planned one, so a late point is plotted where it really happened. The clock time of the start is in the
+  metadata (`time_axis_started`). The planned spacing is in the metadata too (`time_every`).
+- **No settling wait** along the time axis: nothing changes between its points. The lock-in's settling still
+  applies after anything else changes (e.g. at the start, or after the outer axis steps).
+- **If a point takes longer than `every`**, the next comes as soon as possible: no burst of catch-up points.
+  How many points were late is in the metadata.
+- **Warnings** (you decide): `every` shorter than the lock-in's settling (time constant × settle), since the
+  points are then not independent; `every` shorter than the Temperature's 1 s readings, which repeat the same
+  value.
+- **Inner or outer.** Inner: a trace against time at each value of the outer axis (e.g. the noise at each gate
+  voltage). Outer: an inner sweep repeated every `every` seconds (e.g. a gate trace every 10 minutes); if a line
+  takes longer than `every`, the next starts straight away.
+- **Not with** `hysteretic` or `zigzag` (time only goes one way), and not as a pulse setting.
+- **The duration is exact** in the pre-flight estimate (`duration`, or `every` × points), plus the line times
+  for an outer time axis.
+- **Indirect time** (your streamed aux-input data at a known rate) is the acquisition's own axis inside each
+  point (`TimeTraces`), not this axis. The two combine: time traces at every point of a time axis.
+
+### Measurements that don't touch the device
+
+Today every measurement must say what `V_sd` and `V_g` do, because the engine always brings up the bias and
+gate in the safe order. A temperature-only measurement (the heating example above) touches neither, and needs no
+MFLI at all. With the interface, the rule becomes: **only the outputs a measurement uses are brought up, and only
+the instruments its controls and acquisitions need are connected.** One that uses no MFLI output and acquires
+nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't even connect to the MFLI).
+
+## What changes in the pre-flight check and the confirmation screen
+
+- Each measurement's acquisitions are listed with their instruments, problems and warnings, like the pulse now.
+- The duration counts the longest settling per point, each acquisition's own time per point, and the time axes.
+- "Instruments needed" is the union of every control's and acquisition's instruments, as now.
+
+## The Proteox in this picture
+
+- The **fridge temperature in the metadata of every run** is not an acquisition: at the start of each run, if
+  the Proteox is connected, its latest reading is added (`fridge_T_mc_start`), and nothing happens if it isn't.
+- `Temperature("T_mc")` reads from the background reader in `instruments/proteox.py` (built, read-only, tested:
+  one reading a second, reconnecting by itself). A measurement never waits for DECS.
+- If a measurement acquires the temperature and the Proteox can't be connected when it starts: a question,
+  "fridge_unavailable": go on without it (NaN) or stop. Its safe answer stops; unattended, you can choose "go on"
+  in advance in `unattended_answers`, as for the other questions.
+- The temperature condition (wait for base, pause on a spike) and `T_mc` as a control are in
+  [design_proteox.md](design_proteox.md).
+
+## Build steps (each a reviewed diff, after the lab checks on the current version)
+
+1. **The interface, with `Demod` as the only acquisition.** `acquire=` on `Sweep` (default
+   `[Demod()]`), `acquire_always` in main.py. Proven identical: every existing test passes unchanged.
+2. **The time axis**, and measurements that use no MFLI output (the bias and gate left as they are, the MFLI not
+   connected).
+3. **`Temperature`**, the Proteox connected when a measurement needs it, and the fridge temperature in every
+   run's metadata (attempted, never required).
+4. **The temperature condition** (design_proteox.md).
+5. **`TimeTraces`** (design_time_resolved.md), after its bench measurements on the MFLI.
+
+## Proposed for later (not yet agreed)
+
+- **More than two axes, and lock-in settings as controls** (`lockin.amplitude`, `lockin.frequency`), like the
+  pulse's settings: e.g. a dI/dV map at several excitation amplitudes as ONE dataset (today: a loop in the queue,
+  one dataset per amplitude, which stays possible). The engine keeps its own loops rather than QCoDeS's dond:
+  the safe order, the settling at the start of each line, the checks before each move and the cleanup need them.
+- **Queue steps that aren't measurements:** `Wait(minutes=30)`, `Set(field_z=0.5)` (ramp, hold, then go on),
+  `Pause("change the preamp gain")` (attended runs only).
+- **A one-off reading:** a `Sweep` with no axes reads every acquisition once (e.g. the fridge's state).
+- Later still, if wanted: tracking (recentre the inner window on a Coulomb peak at each outer step) and adaptive
+  sweeps.
+
+## Decisions (2026-11-23)
+
+1. **An open-ended time axis** (until stopped): not now.
+2. **Events at given times along a time axis: needed.** The first use: heating the chip locally (Joule heating),
+   to see the heating on-chip before the mixing chamber thermometer registers it. So "the bias to 50 uV at
+   t = 30 s" on the device, and later a Proteox heater step (`P_mc`, after the DECS update). A sketch:
+
+   ```python
+   Sweep(name="joule_heating", axes=[Axis(control="time", every=0.2, duration=600)],
+         hold={"V_g": 2.85, "V_sd": 0.0}, end={"V_g": 2.85},
+         events=[At(30.0, set={"V_sd": 50e-6}), At(300.0, set={"V_sd": 0.0})],
+         acquire=[Demod(), Temperature("T_mc")])
+   ```
+
+   An event changes a control by the usual rules (the bias by its ramp steps, with its output already on at
+   0 V; checked against the limits before anything moves). The control's value is saved at every point, so the
+   step is in the data, and each event's actual start and end times go in the metadata.
+3. **`T_mc_time`**: only on a time axis (where a reading's own time matters next to the point's); otherwise left
+   out.
+4. **Names:** say that it is demodulator data, since the lock-in also has aux inputs, scopes and so on:
+   `Demod()` (demodulator 0, today's reading; `Demod(1)` for another), with `AuxIn(...)`, `Scope(...)` for the
+   others later. 

@@ -68,10 +68,11 @@ works offline: nothing is connected.
 
 Before anything moves, for every pulse (and every value of a swept one):
 
-- the AWG's range (0.75 Vpp), sample rate and minimum size (the pattern is repeated to 2400 samples);
+- the AWG's range (25 mVpp to 0.75 Vpp: the channel amplitude is the smallest that holds the waveform), its
+  fixed sample rate and minimum size (the pattern is repeated to 2400 samples);
 - the gate limits with the pulse on: V_g plus the pulse's highest and lowest points, plus a margin for the
   few ms after its output is switched (or the pulse changes), while the bias tee settles;
-- warnings: steps under 20 samples, a capped compensation (very long periods), a pulse small against the
+- warnings: steps under 20 samples (8 ns), a period over 4 ms (a large waveform), a capped compensation (very long periods), a pulse small against the
   AWG's resolution (steps over 1 %), a slow function-generator square tilting through the tee.
 
 During a measurement the AWG output is switched on after the gate has reached its first value and before
@@ -97,10 +98,12 @@ Sweep(name="split_vs_height",
       hold={"V_sd": 50e-6}, end={"V_g": 2.30}, pulse="square", plot_x="V_g")
 ```
 
-Every value is worked out and checked before anything moves. At each new value the pulse is replaced while it
-plays (the bias stays on; the step is within the checked gate limits), with one channel amplitude for the
-whole sweep, then the bias tee settles for 10 τ. With `dc_shift` on, the auxout follows each pulse's average.
-On an inner axis that means an upload at every point (about 0.1–0.6 s); on an outer one, at every line. The
+Every value is worked out and checked before anything moves. At each new value the next waveform replaces the
+one that isn't playing (the two take turns, `lab_<name>` and `lab_<name>_2`), with one channel amplitude for the
+whole sweep, and the channel switches to it; the bias stays on, and the step is within the checked gate limits.
+Replacing a waveform can stop the AWG for a moment: it is started again, then the bias tee settles for 10 τ
+before the next point, so it is always running while data is taken. With `dc_shift` on, the auxout follows each
+pulse's average. On an inner axis that means an upload at every point; on an outer one, at every line. The
 setting is saved as a data column (`pulse_high`, `pulse_read_level`...), and with the DC shift on, so is the
 auxout's shift.
 

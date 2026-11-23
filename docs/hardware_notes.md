@@ -8,22 +8,33 @@ The magnet only has a Z axis, which the standard QCoDeS driver doesn't support, 
 
     <conda env>/Lib/site-packages/qcodes/instrument_drivers/oxford/MercuryiPS_VISA.py
 
-was edited by hand (July 2026):
+was edited by hand (July 2026). Compared with the unmodified qcodes 0.52.0 there are **three** edits (the
+laptop's copy, checked 2026-11-23; details in [lab_pc_environment.md](lab_pc_environment.md)):
 
-1. the check that only allows TCP/IP socket addresses was commented out (to allow the serial address used
-   then, `ASRL3::INSTR`). Since November 2026 the iPS is on Ethernet
-   (`TCPIP0::169.254.204.50::7020::SOCKET`), so this edit is no longer needed (it does no harm);
-2. the creation of the GRPX / GRPY / GRPZ power supplies was wrapped in try/except. **Still needed.**
+1. the check that only allows TCP/IP socket addresses is commented out (for the old serial address). Since
+   November 2026 the iPS is on Ethernet (`TCPIP0::169.254.204.50::7020::SOCKET`), so it is no longer needed;
+2. the creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except. **Needed**;
+3. the magnet and PT temperature parameters are commented out. **Treat as needed.**
 
-Updating qcodes or creating a new environment replaces that file and removes these edits: the iPS will then
-fail to connect. Re-apply edit 2 by hand (details next to the `mips` entry in
-`scripts/config/station_config.yaml`).
+Updating qcodes or creating a new environment replaces that file and removes the edits: the iPS will then fail
+to connect. A packed copy of an edited environment keeps them (lab_pc_environment.md).
 
 The lab PC's driver is older than the current QCoDeS one: it has no `heater_switch` parameter. The
 switch-heater check reads the heater with the same command (`SIG:SWHT`) through the driver's own reader
-instead, so there is no need to update qcodes for it. This should be temporary: the plan is to control the magnet (and fridge
-temperatures) through the Proteox / oi.DECS software once it has been updated, which would replace this
-driver entirely.
+instead, so it works with both. The magnet stays on this direct connection; the Proteox code doesn't use
+DECS's magnet commands.
+
+### The Proteox (oi.DECS)
+
+Reached through decs_visa, a small server from Oxford Instruments on the lab PC (setting it up:
+[lab_pc_environment.md](lab_pc_environment.md); the design: [design_proteox.md](design_proteox.md)):
+
+- decs_visa ends its DECS session on **any** error from DECS (it answers `SHUTDOWN` and exits): that is the
+  "booted out" seen before. `instruments/proteox.py` restarts it and repeats the reading, within limits.
+- DECS must be in **remote** mode, with no other user (the GUI's controller included) holding control.
+- DECS is at version 0.x, older than decs_visa's command lists (1.4 and below; 1.7). Reading the mixing
+  chamber is the same command in both; anything that sets the fridge waits for the DECS update.
+- Not yet tried on the fridge: `python proteox_check.py` (read-only) is the first check.
 
 ### The Tektronix AWG5204
 
@@ -58,20 +69,18 @@ Found on the bench (round 2), and handled in `awg5204.py`:
   in `scripts/measurements/instrument_helpers/mfli.py`).
 - The AWG: levels right (peak-to-peak within 1 %; offsets of a few mV), output path DCHB, uploads well under
   1 s for up to a million samples over Ethernet.
+- Round 2 ([lab_test_plan_round2.md](lab_test_plan_round2.md)):
+  - Part A (the fixes after round 1, the console and log file): checked, and its findings fixed, except A7
+    (`aux_dc_add` with the sigout on), still to do.
+  - Part B, the magnet: the switch-heater check works with the lab PC's older driver. The rest: to confirm.
+  - Part C, pulses on the bench: checked, then fixed for what it found: the AWG's fixed 2.5 GSa/s, slow mode
+    switches, the channel amplitude from 25 mVpp, and the function generator's limits (0 Vpp, 25 kHz).
 
 ## Still to be checked on hardware
 
-All in [lab_test_plan_round2.md](lab_test_plan_round2.md):
-
-- The changes made after the first lab test, and the console and log file (Part A), in particular: the AWG
-  creating its waveform folder (`MMEMory:MDIRectory`), and Aux In 1 being read from the demodulator sample
-  (`auxin0`) when the `add` setting has to change with the sigout on.
-- The magnet (Part B), and a long unattended run (Part D).
-- Pulses in measurements (Part C, on the bench): the order on a scope, replacing a waveform by name on the AWG
-  (`WLISt:WAVeform:DELete`), the function generator reporting "Running" after Play, the step on the gate when
-  the AWG output is switched, and a swept setting: that the AWG keeps running when a channel is switched to
-  another waveform while it plays (it may stop briefly, then restart; the output must stay on). The fixed
-  2.5 GSa/s: the frequencies on a scope.
-- `scripts/pulses/lines.py` assumes the gate end of a fast line is an open circuit (twice the 50 Ω voltage):
-  check that a square pulse of height V splits a Coulomb peak by V (Part E).
+- Part D, a long unattended run (under way, November 2026), and Parts E (pulses on a cold device: that a square
+  of height V splits a Coulomb peak by V, which checks the open-end assumption in `pulses/lines.py`) and F.
+- The fixes after Part C, on the bench: the amplitude for small pulses, a function-generator sweep of `vpp`
+  from 0.
+- The Proteox: `python proteox_check.py` (read-only), once decs_visa is set up (lab_pc_environment.md).
 - Once the engine is trusted: delete `main_classic.py` and the scripts in `measurements/` it uses.

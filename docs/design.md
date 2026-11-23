@@ -1,10 +1,17 @@
 # Design: one sweep engine, many measurements
 
-Status (2026-11-19): written as a plan on 2026-11-16; most of it is now built and tested offline: the
-engine with the lock-in acquisition, the magnet, the queue, the pre-flight check and confirmation screen,
-and AWG pulses (a pulse per measurement, and its settings as controls). What has been checked on hardware
-is listed in [hardware_notes.md](hardware_notes.md). Still to come: time-resolved acquisitions, more named outputs and
-virtual gates, a GUI.
+Status (2026-11-23): written as a plan on 2026-11-16; most of it is now built: the engine with the lock-in
+acquisition, the magnet, the queue, the pre-flight check and confirmation screen, and AWG pulses (a pulse per
+measurement, and its settings as controls), all checked on hardware except where
+[hardware_notes.md](hardware_notes.md) says otherwise. Still to come, each with its own plan:
+
+| Plan | What |
+|---|---|
+| [design_acquisitions.md](design_acquisitions.md) | choosing what is measured (`acquire=`), and time as an axis: the next step for the engine |
+| [design_proteox.md](design_proteox.md) | the fridge: its temperature in the metadata, as a measured quantity, as a condition and as a control (the connection is built) |
+| [design_time_resolved.md](design_time_resolved.md) | single-shot readout: triggered time traces |
+
+Later: more named outputs and virtual gates, a GUI.
 
 ## The idea
 
@@ -63,8 +70,8 @@ Each has a save mode: **raw** (default) or **reduced** (averages, histograms).
 - **Shapes** (`shapes.py`), named in `pulses` in `main.py`: `TwoLevel`, `ThreeLevel` (empty / load /
   read), `Levels` (named flat steps and ramps), `Samples` (an array, a file or a broadbean element),
   `OnAWG` (a waveform already on the AWG) and `FGen` (its function generator). Levels are volts **at the
-  gate, on top of its DC value V_g**; times in seconds. Each has its own sample rate, set by the user and
-  checked: every step's duration after rounding to whole samples, at least 20 samples per step.
+  gate, on top of its DC value V_g**; times in seconds. Sampled at the AWG's fixed 2.5 GSa/s (it can't be
+  changed on this AWG); every step's duration is rounded to whole samples (0.4 ns) and shown as played.
 - **Markers**: high during a named step, with an optional lead, for triggering a time-resolved acquisition.
 - **The DC shift** (`dc_shift` on the shape, OFF by default): the bias tee removes the waveform's
   average, so the pulse arrives centred on V_g. With the shift on, the auxout is moved by the average and
@@ -135,15 +142,9 @@ split_vs_height = Sweep(
 )
 ```
 
-Planned, not built (a sketch): a choice of acquisition, e.g. a time-resolved one triggered by the marker:
-
-```python
-elzerman_shots = Sweep(
-    ...,
-    pulse="elzerman",
-    acquire=TimeTraces(trigger="marker 1", shots=1000),    # the MFLI's aux input, per read step
-)
-```
+Planned, not built: a choice of what is acquired (`acquire=[Demod(), Temperature("T_mc")]`, default the
+lock-in point as now), and time as an axis (`Axis(control="time", every=1.0, duration=1800)`). The design:
+[design_acquisitions.md](design_acquisitions.md).
 
 ## What the engine does, in order
 
@@ -187,6 +188,7 @@ plottr is built on Qt, so Qt is the natural toolkit; that decision can wait.
 
 ```
 scripts/engine/        controls, acquisitions, descriptions, the engine, the user interface layer
+scripts/instruments/   project drivers: the AWG5204, the Proteox
 scripts/pulses/        pulse shapes, the line and its compensation, what the AWG plays, playing it, the preview
 scripts/tests/         tests that need no instruments (run with plain Python)
 scripts/measurements/  the current scripts, kept until each port is checked on hardware
@@ -200,10 +202,13 @@ scripts/measurements/  the current scripts, kept until each port is checked on h
 3. Port the other measurements one at a time, each proven identical. (Done; the magnet still to be
    checked on hardware.)
 4. AWG pulses: shapes, the line and its compensation, the preview, a pulse played during a measurement,
-   and its settings as controls. (Done, tested offline; the lab test plan has the bench and device
-   checks.) Next: a time-resolved acquisition triggered by the marker.
-5. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates.
-6. Queue. (Done.) GUI later.
+   and its settings as controls. (Done; checked on the bench, round 2. The device checks are part E of the
+   lab test plan.)
+5. Queue. (Done.)
+6. The Proteox connection, read-only (done, offline: `instruments/proteox.py`).
+7. Acquisitions and the time axis (design_acquisitions.md); then the fridge in measurements
+   (design_proteox.md) and time-resolved traces (design_time_resolved.md).
+8. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates. GUI later.
 
 ## Decisions (agreed 2026-11-16)
 

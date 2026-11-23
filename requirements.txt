@@ -1,0 +1,38 @@
+# The measurement environment: versions known to work together (the laptop's env, November 2026, Python 3.10).
+# How to build it, and copy it to the (offline) lab PC: docs/lab_pc_environment.md.
+#     conda create -n qcodes-2026 python=3.10 git
+#     conda activate qcodes-2026
+#     pip install -r requirements.txt
+
+# --- the measurements ---
+qcodes==0.52.0
+pydantic==2.13.4            # version 2 (not 1)
+numpy==2.2.6
+pandas==2.3.3               # the pre-flight check's settling table (reference/MFLI_demod_filter_settling.py)
+PyYAML==6.0.3
+tqdm==4.67.3
+PyVISA==1.15.0              # the AWG and the iPS (with NI-VISA installed on the PC). qcodes 0.52 asks for < 1.16
+                            # (the laptop's conda env has 1.16.2, which also works)
+
+# --- the MFLI: zhinst-core MUST match the LabOne version on the instrument (26.1.x = LabOne 26.01). The safe
+#     choice is the version the lab PC's current environment has (pip show zhinst-core there): it is the one known
+#     to work with this MFLI. If it differs from 26.1, use that version here, and a zhinst-toolkit that accepts it. ---
+zhinst-qcodes==0.7.0
+zhinst-toolkit==1.3.0
+zhinst-core==26.1.2.4
+
+# --- the Proteox: decs_visa (its own folder, docs/lab_pc_environment.md) runs in this environment too ---
+autobahn==24.4.2            # exactly: decs_visa refuses newer versions
+python-dotenv==1.2.2
+
+# --- viewing data, and the pulse preview ---
+plottr==0.15.0
+PyQt5==5.15.11
+matplotlib==3.9.1
+
+# --- the tests only (python tests/run_all.py) ---
+scipy==1.15.2
+PyVISA-sim==0.7.1
+
+# --- optional: Samples.from_broadbean (pulses/shapes.py) ---
+broadbean==0.14.0

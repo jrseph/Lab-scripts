@@ -123,4 +123,5 @@ key is a column of the `runs` table, so it can be used for filtering) or loaded 
 | `python make_safe.py` | every MFLI output safely to 0 V and the AWG outputs off (bias first, then the AWG, then the gates), e.g. before re-cabling. See [safety.md](safety.md) |
 | `python preview_pulse.py square` | see a pulse from main.py before using it (offline). See [pulses.md](pulses.md) |
 | `python awg_check.py` | bench check of the AWG with a scope (levels and upload times); **not** on the fridge |
+| `python proteox_check.py` | check the connection to the Proteox (read-only): reads the mixing chamber temperature through decs_visa. Setting it up: [lab_pc_environment.md](lab_pc_environment.md) |
 | `python main_classic.py` | the **original** main.py (start-up prompts, `config/last_config.yaml`, the scripts in `measurements/`), kept as a fallback until the engine has been checked on hardware |
