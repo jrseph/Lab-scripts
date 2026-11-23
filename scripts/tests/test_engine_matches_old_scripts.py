@@ -1,26 +1,29 @@
 """
-The sweep engine (engine/sweep.py) against the original measurement scripts (measurements/*.py).
+The sweep engine (engine/sweep.py) against what the original measurement scripts did (measurements/*.py, removed
+2026-11-23 once the engine had been checked on hardware).
 
 Run from the scripts folder:      python tests/test_engine_matches_old_scripts.py
 (or all the tests at once:        python tests/run_all.py)
 
-Every scenario runs twice on a fresh SIMULATED lock-in (tests/fake_mfli.py) and, for field sweeps, a
-simulated magnet (tests/fake_mips.py): once through the original script, once through the engine. Then
-everything observable is compared:
+Every scenario runs through the engine on a fresh SIMULATED lock-in (tests/fake_mfli.py) and, for field sweeps,
+a simulated magnet (tests/fake_mips.py), and is compared with what the original script did in the same scenario,
+recorded in tests/recordings/original_scripts.json just before the scripts were removed (the recording was
+checked: the scripts gave exactly the same on a second run, and the engine matched it). Everything observable
+is compared:
     every command sent to the lock-in and the magnet, in order; the total settling time; the saved data;
     which axis is stored first; the metadata; the dataset name; how the run ended; the final output state.
 The scenarios include Ctrl+C, refusals before anything moves, a gate starting outside its limits, a failed
 cleanup and the auxout DC-bias wirings. A final test breaks the engine on purpose and checks that the
 comparison notices.
 
-The only differences allowed are the ones made on purpose, listed in ALLOWED below.
+The only differences allowed are the ones made on purpose, listed in ALLOWED below. A change to the engine that
+alters what it does in these scenarios fails here: if the change is intended, this test is where to say so.
 
-Uses fixed settings (FIXED_CONFIG), not your config/last_config.yaml, so the result never depends on what
-was last run. Keep the original scripts until the engine has been checked on hardware: this test is the
-link between them.
+Uses fixed settings (fixed_config), so the result never depends on what was last run.
 """
 
 import builtins
+import json
 import logging
 import os
 import signal
@@ -44,10 +47,6 @@ from config.wiring import resolve_wiring  # noqa: E402
 from core.utils import lin  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
-import measurements.IV_sweep as iv_mod  # noqa: E402
-import measurements.charge_stability as cs_mod  # noqa: E402
-import measurements.gate_trace as gt_mod  # noqa: E402
-import measurements.gate_trace_as_function_of_field as fs_mod  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
 from fake_mfli import FakeMFLI, check_rules  # noqa: E402
@@ -65,12 +64,13 @@ class NoSleep:
         NoSleep.total += dt
 
 
-for module in (iv_mod, gt_mod, cs_mod, fs_mod, mfli_mod, eng):
+for module in (mfli_mod, eng):
     module.time = NoSleep
 mips_mod.time = clock
-for module in (iv_mod, gt_mod, cs_mod, fs_mod, eng):
-    module.tqdm = lambda iterable, **kwargs: iterable
-    module.print_metadata = lambda metadata: None
+eng.tqdm = lambda iterable, **kwargs: iterable
+
+with open(os.path.join(HERE, "recordings", "original_scripts.json"), encoding="utf-8") as _f:
+    RECORDED = json.load(_f)["recordings"]      # "<test>: <scenario>" -> what the original script did
 
 _answers = []
 builtins.input = lambda prompt="": (_answers.pop(0) if _answers else "a")
@@ -163,13 +163,15 @@ def differences(old: dict, new: dict, name_may_differ: bool = False) -> list[str
     return found
 
 
-def compare(label, old_call, new_call, **observe_options) -> list[str]:
+def compare(key, new_call, **observe_options) -> list[str]:
+    """The engine in one scenario against the recording of the original script ("<test>: <scenario>")."""
     name_may_differ = observe_options.pop("name_may_differ", False)
-    inputs_old = observe_options.pop("inputs_old", None)
-    old, _ = observe(old_call, **{**observe_options, **({"inputs": inputs_old} if inputs_old is not None else {})})
-    new, _ = observe(new_call, **observe_options)
+    old = RECORDED[key]
+    seen, _ = observe(new_call, **observe_options)
+    new = json.loads(json.dumps(seen))           # in the form the recording was stored in
     found = differences(old, new, name_may_differ)
     rows = f"{old['rows']} rows" if "rows" in old else "no dataset"
+    label = key.split(": ", 1)[1]
     print(f"   [{'SAME' if not found else 'DIFFERENT'}] {label:50s} {len(old['commands']):3d} commands, {rows}, "
           f"{old['outcome'][:34]}" + (f"   <-- differs in: {found}" if found else ""))
     return found
@@ -215,47 +217,39 @@ def cleanup_fails_after_sample(n):
     return prepare
 
 
-# ---------------------------------------------------------------- the same measurement, old and new
+# ---------------------------------------------------------------- the measurements, through the engine
+# (the same descriptions the original scripts were compared with; their side is the recording)
 
 def gate_trace(gate, bias, end, hysteretic, wiring=W_STD):
-    old = lambda st, c: gt_mod.run(st, EXP, gate, bias, end, hysteretic, STEPS, {"note": "x"}, c, LIMITS, wiring=wiring)
-    new = lambda st, c: run_sweep(st, EXP, Sweep(name="gate_trace", axes=[Axis(control="V_g", values=gate, hysteretic=hysteretic)],
-                                                 hold={"V_sd": bias}, end={"V_g": end}),
-                                  voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c, device_limits=LIMITS, wiring=wiring)
-    return old, new
+    return lambda st, c: run_sweep(st, EXP, Sweep(name="gate_trace", axes=[Axis(control="V_g", values=gate, hysteretic=hysteretic)],
+                                                  hold={"V_sd": bias}, end={"V_g": end}),
+                                   voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c, device_limits=LIMITS, wiring=wiring)
 
 
 def iv_sweep(bias, gate, end, hysteretic, wiring=W_STD):
-    old = lambda st, c: iv_mod.run(st, EXP, bias, gate, end, hysteretic, STEPS, {"note": "x"}, c, LIMITS, wiring=wiring)
-    new = lambda st, c: run_sweep(st, EXP, Sweep(name="IV_sweep", axes=[Axis(control="V_sd", values=bias, hysteretic=hysteretic)],
-                                                 hold={"V_g": gate}, end={"V_g": end}),
-                                  voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c, device_limits=LIMITS, wiring=wiring)
-    return old, new
+    return lambda st, c: run_sweep(st, EXP, Sweep(name="IV_sweep", axes=[Axis(control="V_sd", values=bias, hysteretic=hysteretic)],
+                                                  hold={"V_g": gate}, end={"V_g": end}),
+                                   voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c, device_limits=LIMITS, wiring=wiring)
 
 
 def charge_stability(bias, gate, end, wiring=W_STD, **inner_options):
-    old = lambda st, c: cs_mod.run(st, EXP, bias, gate, end, STEPS, {"note": "x"}, c, LIMITS, wiring=wiring)
     sweep = lambda: Sweep(name="charge_stability", axes=[Axis(control="V_g", values=gate),
                                                          Axis(control="V_sd", values=bias, **inner_options)],
-                          end={"V_g": end}, plot_x="V_g")      # old script: (V_sd, V_g) -> gate on x
-    new = lambda st, c: run_sweep(st, EXP, sweep(), voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c,
-                                  device_limits=LIMITS, wiring=wiring)
-    return old, new
+                          end={"V_g": end}, plot_x="V_g")      # the original script: (V_sd, V_g) -> gate on x
+    return lambda st, c: run_sweep(st, EXP, sweep(), voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c,
+                                   device_limits=LIMITS, wiring=wiring)
 
 
 GATES_FIELD = lin(0.2, 0.3, 3)
 
 
 def field_sweep(fields, end_field, pause, field_hysteretic, gate_hysteretic, first_wait=0):
-    old = lambda st, c: fs_mod.run(st, EXP, np.array(fields), end_field, pause, field_hysteretic, GATES_FIELD, 0.1,
-                                   gate_hysteretic, 2e-3, STEPS, {"note": "x"}, c, LIMITS, wiring=W_STD)
     sweep = lambda: Sweep(name="gate_trace_vs_field",
                           axes=[Axis(control="field_z", values=fields, hysteretic=field_hysteretic, pause=pause, first_wait=first_wait),
                                 Axis(control="V_g", values=GATES_FIELD, hysteretic=gate_hysteretic)],
-                          hold={"V_sd": 2e-3}, end={"V_g": 0.1, "field_z": end_field}, plot_x="V_g")   # old: (B_z, V_g)
-    new = lambda st, c: run_sweep(st, EXP, sweep(), voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c,
-                                  device_limits=LIMITS, wiring=W_STD)
-    return old, new
+                          hold={"V_sd": 2e-3}, end={"V_g": 0.1, "field_z": end_field}, plot_x="V_g")   # original: (B_z, V_g)
+    return lambda st, c: run_sweep(st, EXP, sweep(), voltage_steps=STEPS, extra_metadata={"note": "x"}, config=c,
+                                   device_limits=LIMITS, wiring=W_STD)
 
 
 G, B = lin(0.2, 0.3, 5), lin(-2e-3, 2e-3, 5)
@@ -285,7 +279,7 @@ def test_one_axis_gate_trace_and_iv_sweep():
         ("IV, DC bias on aux2 + add, lock-in", iv_sweep(B, 0.25, 0.1, False, W_ADD), {"wiring": W_ADD}),
         ("IV, aux2 + add with 3 V left on aux2", iv_sweep(B, 0.25, 0.1, False, W_ADD), {"wiring": W_ADD, "prepare": leftover_dc_on_aux2}),
     ]:
-        found += compare(label, *pair, **options)
+        found += compare(f"test_one_axis_gate_trace_and_iv_sweep: {label}", pair, **options)
     assert not found, f"the engine differs from gate_trace.py / IV_sweep.py: {found}"
 
 
@@ -303,12 +297,12 @@ def test_two_axes_charge_stability():
         ("DC bias on aux2 (external), lock-in", charge_stability(B, G4, 0.1, W_EXT), {"wiring": W_EXT}),
         ("DC bias on aux2 + add, DC", charge_stability(B, G4, 0.1, W_ADD), {"wiring": W_ADD, "freq": 0.0}),
     ]:
-        found += compare(label, *pair, **options)
+        found += compare(f"test_two_axes_charge_stability: {label}", pair, **options)
     assert not found, f"the engine differs from charge_stability.py: {found}"
 
 
 def test_two_axis_options_plot_x_and_zigzag():
-    """Options the old scripts don't have: which axis is stored first, and zigzag lines."""
+    """Options the original scripts didn't have: which axis is stored first, and zigzag lines."""
     def stored_first(plot_x):
         sweep = Sweep(name="cs", axes=[Axis(control="V_g", values=G4), Axis(control="V_sd", values=B)],
                       end={"V_g": 0.1}, plot_x=plot_x)
@@ -317,8 +311,8 @@ def test_two_axis_options_plot_x_and_zigzag():
         return seen["stored order"]["dIdV"]
     assert stored_first("V_sd") == "V_g, V_sd" and stored_first("V_g") == "V_sd, V_g" and stored_first(None) == "V_g, V_sd"
 
-    plain, _ = observe(charge_stability(B, G4, 0.1)[1])
-    zig, station = observe(charge_stability(B, G4, 0.1, zigzag=True)[1])
+    plain, _ = observe(charge_stability(B, G4, 0.1))
+    zig, station = observe(charge_stability(B, G4, 0.1, zigzag=True))
     points = lambda seen: sorted(zip(seen["data"]["dIdV"]["V_g"], seen["data"]["dIdV"]["V_sd"]))
     order = [round(v * 1e3, 6) for v in zig["data"]["dIdV"]["V_sd"]]
     assert points(plain) == points(zig), "zigzag must measure exactly the same points, once each"
@@ -335,7 +329,7 @@ def test_field_sweeps():
     for label, pair, options in [
         ("field sweep, ends at 0 T", field_sweep(F, 0.0, 0, False, False), {}),
         ("field sweep, pause 5 s, ends at 1 mT", field_sweep(F, 1e-3, 5, False, False), {}),
-        ("extra wait of 30 s after the first ramp", field_sweep([1e-3, 2e-3], 0.0, 0, False, False, first_wait=30), {"inputs_old": ["30"]}),
+        ("extra wait of 30 s after the first ramp", field_sweep([1e-3, 2e-3], 0.0, 0, False, False, first_wait=30), {}),
         ("field and gate both there and back", field_sweep(F, 0.0, 0, True, True), {"name_may_differ": True}),
         ("Ctrl+C during a gate sweep", field_sweep(F, 0.0, 0, False, False), {"prepare": ctrl_c_at_sample(5)}),
         ("Ctrl+C while the field ramps to 2 mT", field_sweep(F, 0.0, 0, False, False), {"magnet": {"ctrl_c_while_ramping_to": 2e-3}}),
@@ -345,8 +339,7 @@ def test_field_sweeps():
         ("end field beyond the limit: refused", field_sweep(F, 9.5, 0, False, False), {}),
         ("gate starts outside limits, abort", field_sweep(F, 0.0, 0, False, False), {"prepare": gate_outside_limits, "inputs": ["a"]}),
     ]:
-        options.setdefault("inputs_old", options.get("inputs", ["0"]))   # the old script also asks for the extra wait
-        found += compare(label, *pair, **options)
+        found += compare(f"test_field_sweeps: {label}", pair, **options)
     assert not found, f"the engine differs from gate_trace_as_function_of_field.py: {found}"
 
 
@@ -378,12 +371,12 @@ def test_the_comparison_notices_a_broken_engine():
     faults["doesn't hold the magnet when stopped"] = (lambda: setattr(eng, "hold_field", lambda grpz: None),
                                                      lambda: setattr(eng, "hold_field", original_hold),
                                                      field_sweep(F, 0.0, 0, False, False),
-                                                     {"prepare": ctrl_c_at_sample(5), "inputs_old": ["0"]})
+                                                     {"prepare": ctrl_c_at_sample(5)})
     missed = []
     for fault, (break_it, mend_it, pair, options) in faults.items():
         break_it()
         try:
-            found = compare(f"engine {fault}", *pair, **dict(options))
+            found = compare(f"test_the_comparison_notices_a_broken_engine: engine {fault}", pair, **dict(options))
         finally:
             mend_it()
         if not found:

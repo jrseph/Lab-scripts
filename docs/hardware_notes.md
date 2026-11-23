@@ -83,4 +83,6 @@ Found on the bench (round 2), and handled in `awg5204.py`:
 - The fixes after Part C, on the bench: the amplitude for small pulses, a function-generator sweep of `vpp`
   from 0.
 - The Proteox: `python proteox_check.py` (read-only), once decs_visa is set up (lab_pc_environment.md).
-- Once the engine is trusted: delete `main_classic.py` and the scripts in `measurements/` it uses.
+(`main_classic.py` and the original scripts in `measurements/` were removed on 2026-11-23: the MFLI side of the
+engine is trusted. What they did is recorded in `scripts/tests/recordings/`, and the engine is still compared
+with it.)

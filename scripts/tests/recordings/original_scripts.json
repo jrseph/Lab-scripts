@@ -1,0 +1,12985 @@
+{
+"about": "What the original measurement scripts (measurements/*.py, removed 2026-11-23) did in each scenario of tests/test_engine_matches_old_scripts.py, recorded just before they were removed. Keys: '<test>: <scenario>'.",
+"recordings": {
+"test_field_sweeps: Ctrl+C during a gate sweep": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.0,
+0.001
+],
+"Field_measured": [
+0.0,
+0.001
+]
+},
+"dIdV": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 7.0,
+"magnet commands": [
+"ramp to 0.0 T",
+"ramp to 0.0 T",
+"ramp to 0.001 T",
+"HOLD at 0.001 T"
+],
+"magnet end": [
+"HOLD",
+0.001
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 3,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 0,
+"field_hysteretic": "False",
+"field_pause": 0.0,
+"field_z_end": 0.0,
+"field_z_max": 0.002,
+"field_z_min": 0.0,
+"field_z_points": 3,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "False",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_exception": "KeyboardInterrupt",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0 to 0.002 T, V_g = 0.2 to 0.3 V, V_sd = 0.002 V",
+"outcome": "KeyboardInterrupt: ",
+"rows": 22,
+"slept": 0.165,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_field_sweeps: Ctrl+C during the final ramp to the end field": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.0,
+0.001,
+0.002
+],
+"Field_measured": [
+0.0,
+0.001,
+0.002
+]
+},
+"dIdV": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 10.8,
+"magnet commands": [
+"ramp to 0.0 T",
+"ramp to 0.0 T",
+"ramp to 0.001 T",
+"ramp to 0.002 T",
+"ramp to 0.005 T",
+"<Ctrl+C>",
+"HOLD at 0.00267 T"
+],
+"magnet end": [
+"HOLD",
+0.00267
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 3,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 0,
+"field_hysteretic": "False",
+"field_pause": 0.0,
+"field_z_end": 0.005,
+"field_z_max": 0.002,
+"field_z_min": 0.0,
+"field_z_points": 3,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "False",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0 to 0.002 T, V_g = 0.2 to 0.3 V, V_sd = 0.002 V",
+"outcome": "KeyboardInterrupt: ",
+"rows": 48,
+"slept": 0.27,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_field_sweeps: Ctrl+C while the field ramps to 2 mT": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.0,
+0.001
+],
+"Field_measured": [
+0.0,
+0.001
+]
+},
+"dIdV": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 7.8,
+"magnet commands": [
+"ramp to 0.0 T",
+"ramp to 0.0 T",
+"ramp to 0.001 T",
+"ramp to 0.002 T",
+"<Ctrl+C>",
+"HOLD at 0.00167 T"
+],
+"magnet end": [
+"HOLD",
+0.00167
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 3,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 0,
+"field_hysteretic": "False",
+"field_pause": 0.0,
+"field_z_end": 0.0,
+"field_z_max": 0.002,
+"field_z_min": 0.0,
+"field_z_points": 3,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "False",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_exception": "KeyboardInterrupt",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0 to 0.002 T, V_g = 0.2 to 0.3 V, V_sd = 0.002 V",
+"outcome": "KeyboardInterrupt: ",
+"rows": 32,
+"slept": 0.18,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_field_sweeps: end field beyond the limit: refused": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "ValueError: 9.5 is invalid: must be between -8.0 and 8.0 inclusive; Parameter: Field",
+"slept": 0.0
+},
+"test_field_sweeps: extra wait of 30 s after the first ramp": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.001,
+0.002
+],
+"Field_measured": [
+0.001,
+0.002
+]
+},
+"dIdV": {
+"Field": [
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 11.9,
+"magnet commands": [
+"ramp to 0.001 T",
+"ramp to 0.001 T",
+"ramp to 0.002 T",
+"ramp to 0.0 T"
+],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 3,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 30,
+"field_hysteretic": "False",
+"field_pause": 0.0,
+"field_z_end": 0.0,
+"field_z_max": 0.002,
+"field_z_min": 0.001,
+"field_z_points": 2,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "False",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0.001 to 0.002 T, V_g = 0.2 to 0.3 V, V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 32,
+"slept": 30.18,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_field_sweeps: field and gate both there and back": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.0,
+0.001,
+0.002,
+0.002,
+0.001,
+0.0
+],
+"Field_measured": [
+0.0,
+0.001,
+0.002,
+0.002,
+0.001,
+0.0
+]
+},
+"dIdV": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.002,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.001,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2,
+0.2,
+0.25,
+0.3,
+0.3,
+0.25,
+0.2
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 20.4,
+"magnet commands": [
+"ramp to 0.0 T",
+"ramp to 0.0 T",
+"ramp to 0.001 T",
+"ramp to 0.002 T",
+"ramp to 0.002 T",
+"ramp to 0.001 T",
+"ramp to 0.0 T",
+"ramp to 0.0 T"
+],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 6,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 0,
+"field_hysteretic": "True",
+"field_pause": 0.0,
+"field_z_end": 0.0,
+"field_z_max": 0.002,
+"field_z_min": 0.0,
+"field_z_points": 6,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "True",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0 to 0 T, V_g = 0.2 to 0.2 V, V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 186,
+"slept": 0.81,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_field_sweeps: field beyond the magnet's limit: refused": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "ValueError: 9.5 is invalid: must be between -8.0 and 8.0 inclusive; Parameter: Field",
+"slept": 0.0
+},
+"test_field_sweeps: field sweep, ends at 0 T": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.0,
+0.001,
+0.002
+],
+"Field_measured": [
+0.0,
+0.001,
+0.002
+]
+},
+"dIdV": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 13.8,
+"magnet commands": [
+"ramp to 0.0 T",
+"ramp to 0.0 T",
+"ramp to 0.001 T",
+"ramp to 0.002 T",
+"ramp to 0.0 T"
+],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 3,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 0,
+"field_hysteretic": "False",
+"field_pause": 0.0,
+"field_z_end": 0.0,
+"field_z_max": 0.002,
+"field_z_min": 0.0,
+"field_z_points": 3,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "False",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0 to 0.002 T, V_g = 0.2 to 0.3 V, V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 48,
+"slept": 0.27,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_field_sweeps: field sweep, pause 5 s, ends at 1 mT": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.0,
+0.001,
+0.002
+],
+"Field_measured": [
+0.0,
+0.001,
+0.002
+]
+},
+"dIdV": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001,
+0.001,
+0.001,
+0.002,
+0.002,
+0.002
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3,
+0.2,
+0.25,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 13.2,
+"magnet commands": [
+"ramp to 0.0 T",
+"ramp to 0.0 T",
+"ramp to 0.001 T",
+"ramp to 0.002 T",
+"ramp to 0.001 T"
+],
+"magnet end": [
+"HOLD",
+0.001
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 3,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 0,
+"field_hysteretic": "False",
+"field_pause": 5.0,
+"field_z_end": 0.001,
+"field_z_max": 0.002,
+"field_z_min": 0.0,
+"field_z_points": 3,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "False",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0 to 0.002 T, V_g = 0.2 to 0.3 V, V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 48,
+"slept": 15.27,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_field_sweeps: gate starts outside limits, abort": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+7.5,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "UserAbort: gate at 7.5 V is outside the gate limits (-6, 6) V",
+"slept": 0.0
+},
+"test_field_sweeps: magnet goes to CLAMP at 1 mT (error)": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.0
+],
+"Field_measured": [
+0.0
+]
+},
+"dIdV": {
+"Field": [
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.0,
+0.0,
+0.0
+],
+"V_g": [
+0.2,
+0.25,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 4.6,
+"magnet commands": [
+"ramp to 0.0 T",
+"ramp to 0.0 T",
+"ramp to 0.001 T",
+"HOLD at 0.0 T"
+],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 3,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 0,
+"field_hysteretic": "False",
+"field_pause": 0.0,
+"field_z_end": 0.0,
+"field_z_max": 0.002,
+"field_z_min": 0.0,
+"field_z_points": 3,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "False",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_exception": "RuntimeError: ('iPS ramp status changed to CLAMP while ramping to 0.001 T (field now 0.0 T). Stopping.', 'setting Field to 0.001')",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0 to 0.002 T, V_g = 0.2 to 0.3 V, V_sd = 0.002 V",
+"outcome": "RuntimeError: ('iPS ramp status changed to CLAMP while ramping to 0.001 T (field now 0.0 T). Stopping.', 'setting Field to 0.001')",
+"rows": 16,
+"slept": 0.09,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: IV, Ctrl+C at the 3rd point": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_sd": [
+-0.002,
+-0.001
+],
+"dIdV": [
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_sd": [
+-0.002,
+-0.001
+],
+"demod_R": [
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_sd": [
+-0.002,
+-0.001
+],
+"demod_X": [
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_sd": [
+-0.002,
+-0.001
+],
+"demod_Y": [
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_sd": [
+-0.002,
+-0.001
+],
+"demod_phase": [
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g": 0.25,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_output": "aux0",
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_exception": "KeyboardInterrupt",
+"measurement_type": "IV_sweep",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "IV_sweep | V_g = 0.25 V",
+"outcome": "KeyboardInterrupt: ",
+"rows": 10,
+"slept": 0.09,
+"stored order": {
+"V_sd": "",
+"dIdV": "V_sd",
+"demod_R": "V_sd",
+"demod_X": "V_sd",
+"demod_Y": "V_sd",
+"demod_phase": "V_sd"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: IV, DC bias on aux2 + add, lock-in": {
+"commands": [
+[
+"auxout3.offset",
+0.05
+],
+[
+"auxout3.offset",
+0.1
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.25
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+2.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.1
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g": 0.25,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_output": "aux3",
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "aux2+add",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "auxout via Aux In 1, added inside the MFLI",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "IV_sweep",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = aux2+add (/1000) | V_ac = sigout (/1000) | V_g = aux3 | preamp 1e-07 A/V   [custom]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"aux2+add\",\"V_ac\":\"sigout\",\"V_g\":\"aux3\"},\"dividers\":{\"sigout\":1000.0},\"preset\":null,\"amp_sensitivity\":1e-07}"
+},
+"name": "IV_sweep | V_g = 0.25 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_sd": "",
+"dIdV": "V_sd",
+"demod_R": "V_sd",
+"demod_X": "V_sd",
+"demod_Y": "V_sd",
+"demod_phase": "V_sd"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: IV, DC, there and back": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"I": {
+"I": [
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09,
+2e-09,
+1e-09,
+0.0,
+-1e-09,
+-2e-09
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+0.002,
+0.001,
+0.0,
+-0.001,
+-0.002
+]
+},
+"demod_R": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+0.002,
+0.001,
+0.0,
+-0.001,
+-0.002
+],
+"demod_R": [
+0.02,
+0.01,
+0.0,
+0.01,
+0.02,
+0.02,
+0.01,
+0.0,
+0.01,
+0.02
+]
+},
+"demod_X": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+0.002,
+0.001,
+0.0,
+-0.001,
+-0.002
+],
+"demod_X": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_Y": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+0.002,
+0.001,
+0.0,
+-0.001,
+-0.002
+],
+"demod_Y": [
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02,
+0.02,
+0.01,
+0.0,
+-0.01,
+-0.02
+]
+},
+"demod_phase": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+0.002,
+0.001,
+0.0,
+-0.001,
+-0.002
+],
+"demod_phase": [
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0,
+90.0,
+90.0,
+0.0,
+-90.0,
+-90.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g": 0.25,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_output": "aux0",
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 10,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":0.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "True",
+"inputs_float": "False",
+"measurement_type": "IV_sweep",
+"mfli_input": "sigin",
+"mfli_mode": "DC",
+"note": "x",
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "IV_sweep | V_g = 0.25 V",
+"outcome": "completed",
+"rows": 50,
+"slept": 0.195,
+"stored order": {
+"I": "V_sd",
+"V_sd": "",
+"demod_R": "V_sd",
+"demod_X": "V_sd",
+"demod_Y": "V_sd",
+"demod_phase": "V_sd"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: IV, aux2 + add with 3 V left on aux2": {
+"commands": [
+[
+"auxout2.offset",
+2.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout3.offset",
+0.05
+],
+[
+"auxout3.offset",
+0.1
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.25
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+2.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.1
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g": 0.25,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_output": "aux3",
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "aux2+add",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "auxout via Aux In 1, added inside the MFLI",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "IV_sweep",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = aux2+add (/1000) | V_ac = sigout (/1000) | V_g = aux3 | preamp 1e-07 A/V   [custom]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"aux2+add\",\"V_ac\":\"sigout\",\"V_g\":\"aux3\"},\"dividers\":{\"sigout\":1000.0},\"preset\":null,\"amp_sensitivity\":1e-07}"
+},
+"name": "IV_sweep | V_g = 0.25 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_sd": "",
+"dIdV": "V_sd",
+"demod_R": "V_sd",
+"demod_X": "V_sd",
+"demod_Y": "V_sd",
+"demod_phase": "V_sd"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: IV, bias output already on at 2 V": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g": 0.25,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_output": "aux0",
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "IV_sweep",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "IV_sweep | V_g = 0.25 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_sd": "",
+"dIdV": "V_sd",
+"demod_R": "V_sd",
+"demod_X": "V_sd",
+"demod_Y": "V_sd",
+"demod_phase": "V_sd"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: IV, end gate beyond limits: refused": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "ValueError: This run would set the gate to 9 V, outside your gate limits (-6, 6) V (device_limits in main.py). Nothing has been moved.",
+"slept": 0.0
+},
+"test_one_axis_gate_trace_and_iv_sweep: IV, lock-in": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g": 0.25,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_output": "aux0",
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "IV_sweep",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "IV_sweep | V_g = 0.25 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_sd": "",
+"dIdV": "V_sd",
+"demod_R": "V_sd",
+"demod_X": "V_sd",
+"demod_Y": "V_sd",
+"demod_phase": "V_sd"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, DC": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.225
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.275
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"I": {
+"I": [
+2e-09,
+2e-09,
+2e-09,
+2e-09,
+2e-09
+],
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_R": [
+0.02,
+0.02,
+0.02,
+0.02,
+0.02
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_X": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_Y": [
+0.02,
+0.02,
+0.02,
+0.02,
+0.02
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_phase": [
+90.0,
+90.0,
+90.0,
+90.0,
+90.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 5,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":0.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "gate_trace",
+"mfli_input": "sigin",
+"mfli_mode": "DC",
+"note": "x",
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace | V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"I": "V_g",
+"V_g": "",
+"demod_R": "V_g",
+"demod_X": "V_g",
+"demod_Y": "V_g",
+"demod_phase": "V_g"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, DC bias on aux2 (external), DC": {
+"commands": [
+[
+"auxout3.offset",
+0.05
+],
+[
+"auxout3.offset",
+0.1
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.002
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.225
+],
+[
+"auxout3.offset",
+0.25
+],
+[
+"auxout3.offset",
+0.275
+],
+[
+"auxout3.offset",
+0.3
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout3.offset",
+0.25
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"I": {
+"I": [
+2e-09,
+2e-09,
+2e-09,
+2e-09,
+2e-09
+],
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_R": [
+0.02,
+0.02,
+0.02,
+0.02,
+0.02
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_X": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_Y": [
+0.02,
+0.02,
+0.02,
+0.02,
+0.02
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_phase": [
+90.0,
+90.0,
+90.0,
+90.0,
+90.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.1
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 100000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux3",
+"V_g_points": 5,
+"V_sd": 0.002,
+"V_sd_divider": 1.0,
+"V_sd_output": "aux2",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":0.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "auxout, summed externally",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "gate_trace",
+"mfli_input": "sigin",
+"mfli_mode": "DC",
+"note": "x",
+"settling_time_s": 0.015,
+"sigout_divider": 100000.0,
+"wiring": "V_sd = aux2 | V_ac = sigout (/100000) | V_g = aux3 | preamp 1e-07 A/V   [custom]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"aux2\",\"V_ac\":\"sigout\",\"V_g\":\"aux3\"},\"dividers\":{\"sigout\":100000.0,\"aux2\":1.0},\"preset\":null,\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace | V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"I": "V_g",
+"V_g": "",
+"demod_R": "V_g",
+"demod_X": "V_g",
+"demod_Y": "V_g",
+"demod_phase": "V_g"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, DC bias on aux2 (external), lock-in": {
+"commands": [
+[
+"auxout3.offset",
+0.05
+],
+[
+"auxout3.offset",
+0.1
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.002
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.225
+],
+[
+"auxout3.offset",
+0.25
+],
+[
+"auxout3.offset",
+0.275
+],
+[
+"auxout3.offset",
+0.3
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout3.offset",
+0.25
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.1
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 100000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux3",
+"V_g_points": 5,
+"V_sd": 0.002,
+"V_sd_divider": 1.0,
+"V_sd_output": "aux2",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "auxout, summed externally",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "gate_trace",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 3.0,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 100000.0,
+"wiring": "V_sd = aux2 | V_ac = sigout (/100000) | V_g = aux3 | preamp 1e-07 A/V   [custom]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"aux2\",\"V_ac\":\"sigout\",\"V_g\":\"aux3\"},\"dividers\":{\"sigout\":100000.0,\"aux2\":1.0},\"preset\":null,\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace | V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_g": "",
+"dIdV": "V_g",
+"demod_R": "V_g",
+"demod_X": "V_g",
+"demod_Y": "V_g",
+"demod_phase": "V_g"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, bias too large: refused": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "ValueError: V_sd = 0.02 V at the device is outside the allowed range of \u00b10.00997 V. Why: the DC bias and the AC excitation share the sigout, so |V_DC| + V_pk <= 10 V (the sigout range); the AC takes 0.03 Vpk of it, and the sigout divider is 1000. To allow more: a larger sigout range, a smaller AC amplitude, or ",
+"slept": 0.0
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, cleanup fails": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.225
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.275
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.enables[0]",
+false
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+true,
+2.0,
+[
+0.3,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 5,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "gate_trace",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace | V_sd = 0.002 V",
+"outcome": "RuntimeError: Cleanup did not complete, stopping the run. Check by hand: Ramp bias to 0 V (failed: ('simulated comms error setting sigout0 offset to 1.0', 'setting V_sd to 0.0')); Switch bias output off (failed: The bias offset is 2 V at the sigout, not 0. The AC excitation is off, but the bias output has been le",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_g": "",
+"dIdV": "V_g",
+"demod_R": "V_g",
+"demod_X": "V_g",
+"demod_Y": "V_g",
+"demod_phase": "V_g"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, gate beyond limits: refused": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "ValueError: This run would set the gate to 7 V, outside your gate limits (-6, 6) V (device_limits in main.py). Nothing has been moved.",
+"slept": 0.0
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, gate starts outside limits, 'r'": {
+"commands": [
+[
+"auxout0.offset",
+7.45
+],
+[
+"auxout0.offset",
+7.4
+],
+[
+"auxout0.offset",
+7.35
+],
+[
+"auxout0.offset",
+7.3
+],
+[
+"auxout0.offset",
+7.25
+],
+[
+"auxout0.offset",
+7.2
+],
+[
+"auxout0.offset",
+7.15
+],
+[
+"auxout0.offset",
+7.1
+],
+[
+"auxout0.offset",
+7.05
+],
+[
+"auxout0.offset",
+7.0
+],
+[
+"auxout0.offset",
+6.95
+],
+[
+"auxout0.offset",
+6.9
+],
+[
+"auxout0.offset",
+6.85
+],
+[
+"auxout0.offset",
+6.8
+],
+[
+"auxout0.offset",
+6.75
+],
+[
+"auxout0.offset",
+6.7
+],
+[
+"auxout0.offset",
+6.65
+],
+[
+"auxout0.offset",
+6.6
+],
+[
+"auxout0.offset",
+6.55
+],
+[
+"auxout0.offset",
+6.5
+],
+[
+"auxout0.offset",
+6.45
+],
+[
+"auxout0.offset",
+6.4
+],
+[
+"auxout0.offset",
+6.35
+],
+[
+"auxout0.offset",
+6.3
+],
+[
+"auxout0.offset",
+6.25
+],
+[
+"auxout0.offset",
+6.2
+],
+[
+"auxout0.offset",
+6.15
+],
+[
+"auxout0.offset",
+6.1
+],
+[
+"auxout0.offset",
+6.05
+],
+[
+"auxout0.offset",
+6.0
+],
+[
+"auxout0.offset",
+5.95
+],
+[
+"auxout0.offset",
+5.9
+],
+[
+"auxout0.offset",
+5.85
+],
+[
+"auxout0.offset",
+5.8
+],
+[
+"auxout0.offset",
+5.75
+],
+[
+"auxout0.offset",
+5.7
+],
+[
+"auxout0.offset",
+5.65
+],
+[
+"auxout0.offset",
+5.6
+],
+[
+"auxout0.offset",
+5.55
+],
+[
+"auxout0.offset",
+5.5
+],
+[
+"auxout0.offset",
+5.45
+],
+[
+"auxout0.offset",
+5.4
+],
+[
+"auxout0.offset",
+5.35
+],
+[
+"auxout0.offset",
+5.3
+],
+[
+"auxout0.offset",
+5.25
+],
+[
+"auxout0.offset",
+5.2
+],
+[
+"auxout0.offset",
+5.15
+],
+[
+"auxout0.offset",
+5.1
+],
+[
+"auxout0.offset",
+5.05
+],
+[
+"auxout0.offset",
+5.0
+],
+[
+"auxout0.offset",
+4.95
+],
+[
+"auxout0.offset",
+4.9
+],
+[
+"auxout0.offset",
+4.85
+],
+[
+"auxout0.offset",
+4.8
+],
+[
+"auxout0.offset",
+4.75
+],
+[
+"auxout0.offset",
+4.7
+],
+[
+"auxout0.offset",
+4.65
+],
+[
+"auxout0.offset",
+4.6
+],
+[
+"auxout0.offset",
+4.55
+],
+[
+"auxout0.offset",
+4.5
+],
+[
+"auxout0.offset",
+4.45
+],
+[
+"auxout0.offset",
+4.4
+],
+[
+"auxout0.offset",
+4.35
+],
+[
+"auxout0.offset",
+4.3
+],
+[
+"auxout0.offset",
+4.25
+],
+[
+"auxout0.offset",
+4.2
+],
+[
+"auxout0.offset",
+4.15
+],
+[
+"auxout0.offset",
+4.1
+],
+[
+"auxout0.offset",
+4.05
+],
+[
+"auxout0.offset",
+4.0
+],
+[
+"auxout0.offset",
+3.95
+],
+[
+"auxout0.offset",
+3.9
+],
+[
+"auxout0.offset",
+3.85
+],
+[
+"auxout0.offset",
+3.8
+],
+[
+"auxout0.offset",
+3.75
+],
+[
+"auxout0.offset",
+3.7
+],
+[
+"auxout0.offset",
+3.65
+],
+[
+"auxout0.offset",
+3.6
+],
+[
+"auxout0.offset",
+3.55
+],
+[
+"auxout0.offset",
+3.5
+],
+[
+"auxout0.offset",
+3.45
+],
+[
+"auxout0.offset",
+3.4
+],
+[
+"auxout0.offset",
+3.35
+],
+[
+"auxout0.offset",
+3.3
+],
+[
+"auxout0.offset",
+3.25
+],
+[
+"auxout0.offset",
+3.2
+],
+[
+"auxout0.offset",
+3.15
+],
+[
+"auxout0.offset",
+3.1
+],
+[
+"auxout0.offset",
+3.05
+],
+[
+"auxout0.offset",
+3.0
+],
+[
+"auxout0.offset",
+2.95
+],
+[
+"auxout0.offset",
+2.9
+],
+[
+"auxout0.offset",
+2.85
+],
+[
+"auxout0.offset",
+2.8
+],
+[
+"auxout0.offset",
+2.75
+],
+[
+"auxout0.offset",
+2.7
+],
+[
+"auxout0.offset",
+2.65
+],
+[
+"auxout0.offset",
+2.6
+],
+[
+"auxout0.offset",
+2.55
+],
+[
+"auxout0.offset",
+2.5
+],
+[
+"auxout0.offset",
+2.45
+],
+[
+"auxout0.offset",
+2.4
+],
+[
+"auxout0.offset",
+2.35
+],
+[
+"auxout0.offset",
+2.3
+],
+[
+"auxout0.offset",
+2.25
+],
+[
+"auxout0.offset",
+2.2
+],
+[
+"auxout0.offset",
+2.15
+],
+[
+"auxout0.offset",
+2.1
+],
+[
+"auxout0.offset",
+2.05
+],
+[
+"auxout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+1.95
+],
+[
+"auxout0.offset",
+1.9
+],
+[
+"auxout0.offset",
+1.85
+],
+[
+"auxout0.offset",
+1.8
+],
+[
+"auxout0.offset",
+1.75
+],
+[
+"auxout0.offset",
+1.7
+],
+[
+"auxout0.offset",
+1.65
+],
+[
+"auxout0.offset",
+1.6
+],
+[
+"auxout0.offset",
+1.55
+],
+[
+"auxout0.offset",
+1.5
+],
+[
+"auxout0.offset",
+1.45
+],
+[
+"auxout0.offset",
+1.4
+],
+[
+"auxout0.offset",
+1.35
+],
+[
+"auxout0.offset",
+1.3
+],
+[
+"auxout0.offset",
+1.25
+],
+[
+"auxout0.offset",
+1.2
+],
+[
+"auxout0.offset",
+1.15
+],
+[
+"auxout0.offset",
+1.1
+],
+[
+"auxout0.offset",
+1.05
+],
+[
+"auxout0.offset",
+1.0
+],
+[
+"auxout0.offset",
+0.95
+],
+[
+"auxout0.offset",
+0.9
+],
+[
+"auxout0.offset",
+0.85
+],
+[
+"auxout0.offset",
+0.8
+],
+[
+"auxout0.offset",
+0.75
+],
+[
+"auxout0.offset",
+0.7
+],
+[
+"auxout0.offset",
+0.65
+],
+[
+"auxout0.offset",
+0.6
+],
+[
+"auxout0.offset",
+0.55
+],
+[
+"auxout0.offset",
+0.5
+],
+[
+"auxout0.offset",
+0.45
+],
+[
+"auxout0.offset",
+0.4
+],
+[
+"auxout0.offset",
+0.35
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.225
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.275
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 5,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "gate_trace",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace | V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_g": "",
+"dIdV": "V_g",
+"demod_R": "V_g",
+"demod_X": "V_g",
+"demod_Y": "V_g",
+"demod_phase": "V_g"
+}
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, gate starts outside limits, abort": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+7.5,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "UserAbort: gate at 7.5 V is outside the gate limits (-6, 6) V",
+"slept": 0.0
+},
+"test_one_axis_gate_trace_and_iv_sweep: gate trace, lock-in, there and back": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.225
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.275
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.275
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.225
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3,
+0.3,
+0.275,
+0.25,
+0.225,
+0.2
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3,
+0.3,
+0.275,
+0.25,
+0.225,
+0.2
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3,
+0.3,
+0.275,
+0.25,
+0.225,
+0.2
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3,
+0.3,
+0.275,
+0.25,
+0.225,
+0.2
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3,
+0.3,
+0.275,
+0.25,
+0.225,
+0.2
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 10,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "True",
+"inputs_float": "False",
+"measurement_type": "gate_trace",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace | V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 50,
+"slept": 0.195,
+"stored order": {
+"V_g": "",
+"dIdV": "V_g",
+"demod_R": "V_g",
+"demod_X": "V_g",
+"demod_Y": "V_g",
+"demod_phase": "V_g"
+}
+},
+"test_the_comparison_notices_a_broken_engine: engine doesn't hold the magnet when stopped": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"Field_measured": {
+"Field": [
+0.0,
+0.001
+],
+"Field_measured": [
+0.0,
+0.001
+]
+},
+"dIdV": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"Field": [
+0.0,
+0.0,
+0.0,
+0.001
+],
+"V_g": [
+0.2,
+0.25,
+0.3,
+0.2
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 7.0,
+"magnet commands": [
+"ramp to 0.0 T",
+"ramp to 0.0 T",
+"ramp to 0.001 T",
+"HOLD at 0.001 T"
+],
+"magnet end": [
+"HOLD",
+0.001
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 3,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"config_mips": "{\"ramp_rate\":0.1,\"max_field_x\":0.0,\"max_field_y\":0.0,\"max_field_z\":8.0}",
+"dc_bias_route": "sigout offset",
+"extra_initial_wait_s": 0,
+"field_hysteretic": "False",
+"field_pause": 0.0,
+"field_z_end": 0.0,
+"field_z_max": 0.002,
+"field_z_min": 0.0,
+"field_z_points": 3,
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_hysteretic": "False",
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_exception": "KeyboardInterrupt",
+"measurement_type": "gate_trace_vs_field",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace_vs_field | B = 0 to 0.002 T, V_g = 0.2 to 0.3 V, V_sd = 0.002 V",
+"outcome": "KeyboardInterrupt: ",
+"rows": 22,
+"slept": 0.165,
+"stored order": {
+"Field": "",
+"Field_measured": "Field",
+"V_g": "",
+"dIdV": "Field, V_g",
+"demod_R": "Field, V_g",
+"demod_X": "Field, V_g",
+"demod_Y": "Field, V_g",
+"demod_phase": "Field, V_g"
+}
+},
+"test_the_comparison_notices_a_broken_engine: engine forgets the ramp settings in the metadata": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g": 0.25,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_output": "aux0",
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "IV_sweep",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "IV_sweep | V_g = 0.25 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_sd": "",
+"dIdV": "V_sd",
+"demod_R": "V_sd",
+"demod_X": "V_sd",
+"demod_Y": "V_sd",
+"demod_phase": "V_sd"
+}
+},
+"test_the_comparison_notices_a_broken_engine: engine switches the bias on before the gate moves": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.233333333333
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.266666666667
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 4,
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "completed",
+"rows": 100,
+"slept": 0.48,
+"stored order": {
+"V_g": "",
+"V_sd": "",
+"dIdV": "V_sd, V_g",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+},
+"test_the_comparison_notices_a_broken_engine: engine waits half the settling time": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.225
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.275
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.225,
+0.25,
+0.275,
+0.3
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 5,
+"V_sd": 0.002,
+"V_sd_divider": 1000.0,
+"V_sd_output": "sigout",
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"hysteretic": "False",
+"inputs_float": "False",
+"measurement_type": "gate_trace",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "gate_trace | V_sd = 0.002 V",
+"outcome": "completed",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_g": "",
+"dIdV": "V_g",
+"demod_R": "V_g",
+"demod_X": "V_g",
+"demod_Y": "V_g",
+"demod_phase": "V_g"
+}
+},
+"test_two_axes_charge_stability: Ctrl+C at the 7th point": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.233333333333
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.188888888889
+],
+[
+"auxout0.offset",
+0.144444444444
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 4,
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_exception": "KeyboardInterrupt",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "KeyboardInterrupt: ",
+"rows": 30,
+"slept": 0.195,
+"stored order": {
+"V_g": "",
+"V_sd": "",
+"dIdV": "V_sd, V_g",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+},
+"test_two_axes_charge_stability: DC bias on aux2 (external), lock-in": {
+"commands": [
+[
+"auxout3.offset",
+0.05
+],
+[
+"auxout3.offset",
+0.1
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"auxout2.offset",
+-0.001
+],
+[
+"auxout2.offset",
+-0.002
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout2.offset",
+-0.002
+],
+[
+"auxout2.offset",
+-0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.002
+],
+[
+"auxout3.offset",
+0.233333333333
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+-0.001
+],
+[
+"auxout2.offset",
+-0.002
+],
+[
+"auxout2.offset",
+-0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.002
+],
+[
+"auxout3.offset",
+0.266666666667
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+-0.001
+],
+[
+"auxout2.offset",
+-0.002
+],
+[
+"auxout2.offset",
+-0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.002
+],
+[
+"auxout3.offset",
+0.3
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+-0.001
+],
+[
+"auxout2.offset",
+-0.002
+],
+[
+"auxout2.offset",
+-0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.002
+],
+[
+"auxout2.offset",
+0.001
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout3.offset",
+0.25
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.1
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 100000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux3",
+"V_g_points": 4,
+"V_sd_divider": 1.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "aux2",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "auxout, summed externally",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 3.0,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 100000.0,
+"wiring": "V_sd = aux2 | V_ac = sigout (/100000) | V_g = aux3 | preamp 1e-07 A/V   [custom]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"aux2\",\"V_ac\":\"sigout\",\"V_g\":\"aux3\"},\"dividers\":{\"sigout\":100000.0,\"aux2\":1.0},\"preset\":null,\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "completed",
+"rows": 100,
+"slept": 0.48,
+"stored order": {
+"V_g": "",
+"V_sd": "",
+"dIdV": "V_sd, V_g",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+},
+"test_two_axes_charge_stability: DC bias on aux2 + add, DC": {
+"commands": [
+[
+"auxout3.offset",
+0.05
+],
+[
+"auxout3.offset",
+0.1
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+2.0
+],
+[
+"auxout3.offset",
+0.233333333333
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+2.0
+],
+[
+"auxout3.offset",
+0.266666666667
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+2.0
+],
+[
+"auxout3.offset",
+0.3
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+-2.0
+],
+[
+"auxout2.offset",
+-1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+2.0
+],
+[
+"auxout2.offset",
+1.0
+],
+[
+"auxout2.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout3.offset",
+0.25
+],
+[
+"auxout3.offset",
+0.2
+],
+[
+"auxout3.offset",
+0.15
+],
+[
+"auxout3.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"I": {
+"I": [
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09,
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09,
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09,
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09
+],
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.02,
+0.01,
+0.0,
+0.01,
+0.02,
+0.02,
+0.01,
+0.0,
+0.01,
+0.02,
+0.02,
+0.01,
+0.0,
+0.01,
+0.02,
+0.02,
+0.01,
+0.0,
+0.01,
+0.02
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02,
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02,
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02,
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0,
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0,
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0,
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.1
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux3",
+"V_g_points": 4,
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "aux2+add",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":0.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "auxout via Aux In 1, added inside the MFLI",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "DC",
+"note": "x",
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = aux2+add (/1000) | V_ac = sigout (/1000) | V_g = aux3 | preamp 1e-07 A/V   [custom]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"aux2+add\",\"V_ac\":\"sigout\",\"V_g\":\"aux3\"},\"dividers\":{\"sigout\":1000.0},\"preset\":null,\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "completed",
+"rows": 100,
+"slept": 0.48,
+"stored order": {
+"I": "V_sd, V_g",
+"V_g": "",
+"V_sd": "",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+},
+"test_two_axes_charge_stability: bias output already on at 2 V": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.233333333333
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.266666666667
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 4,
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "completed",
+"rows": 100,
+"slept": 0.48,
+"stored order": {
+"V_g": "",
+"V_sd": "",
+"dIdV": "V_sd, V_g",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+},
+"test_two_axes_charge_stability: bias too large: refused": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "ValueError: V_sd = -0.02 V at the device is outside the allowed range of \u00b10.00997 V. Why: the DC bias and the AC excitation share the sigout, so |V_DC| + V_pk <= 10 V (the sigout range); the AC takes 0.03 Vpk of it, and the sigout divider is 1000. To allow more: a larger sigout range, a smaller AC amplitude, or",
+"slept": 0.0
+},
+"test_two_axes_charge_stability: charge stability, DC": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.233333333333
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.266666666667
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"I": {
+"I": [
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09,
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09,
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09,
+-2e-09,
+-1e-09,
+0.0,
+1e-09,
+2e-09
+],
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.02,
+0.01,
+0.0,
+0.01,
+0.02,
+0.02,
+0.01,
+0.0,
+0.01,
+0.02,
+0.02,
+0.01,
+0.0,
+0.01,
+0.02,
+0.02,
+0.01,
+0.0,
+0.01,
+0.02
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02,
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02,
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02,
+-0.02,
+-0.01,
+0.0,
+0.01,
+0.02
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0,
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0,
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0,
+-90.0,
+-90.0,
+0.0,
+90.0,
+90.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 4,
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":0.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "DC",
+"note": "x",
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "completed",
+"rows": 100,
+"slept": 0.48,
+"stored order": {
+"I": "V_sd, V_g",
+"V_g": "",
+"V_sd": "",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+},
+"test_two_axes_charge_stability: charge stability, lock-in": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.233333333333
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.266666666667
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 4,
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "completed",
+"rows": 100,
+"slept": 0.48,
+"stored order": {
+"V_g": "",
+"V_sd": "",
+"dIdV": "V_sd, V_g",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+},
+"test_two_axes_charge_stability: cleanup fails": {
+"commands": [
+[
+"auxout0.offset",
+0.05
+],
+[
+"auxout0.offset",
+0.1
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.233333333333
+],
+[
+"sigout0.enables[0]",
+false
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+true,
+2.0,
+[
+0.23333333333333334,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 4,
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_exception": "ConnectionError: ('simulated comms error setting sigout0 offset to 1.0', 'setting V_sd to -0.002')",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "ConnectionError: ('simulated comms error setting sigout0 offset to 1.0', 'setting V_sd to -0.002')",
+"rows": 25,
+"slept": 0.12,
+"stored order": {
+"V_g": "",
+"V_sd": "",
+"dIdV": "V_sd, V_g",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+},
+"test_two_axes_charge_stability: gate beyond limits: refused": {
+"commands": [],
+"final": [
+false,
+0.0,
+[
+0.0,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"outcome": "ValueError: This run would set the gate to 7 V, outside your gate limits (-6, 6) V (device_limits in main.py). Nothing has been moved.",
+"slept": 0.0
+},
+"test_two_axes_charge_stability: gate starts outside limits, 'r'": {
+"commands": [
+[
+"auxout0.offset",
+7.45
+],
+[
+"auxout0.offset",
+7.4
+],
+[
+"auxout0.offset",
+7.35
+],
+[
+"auxout0.offset",
+7.3
+],
+[
+"auxout0.offset",
+7.25
+],
+[
+"auxout0.offset",
+7.2
+],
+[
+"auxout0.offset",
+7.15
+],
+[
+"auxout0.offset",
+7.1
+],
+[
+"auxout0.offset",
+7.05
+],
+[
+"auxout0.offset",
+7.0
+],
+[
+"auxout0.offset",
+6.95
+],
+[
+"auxout0.offset",
+6.9
+],
+[
+"auxout0.offset",
+6.85
+],
+[
+"auxout0.offset",
+6.8
+],
+[
+"auxout0.offset",
+6.75
+],
+[
+"auxout0.offset",
+6.7
+],
+[
+"auxout0.offset",
+6.65
+],
+[
+"auxout0.offset",
+6.6
+],
+[
+"auxout0.offset",
+6.55
+],
+[
+"auxout0.offset",
+6.5
+],
+[
+"auxout0.offset",
+6.45
+],
+[
+"auxout0.offset",
+6.4
+],
+[
+"auxout0.offset",
+6.35
+],
+[
+"auxout0.offset",
+6.3
+],
+[
+"auxout0.offset",
+6.25
+],
+[
+"auxout0.offset",
+6.2
+],
+[
+"auxout0.offset",
+6.15
+],
+[
+"auxout0.offset",
+6.1
+],
+[
+"auxout0.offset",
+6.05
+],
+[
+"auxout0.offset",
+6.0
+],
+[
+"auxout0.offset",
+5.95
+],
+[
+"auxout0.offset",
+5.9
+],
+[
+"auxout0.offset",
+5.85
+],
+[
+"auxout0.offset",
+5.8
+],
+[
+"auxout0.offset",
+5.75
+],
+[
+"auxout0.offset",
+5.7
+],
+[
+"auxout0.offset",
+5.65
+],
+[
+"auxout0.offset",
+5.6
+],
+[
+"auxout0.offset",
+5.55
+],
+[
+"auxout0.offset",
+5.5
+],
+[
+"auxout0.offset",
+5.45
+],
+[
+"auxout0.offset",
+5.4
+],
+[
+"auxout0.offset",
+5.35
+],
+[
+"auxout0.offset",
+5.3
+],
+[
+"auxout0.offset",
+5.25
+],
+[
+"auxout0.offset",
+5.2
+],
+[
+"auxout0.offset",
+5.15
+],
+[
+"auxout0.offset",
+5.1
+],
+[
+"auxout0.offset",
+5.05
+],
+[
+"auxout0.offset",
+5.0
+],
+[
+"auxout0.offset",
+4.95
+],
+[
+"auxout0.offset",
+4.9
+],
+[
+"auxout0.offset",
+4.85
+],
+[
+"auxout0.offset",
+4.8
+],
+[
+"auxout0.offset",
+4.75
+],
+[
+"auxout0.offset",
+4.7
+],
+[
+"auxout0.offset",
+4.65
+],
+[
+"auxout0.offset",
+4.6
+],
+[
+"auxout0.offset",
+4.55
+],
+[
+"auxout0.offset",
+4.5
+],
+[
+"auxout0.offset",
+4.45
+],
+[
+"auxout0.offset",
+4.4
+],
+[
+"auxout0.offset",
+4.35
+],
+[
+"auxout0.offset",
+4.3
+],
+[
+"auxout0.offset",
+4.25
+],
+[
+"auxout0.offset",
+4.2
+],
+[
+"auxout0.offset",
+4.15
+],
+[
+"auxout0.offset",
+4.1
+],
+[
+"auxout0.offset",
+4.05
+],
+[
+"auxout0.offset",
+4.0
+],
+[
+"auxout0.offset",
+3.95
+],
+[
+"auxout0.offset",
+3.9
+],
+[
+"auxout0.offset",
+3.85
+],
+[
+"auxout0.offset",
+3.8
+],
+[
+"auxout0.offset",
+3.75
+],
+[
+"auxout0.offset",
+3.7
+],
+[
+"auxout0.offset",
+3.65
+],
+[
+"auxout0.offset",
+3.6
+],
+[
+"auxout0.offset",
+3.55
+],
+[
+"auxout0.offset",
+3.5
+],
+[
+"auxout0.offset",
+3.45
+],
+[
+"auxout0.offset",
+3.4
+],
+[
+"auxout0.offset",
+3.35
+],
+[
+"auxout0.offset",
+3.3
+],
+[
+"auxout0.offset",
+3.25
+],
+[
+"auxout0.offset",
+3.2
+],
+[
+"auxout0.offset",
+3.15
+],
+[
+"auxout0.offset",
+3.1
+],
+[
+"auxout0.offset",
+3.05
+],
+[
+"auxout0.offset",
+3.0
+],
+[
+"auxout0.offset",
+2.95
+],
+[
+"auxout0.offset",
+2.9
+],
+[
+"auxout0.offset",
+2.85
+],
+[
+"auxout0.offset",
+2.8
+],
+[
+"auxout0.offset",
+2.75
+],
+[
+"auxout0.offset",
+2.7
+],
+[
+"auxout0.offset",
+2.65
+],
+[
+"auxout0.offset",
+2.6
+],
+[
+"auxout0.offset",
+2.55
+],
+[
+"auxout0.offset",
+2.5
+],
+[
+"auxout0.offset",
+2.45
+],
+[
+"auxout0.offset",
+2.4
+],
+[
+"auxout0.offset",
+2.35
+],
+[
+"auxout0.offset",
+2.3
+],
+[
+"auxout0.offset",
+2.25
+],
+[
+"auxout0.offset",
+2.2
+],
+[
+"auxout0.offset",
+2.15
+],
+[
+"auxout0.offset",
+2.1
+],
+[
+"auxout0.offset",
+2.05
+],
+[
+"auxout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+1.95
+],
+[
+"auxout0.offset",
+1.9
+],
+[
+"auxout0.offset",
+1.85
+],
+[
+"auxout0.offset",
+1.8
+],
+[
+"auxout0.offset",
+1.75
+],
+[
+"auxout0.offset",
+1.7
+],
+[
+"auxout0.offset",
+1.65
+],
+[
+"auxout0.offset",
+1.6
+],
+[
+"auxout0.offset",
+1.55
+],
+[
+"auxout0.offset",
+1.5
+],
+[
+"auxout0.offset",
+1.45
+],
+[
+"auxout0.offset",
+1.4
+],
+[
+"auxout0.offset",
+1.35
+],
+[
+"auxout0.offset",
+1.3
+],
+[
+"auxout0.offset",
+1.25
+],
+[
+"auxout0.offset",
+1.2
+],
+[
+"auxout0.offset",
+1.15
+],
+[
+"auxout0.offset",
+1.1
+],
+[
+"auxout0.offset",
+1.05
+],
+[
+"auxout0.offset",
+1.0
+],
+[
+"auxout0.offset",
+0.95
+],
+[
+"auxout0.offset",
+0.9
+],
+[
+"auxout0.offset",
+0.85
+],
+[
+"auxout0.offset",
+0.8
+],
+[
+"auxout0.offset",
+0.75
+],
+[
+"auxout0.offset",
+0.7
+],
+[
+"auxout0.offset",
+0.65
+],
+[
+"auxout0.offset",
+0.6
+],
+[
+"auxout0.offset",
+0.55
+],
+[
+"auxout0.offset",
+0.5
+],
+[
+"auxout0.offset",
+0.45
+],
+[
+"auxout0.offset",
+0.4
+],
+[
+"auxout0.offset",
+0.35
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.on",
+true
+],
+[
+"sigout0.enables[0]",
+true
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.233333333333
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.266666666667
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"auxout0.offset",
+0.3
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+-2.0
+],
+[
+"sigout0.offset",
+-1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+2.0
+],
+[
+"sigout0.offset",
+1.0
+],
+[
+"sigout0.offset",
+0.0
+],
+[
+"sigout0.enables[0]",
+false
+],
+[
+"sigout0.on",
+false
+],
+[
+"auxout0.offset",
+0.25
+],
+[
+"auxout0.offset",
+0.2
+],
+[
+"auxout0.offset",
+0.15
+],
+[
+"auxout0.offset",
+0.1
+]
+],
+"completed": true,
+"data": {
+"dIdV": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"dIdV": [
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06,
+1e-06
+]
+},
+"demod_R": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_R": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_X": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_X": [
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034,
+0.000212132034
+]
+},
+"demod_Y": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_Y": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+},
+"demod_phase": {
+"V_g": [
+0.2,
+0.2,
+0.2,
+0.2,
+0.2,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.233333333333,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.266666666667,
+0.3,
+0.3,
+0.3,
+0.3,
+0.3
+],
+"V_sd": [
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002,
+-0.002,
+-0.001,
+0.0,
+0.001,
+0.002
+],
+"demod_phase": [
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0,
+0.0
+]
+}
+},
+"final": [
+false,
+0.0,
+[
+0.1,
+0.0,
+0.0,
+0.0
+]
+],
+"magnet clock": 0.0,
+"magnet commands": [],
+"magnet end": [
+"HOLD",
+0.0
+],
+"metadata": {
+"V_ac_divider": 1000.0,
+"V_g_end": 0.1,
+"V_g_limit_high": 6,
+"V_g_limit_low": -6,
+"V_g_max": 0.3,
+"V_g_min": 0.2,
+"V_g_output": "aux0",
+"V_g_points": 4,
+"V_sd_divider": 1000.0,
+"V_sd_max": 0.002,
+"V_sd_min": -0.002,
+"V_sd_output": "sigout",
+"V_sd_points": 5,
+"amp_sensitivity": 1e-07,
+"bias_increment": 0.001,
+"bias_pause": 0.0,
+"config_mfli": "{\"oscillator\":{\"frequency\":79.0},\"demod\":{\"input_type\":\"sigin\",\"harmonic\":1,\"filter_order\":4,\"filter_time_constant\":0.01,\"filter_settling_tc_multiple\":1.0,\"sinc\":false,\"rate\":500.0},\"sigout\":{\"amplitude_device\":0.00003,\"add\":false,\"diff\":false,\"imp50\":false,\"range\":10.0},\"sigin\":{\"range\":1.0,\"coupling\":\"ac\",\"diff\":false,\"imp50\":false,\"scaling\":1.0},\"currin\":{\"range\":1.0,\"scaling\":1.0},\"inputs_float\":false}",
+"dc_bias_route": "sigout offset",
+"filter_order": 4,
+"filter_settling_tc_multiple": 1.0,
+"filter_time_constant": 0.01,
+"gate_increment": 0.05,
+"gate_pause": 0.0,
+"inputs_float": "False",
+"measurement_type": "charge_stability",
+"mfli_input": "sigin",
+"mfli_mode": "AC",
+"note": "x",
+"oscillator_amplitude_device": 3e-05,
+"oscillator_amplitude_output": 0.03,
+"oscillator_frequency": 79.0,
+"settling_time_s": 0.015,
+"sigout_divider": 1000.0,
+"wiring": "V_sd = sigout (/1000) | V_ac = sigout (/1000) | V_g = aux0 | preamp 1e-07 A/V   [preset: standard]",
+"wiring_json": "{\"roles\":{\"V_sd\":\"sigout\",\"V_ac\":\"sigout\",\"V_g\":\"aux0\"},\"dividers\":{\"sigout\":1000.0},\"preset\":\"standard\",\"amp_sensitivity\":1e-07}"
+},
+"name": "charge_stability | V_g = 0.2 to 0.3 V, V_sd = -0.002 to 0.002 V",
+"outcome": "completed",
+"rows": 100,
+"slept": 0.48,
+"stored order": {
+"V_g": "",
+"V_sd": "",
+"dIdV": "V_sd, V_g",
+"demod_R": "V_sd, V_g",
+"demod_X": "V_sd, V_g",
+"demod_Y": "V_sd, V_g",
+"demod_phase": "V_sd, V_g"
+}
+}
+}
+}

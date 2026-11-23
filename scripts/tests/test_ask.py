@@ -170,10 +170,8 @@ def test_a_gui_receives_every_question_with_its_options():
 
 ALLOWED = {   # files that still read the keyboard directly, and why
     "core/ask.py": "the one place questions are asked",
-    "config/utils.py": "the start-up settings prompts, used only by main_classic.py",
-    "main_classic.py": "the original main.py, kept as a fallback until the engine is checked on hardware",
+    "config/utils.py": "the start-up settings prompts of the original main.py (removed); no longer used, to remove",
     "awg_check.py": "a bench tool, interactive by nature",
-    "measurements/gate_trace_as_function_of_field.py": "the original field script, kept as a reference",
 }
 
 

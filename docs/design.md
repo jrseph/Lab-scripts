@@ -191,7 +191,9 @@ scripts/engine/        controls, acquisitions, descriptions, the engine, the use
 scripts/instruments/   project drivers: the AWG5204, the Proteox
 scripts/pulses/        pulse shapes, the line and its compensation, what the AWG plays, playing it, the preview
 scripts/tests/         tests that need no instruments (run with plain Python)
-scripts/measurements/  the current scripts, kept until each port is checked on hardware
+scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the magnet, the re-cabling check (the
+                       original scripts that were here were removed on 2026-11-23, once the engine had been
+                       checked on hardware; tests/recordings/ keeps what they did, for the comparison test)
 ```
 
 ## Build order

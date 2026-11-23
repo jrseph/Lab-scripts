@@ -168,8 +168,7 @@ def test_main_py_passes_every_check_without_connecting_anything():
         unsettled = [w for w in r.warnings if "only settled" in w]
         assert r.ok and not unsettled, f"preset {name}: {r.problems + unsettled}"
     import py_compile
-    for script in ("main.py", "main_classic.py"):
-        py_compile.compile(script, doraise=True)
+    py_compile.compile("main.py", doraise=True)
 
 
 def test_a_low_settling_warning_is_shown_but_does_not_stop_anything():

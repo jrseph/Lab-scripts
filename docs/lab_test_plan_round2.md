@@ -30,7 +30,7 @@ Tick each box, and write what you saw after **Result:**, especially anything une
 - If anything looks wrong: **Ctrl+C**, then `python make_safe.py` (it now handles the AWG too). Copy the
   **whole** console text into a .txt file for me; since round 1, every run also writes a log file (see A2):
   send that too.
-- `main_classic.py` is unchanged: if the new `main.py` misbehaves, you can still measure with it.
+- (`main_classic.py`, the original main.py, was removed on 2026-11-23, once the engine was trusted.)
 
 **The dummy device** (as in round 1)
 

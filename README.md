@@ -45,13 +45,12 @@ scripts/
     preview_pulse.py      see a pulse before using it
     awg_check.py          bench check of the AWG with a scope
     proteox_check.py      check the connection to the Proteox (read-only)
-    main_classic.py       the original main.py, kept until the engine is trusted on hardware
     examples/             measurements to copy into the queue (all checked by the tests)
     config/               the wiring model and presets, the settings, instrument addresses
     core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up
     engine/               the sweep engine, the pre-flight check, the confirmation screen, the queue
-    measurements/         the original measurement scripts (used by main_classic.py), and
-      instrument_helpers/   the MFLI outputs and readout, the magnet, the re-cabling check
+    measurements/
+      instrument_helpers/   the MFLI outputs and readout, the magnet, the re-cabling check (used by the engine)
     instruments/          project drivers (the AWG5204, the Proteox)
     pulses/               AWG pulses: shapes, the line and its compensation, playing them, the preview
     reference/            reference tables (MFLI filter settling, SR570 bandwidth)
@@ -63,6 +62,7 @@ docs/                     the documentation above
 
 From the `scripts` folder: `python tests/run_all.py` (a few minutes; no instruments needed). Run it after
 changing any code, and before taking the code to the lab. The tests use simulated instruments and check the
-safety rules, every check, and that the engine does exactly what the original scripts did. One AWG test also
+safety rules, every check, and that the engine does exactly what the original scripts did (recorded before
+they were removed: `tests/recordings/`). One AWG test also
 needs the `pyvisa-sim` package (it is skipped without it), and one pulse test `scipy` (both in
 `requirements.txt`).
