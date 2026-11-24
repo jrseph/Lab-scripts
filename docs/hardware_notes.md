@@ -93,7 +93,9 @@ details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gat
   AWG mode on the bench.
 - Round 3 ([lab_test_plan_round3.md](lab_test_plan_round3.md)): this version on the lab PC, the Proteox
   (`python proteox_check.py`, read-only), and what is new since round 2: unattended queues that go on after a
-  measurement stops, the time axis and events, and the fridge's temperature in measurements.
+  measurement stops, the time axis and events, the fridge's temperature in measurements, and riding out a lost
+  connection (R8, R9: whether zhinst's connection to the MFLI recovers within the same run is the one thing that
+  couldn't be checked offline).
 
 (`main_classic.py` and the original scripts in `measurements/` were removed on 2026-11-23: the MFLI side of the
 engine is trusted. What they did is recorded in `scripts/tests/recordings/`, and the engine is still compared

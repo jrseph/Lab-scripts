@@ -135,6 +135,7 @@ from config.user_config import UserConfig
 from config.wiring import Wiring
 from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_metadata,
                            config_metadata, optional_station_metadata)
+from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
 from engine.acquire import Acquisition, Demod, DemodReading
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
@@ -607,6 +608,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
     run_id = dataset = None
     points_saved = 0
     clock = {"late": 0, "started": None, "events": []}   # the time axis: points read late, its start, events' times
+    dropouts_before = len(DROPOUTS)                       # instruments that stop answering and come back (core/reconnect.py)
     try:
         mark_moving()
         if player is not None:
@@ -748,7 +750,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
             else:
                 logging.info(f"Stopped before any data was taken. {state}.")
         # What is only known at the end (e.g. fridge readings missing, the time axis's start): after the cleanup
-        end_metadata = _end_metadata(readings, time_axis, clock)
+        end_metadata = _end_metadata(readings, time_axis, clock, DROPOUTS[dropouts_before:])
         if dataset is not None and end_metadata:
             try:
                 add_metadata(dataset, end_metadata)
@@ -792,10 +794,12 @@ def _wait_for(origin: float, planned: float, every: float, clock: dict) -> float
     return elapsed
 
 
-def _end_metadata(readings: list, time_axis: Axis | None, clock: dict) -> dict:
+def _end_metadata(readings: list, time_axis: Axis | None, clock: dict, dropouts: list) -> dict:
     meta = {}
     for reading in readings:
         meta.update(reading.end_metadata())
+    if dropouts:                     # e.g. "mfli back after 12.3 s (14:02:11)"
+        meta["instrument_dropouts"] = "; ".join(dropouts)
     if time_axis is not None:
         meta.update(time_axis_started=clock["started"], time_points_late=clock["late"])
         if clock["late"]:

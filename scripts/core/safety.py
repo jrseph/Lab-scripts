@@ -90,6 +90,11 @@ def moved() -> bool:
     return _ctrl_c["moved"]
 
 
+def mark_made_safe() -> None:
+    """Everything was made safe after all (e.g. once a lost instrument was connected again: engine/queue.py)."""
+    _ctrl_c.update(cleanup_ran=True, cleanup_not_done=[])
+
+
 def left_safe() -> bool:
     """After a measurement, however it ended: True if it never started moving anything, or if its cleanup ran and
     completed every step (a step stopped with Ctrl+C counts as completed: Ctrl+C stops the run anyway)."""

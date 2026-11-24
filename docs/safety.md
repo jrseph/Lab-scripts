@@ -25,6 +25,11 @@ These are built into every measurement; none of them needs setting up.
   - Unattended, the queue goes on with the next measurement, but only if the one that stopped left everything
     safe: it hadn't moved anything yet, or its cleanup completed every step. If the cleanup didn't complete, or
     a field sweep had started (the magnet is left holding), the rest of the queue is skipped.
+- **An instrument that stops answering** (MFLI, AWG, iPS): each command is tried again for up to a minute, so a
+  short drop doesn't stop anything. After that the measurement stops; the instrument is connected again and the
+  outputs are made safe on the new connection, in the same order as always. If it can't be reached, the queue
+  stops and the log says what to check by hand
+  ([running_measurements.md](running_measurements.md#a-lost-connection)).
 - **A measurement that doesn't use the MFLI** (e.g. only the fridge's temperature) leaves the bias and the gate
   exactly as they are, and never touches the MFLI.
 - **Reading the fridge never changes it:** the Proteox code only reads, and an acquisition never moves an

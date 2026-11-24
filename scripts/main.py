@@ -220,6 +220,7 @@ if __name__ == "__main__":
     from config.user_config import UserConfig
     from config.wiring import resolve_wiring
     from core.fridge import connect_fridge
+    from core.reconnect import Reconnector
     from core.safety import UserAbort
     from core.setup_station import initialise_station
     from engine.confirmation import ask_to_start, confirmation_text
@@ -306,10 +307,12 @@ if __name__ == "__main__":
 
     # 4. Run the queue. Ctrl+C (or, attended, any error): the running measurement makes everything safe, the rest
     #    are skipped. Unattended, the queue goes on after a measurement that stopped, if everything was left safe.
+    #    An instrument that stops answering is tried again for a minute, then connected again (core/reconnect.py).
     try:
         run_queue(station, exp, queue, settings, wiring=active_wiring, magnet=magnet, voltage_steps=voltage_steps,
                   device_limits=device_limits, extra_metadata=extra_metadata, unattended=unattended,
-                  answers=unattended_answers, log_file=log_file, pulses=pulses, awg_lines=awg_lines, fridge=fridge)
+                  answers=unattended_answers, log_file=log_file, pulses=pulses, awg_lines=awg_lines, fridge=fridge,
+                  reconnector=Reconnector(station))
     except KeyboardInterrupt:
         logging.info("Queue stopped by Ctrl+C: the remaining measurements were skipped.")
         sys.exit(1)

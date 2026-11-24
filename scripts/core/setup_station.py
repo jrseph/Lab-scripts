@@ -1,12 +1,14 @@
 """
 Connecting the instruments, once at start-up: only the ones asked for (main.py asks for those the queue needs),
-from config/station_config.yaml.
+from config/station_config.yaml. Each is protected against a lost connection (core/reconnect.py).
 """
 
 import os
 import logging
 import qcodes as qc
 from qcodes.station import Station
+
+from core.reconnect import protect
 
 # Absolute path to the station_config.yaml file
 _CURR_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +27,7 @@ def initialise_station(required_instruments: list[str]) -> Station:
         # Said BEFORE trying, so a wrong address is visible straight away rather than after the time-out
         logging.info(f"Connecting to {inst_name}" + (f" at {where}" if where else "") + "...")
         try:
-            station.load_instrument(inst_name)
+            protect(station.load_instrument(inst_name), inst_name)
             logging.info(f"Connected: {inst_name}")
         except Exception as e:
             logging.error(f"Failed to connect to instrument {inst_name}" + (f" at {where}" if where else "")

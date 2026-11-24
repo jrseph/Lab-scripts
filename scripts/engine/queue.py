@@ -24,6 +24,14 @@ unattended=True also means no question waits for the keyboard while the queue ru
 in advance in `answers` (by question id, see core/ask.py), or else its safe answer. For the questions that can
 come up during a run, the safe answer is "abort": that measurement stops before anything has moved, and the
 queue goes on.
+
+A LOST CONNECTION (core/reconnect.py), attended or not: each command is tried again for up to a minute, so a short
+drop doesn't stop anything. With a `reconnector` (main.py gives one):
+  - before each measurement, the instruments it uses must answer; one that doesn't is connected again (if it
+    still can't be reached, the measurement stops before anything moves);
+  - if a measurement stopped and its cleanup couldn't be done because an instrument was lost, that instrument is
+    connected again and the outputs are made safe on the new connection (bias to 0 and off, the AWG output off,
+    the gate to its end value; the magnet held). If that works, everything counts as left safe (above).
 """
 
 import logging
@@ -33,9 +41,13 @@ from typing import Optional
 
 from config.user_config import UserConfig
 from core import ask, safety
+from core.safety import run_cleanup
 from core.setup_mfli import apply_lockin_config
 from core.utils import duration_text
 from engine.sweep import run_sweep
+from instruments.awg5204 import switch_outputs_off
+from measurements.instrument_helpers.mips import hold_field
+from measurements.instrument_helpers.outputs import MFLIOutputs
 
 
 @dataclass
@@ -49,9 +61,11 @@ class Result:
 def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, voltage_steps: dict,
               device_limits: dict, extra_metadata: dict, unattended: bool = False, answers: Optional[dict] = None,
               apply_settings=apply_lockin_config, log_file: Optional[str] = None,
-              pulses: Optional[dict] = None, awg_lines: Optional[dict] = None, fridge=None) -> list[Result]:
+              pulses: Optional[dict] = None, awg_lines: Optional[dict] = None, fridge=None,
+              reconnector=None) -> list[Result]:
     """Run each Sweep in `queue` with its Settings (from config/settings.resolve_settings). See the module docstring.
-    pulses, awg_lines: as in main.py (for measurements with a pulse). fridge: from core/fridge.py, or None."""
+    pulses, awg_lines: as in main.py (for measurements with a pulse). fridge: from core/fridge.py, or None.
+    reconnector: core/reconnect.Reconnector, or None (no checks or reconnections between measurements)."""
     if len(settings) != len(queue):
         raise ValueError(f"{len(queue)} measurements but {len(settings)} sets of settings.")
     results = [Result(name=sweep.dataset_name(), status="skipped") for sweep in queue]
@@ -71,6 +85,8 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
             safety.reset_run_record()
             try:
                 with answering():
+                    if reconnector is not None:              # each instrument it uses answers (connected again if not)
+                        reconnector.check(sweep.instruments() - {"proteox"})
                     if sweep.uses_mfli():
                         apply_settings(station, config, wiring)
                     run_id = run_sweep(station, exp, sweep, voltage_steps=voltage_steps, extra_metadata=extra_metadata,
@@ -79,6 +95,9 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
             except BaseException as e:
                 reason = "Ctrl+C" if isinstance(e, KeyboardInterrupt) else f"{type(e).__name__}: {e}"
                 result.status = f"stopped ({reason})"
+                if isinstance(e, Exception) and reconnector is not None and not safety.left_safe():
+                    _make_safe_again(station, sweep, config, wiring, voltage_steps, device_limits, awg_lines,
+                                     reconnector, number)
                 if not _goes_on(e, sweep, unattended, number, len(queue)):
                     raise
                 continue
@@ -89,6 +108,48 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
         with answering():
             ask.tell(format_results(results, log_file))
     return results
+
+
+def _make_safe_again(station, sweep, config, wiring, voltage_steps, device_limits, awg_lines, reconnector,
+                     number: int) -> bool:
+    """After a measurement whose cleanup couldn't be done because an instrument was lost: connect it again, then
+    make the outputs safe on the new connection, in the usual order. True if everything is safe now."""
+    lost = reconnector.lost()
+    if not lost:
+        return False                       # the cleanup failed for another reason: left as it is (check by hand)
+    logging.warning(f"Measurement {number}'s cleanup couldn't be done ({', '.join(lost)} not answering): connecting "
+                    f"again to make everything safe.")
+    try:
+        for name in lost:
+            reconnector.reconnect(name)
+        steps = []
+        if sweep.sweeps_field():
+            steps.append(("Hold magnet at its current field", lambda: hold_field(station.mips.GRPZ)))
+        if sweep.uses_mfli():
+            outputs = MFLIOutputs(station.mfli, wiring, config.mfli, voltage_steps, device_limits)
+            awg_off = {"done": sweep.pulse is None}
+            before_gate = []
+            if sweep.pulse is not None:
+                channels = [channel for channel, line in (awg_lines or {}).items() if line.get("gate") == "V_g"]
+
+                def awg_outputs_off():
+                    switch_outputs_off(station.awg, channels)
+                    awg_off["done"] = True
+                before_gate.append(("Switch AWG output off and stop the AWG", awg_outputs_off))
+
+            def awg_is_off():
+                if not awg_off["done"]:
+                    raise RuntimeError("the AWG output may still be on, so the gate was left where it is")
+            steps += outputs.safe_exit_steps(sweep.end.get("V_g"), before_gate=before_gate, gate_needs=awg_is_off)
+    except Exception as e:
+        logging.error(f"Measurement {number}: the outputs could NOT be made safe ({type(e).__name__}: {e}). Check them "
+                      f"by hand (python make_safe.py).")
+        return False
+    if run_cleanup(steps):
+        return False                       # (run_cleanup has said what wasn't done)
+    safety.mark_made_safe()
+    logging.info(f"Measurement {number}: everything is safe now, on the new connection.")
+    return True
 
 
 def _goes_on(error: BaseException, sweep, unattended: bool, number: int, total: int) -> bool:

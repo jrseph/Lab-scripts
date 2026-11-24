@@ -6,7 +6,7 @@ This round brings the newest version of the code to the lab PC and tries what is
 |---|---|---|---|
 | **P** | Set-up on the lab PC: the code, the new Python environment, decs_visa | the lab PC | ~1 h |
 | **Q** | The Proteox, read-only: `python proteox_check.py` | DECS in remote mode | ~20 min |
-| **R** | What is new, with the instruments: the fridge in the metadata, time axes and events, the temperature as a measurement, an unattended queue that goes on after a measurement stops | dummy device, the fridge cold (any temperature) | ~1 h 30 min |
+| **R** | What is new, with the instruments: the fridge in the metadata, time axes and events, the temperature as a measurement, an unattended queue that goes on after a measurement stops, riding out a lost connection | dummy device, the fridge cold (any temperature) | ~2 h |
 | **S** | Left from round 2: A7 and E2 | as in round 2 | as in round 2 |
 
 Do **P**, then **Q**, then **R**. **S** whenever convenient (with the new version or the old).
@@ -21,6 +21,8 @@ Do **P**, then **Q**, then **R**. **S** whenever convenient (with the new versio
   (`At(30.0, set={"V_sd": 1e-3})`).
 - **Measurements that don't use the MFLI** (e.g. only the temperature) leave the bias and gate exactly as they are.
 - **The fridge in every run's metadata** (`fridge_T_mc_start`, `decs_version`) with `read_fridge = True`.
+- **A lost connection** to the MFLI, AWG or iPS: each command is tried again for up to a minute; after that the
+  instrument is connected again and the outputs made safe on the new connection.
 - **Gone:** the start-up prompts' leftovers (`config/utils.py`, `config/last_config.yaml`, `config/old_configs/`),
   unused since main_classic.py was removed.
 
@@ -137,7 +139,21 @@ Set `read_fridge = True` in main.py for this part.
       stopped (the reason), 3 completed. The log has "the queue goes on with measurement 3 (unattended)".
 - [ ] **R7. The same, attended.** `unattended = False`, the same queue, the AWG output on again: measurement 2
       stops it, and 3 is skipped. Switch the AWG output off afterwards (or `python make_safe.py`).
-- [ ] **R8. Optional: the fridge lost during a run.** Start R2 again (`duration=300`); after a minute, put DECS
+- [ ] **R8. A short drop of the MFLI's connection.** A queue of two of the quick IVs, the first with ~60 points
+      (e.g. `lin(-2e-3, 2e-3, 61)`), attended. Halfway through the first, unplug the MFLI's Ethernet cable for
+      about **10 s**, then plug it back. Expected: "mfli is not answering ... Trying again for up to 60 s", then
+      "mfli is answering again, after ... s"; both measurements complete, no point is missing, and the first
+      dataset's metadata has `instrument_dropouts`. If instead the error shows something else (or nothing
+      recovers), send me the console text: this is the one thing about reconnecting I couldn't check offline.
+- [ ] **R9. A longer drop: connected again and made safe.** The same queue, `unattended = True`. Unplug the cable
+      for about **90 s**. Expected: after a minute, "mfli has not answered for 60 s"; the first measurement stops;
+      once the cable is back, "Connecting to mfli again...", then "everything is safe now, on the new connection"
+      (in LabOne: bias at 0 V and off, the gate at its end value); the second measurement runs. If the cable is
+      still out when it tries, the queue stops instead, and the log says to check by hand: also fine (then
+      `python make_safe.py`).
+- [ ] **R10. Optional: the iPS.** If the iPS hangs again during a run, note whether "mips is not answering" appears
+      (a timeout, ridden out as above), or whether the run just waits: that tells me whether its hangs ever end.
+- [ ] **R11. Optional: the fridge lost during a run.** Start R2 again (`duration=300`); after a minute, put DECS
       in local mode for about 30 s, then back to remote. Expected: a warning that the readings stopped, `NaN`
       points for that time (a gap in plottr), then "readings are back"; the run completes, and `T_mc_missing`
       counts the gap. If decs_visa can't take control again within its limits, the rest of the run is NaN but it

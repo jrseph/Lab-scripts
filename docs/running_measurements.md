@@ -202,9 +202,26 @@ always. Then:
 The summary at the end, and the log file, say which measurements stopped and why. (Attended, the default, any
 error stops the whole queue: you are there to decide what to do next.)
 
-So far nothing reconnects to the MFLI, the AWG or the iPS by itself: if one of them is lost for good, each later
-measurement that needs it stops at once in the same way, and the summary shows it. (The Proteox does reconnect
-by itself.)
+## A lost connection
+
+When the MFLI, the AWG or the iPS stops answering (a timeout, a dropped network connection, a LabOne session gone
+stale), attended or not (`scripts/core/reconnect.py`):
+
+1. **The command is tried again**, for up to a minute (waiting 1, 2, 5, then 10 s between attempts; for the AWG
+   and the iPS, on a fresh VISA connection each time). If it then works, the measurement simply carries on: the
+   outputs held their values meanwhile, no point is lost, and the gap is in the log and in the measurement's
+   metadata (`instrument_dropouts`, e.g. "mfli back after 12.3 s (14:02:11)").
+2. **After a minute without an answer**, the instrument counts as lost and the measurement stops. Its cleanup
+   can't reach that instrument either, so then the instrument is **connected again** (as at the start; the MFLI
+   with a new LabOne session) and the outputs are made safe on the new connection, in the usual order (bias to 0
+   and off, the AWG output off, the gate to its end value; the magnet held). If that works, everything counts as
+   left safe, and an unattended queue goes on with the next measurement. If the instrument still can't be
+   reached, the queue stops, and the log says what to check by hand.
+3. **Before each measurement**, each instrument it uses must answer a quick reading; one that doesn't is connected
+   again first.
+
+Not repeated: a waveform upload to the AWG (one binary transfer): if it fails, the measurement stops, and the
+next one uploads its pulse again. The Proteox has its own reconnection (see [The fridge](#the-fridge-proteox)).
 
 For overnight runs, set the PC's power plan so it never sleeps, and make sure Windows won't restart for
 updates.
