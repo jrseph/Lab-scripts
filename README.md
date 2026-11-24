@@ -23,15 +23,16 @@ and `requirements.txt`.
 
 | Read this | For |
 |---|---|
-| [docs/running_measurements.md](docs/running_measurements.md) | What happens when you run main.py, writing the queue, lock-in settings, unattended runs, viewing the data, the other tools |
+| [docs/running_measurements.md](docs/running_measurements.md) | What happens when you run main.py, writing the queue, what is acquired, measurements against time, the fridge, lock-in settings, unattended runs, viewing the data, the other tools |
 | [docs/pulses.md](docs/pulses.md) | AWG pulses on a gate: the shapes, the line to the gate, the preview, sweeping a pulse's settings |
 | [docs/safety.md](docs/safety.md) | The safety rules built into every measurement, and make_safe.py |
 | [docs/hardware_notes.md](docs/hardware_notes.md) | Known issues (the edited iPS driver, the AWG5204, the Proteox), and what has been checked on hardware |
 | [docs/lab_pc_environment.md](docs/lab_pc_environment.md) | What to install, building a new environment and copying it to the (offline) lab PC, the iPS driver edits, setting up decs_visa for the Proteox |
-| [docs/lab_test_plan_round2.md](docs/lab_test_plan_round2.md) | The checklist for what is still to check on the real setup |
+| [docs/lab_test_plan_round3.md](docs/lab_test_plan_round3.md) | The checklist for this version on the lab PC: setting it up, the Proteox, and what is new |
+| [docs/lab_test_plan_round2.md](docs/lab_test_plan_round2.md) | The previous checklist (two items still to do: A7, E2) |
 | [docs/design.md](docs/design.md) | How the code is designed, the decisions taken, and what is planned |
-| [docs/design_acquisitions.md](docs/design_acquisitions.md) | Plan: choosing what is measured (`acquire=`), and time as an axis |
-| [docs/design_proteox.md](docs/design_proteox.md) | Plan: the fridge's temperature in measurements, as a condition and as a control (the connection is built) |
+| [docs/design_acquisitions.md](docs/design_acquisitions.md) | Choosing what is measured (`acquire=`), time as an axis, events (built), and what comes next |
+| [docs/design_proteox.md](docs/design_proteox.md) | The fridge's temperature in measurements (built), as a condition and as a control (planned) |
 | [docs/design_time_resolved.md](docs/design_time_resolved.md) | Plan: time-resolved acquisition (single-shot readout) |
 
 The details of each module are in its docstring (the text at the top of each `.py` file).
@@ -47,8 +48,8 @@ scripts/
     proteox_check.py      check the connection to the Proteox (read-only)
     examples/             measurements to copy into the queue (all checked by the tests)
     config/               the wiring model and presets, the settings, instrument addresses
-    core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up
-    engine/               the sweep engine, the pre-flight check, the confirmation screen, the queue
+    core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up, the fridge
+    engine/               the sweep engine, what is acquired, the pre-flight check, the confirmation screen, the queue
     measurements/
       instrument_helpers/   the MFLI outputs and readout, the magnet, the re-cabling check (used by the engine)
     instruments/          project drivers (the AWG5204, the Proteox)

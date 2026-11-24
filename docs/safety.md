@@ -19,8 +19,16 @@ These are built into every measurement; none of them needs setting up.
 
 - **Ctrl+C:** the first press stops the measurement and returns everything to a safe state; further presses
   are ignored until that is done. The rest of the queue is skipped.
-- **Any error** also stops the whole queue, after the same safe cleanup. If the bias can't be brought to 0 V,
-  the gate is not moved, and you are told what to check by hand.
+- **An error** stops the measurement, after the same safe cleanup. If the bias can't be brought to 0 V, the
+  gate is not moved, and you are told what to check by hand.
+  - Attended (the default), the rest of the queue is skipped.
+  - Unattended, the queue goes on with the next measurement, but only if the one that stopped left everything
+    safe: it hadn't moved anything yet, or its cleanup completed every step. If the cleanup didn't complete, or
+    a field sweep had started (the magnet is left holding), the rest of the queue is skipped.
+- **A measurement that doesn't use the MFLI** (e.g. only the fridge's temperature) leaves the bias and the gate
+  exactly as they are, and never touches the MFLI.
+- **Reading the fridge never changes it:** the Proteox code only reads, and an acquisition never moves an
+  output.
 
 ## Before anything moves
 
@@ -30,8 +38,10 @@ These are built into every measurement; none of them needs setting up.
   nearest limit (only with the bias at 0), fix it by hand, or abort.
 - If the WIRING has changed since it was last confirmed on this PC, the outputs involved are made safe before
   you touch any cable.
-- Unattended, every question gets its safe answer (which stops the queue), unless you chose another answer in
-  advance in `unattended_answers`. The code never chooses one itself.
+- Unattended, every question gets its safe answer, unless you chose another answer in advance in
+  `unattended_answers`. The code never chooses one itself. For the questions that can come up during a run,
+  the safe answer stops that measurement before anything moves, and the queue goes on.
+- Events on a time axis (e.g. a bias step at 30 s) are checked against the same limits, before anything moves.
 
 ## make_safe.py
 

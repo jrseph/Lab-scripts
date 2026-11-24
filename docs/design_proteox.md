@@ -1,9 +1,11 @@
 # Design: the Proteox (temperatures, and temperature as a control)
 
 Status (2026-11-23): **the connection is built, read-only and tested** (`scripts/instruments/proteox.py`, checked
-against a simulated decs_visa: `tests/test_proteox.py`); not yet tried on the fridge (`python proteox_check.py`).
-Using it in measurements is planned below, on the acquisitions framework of
-[design_acquisitions.md](design_acquisitions.md). Setting it up on the lab PC: [lab_pc_environment.md](lab_pc_environment.md).
+against a simulated decs_visa: `tests/test_proteox.py`), and so are **the fridge in every run's metadata and the
+temperature as an acquisition** (sections 1 and 2 below; `scripts/core/fridge.py`, `scripts/engine/acquire.py`).
+None of it has been tried on the fridge yet: [lab_test_plan_round3.md](lab_test_plan_round3.md), starting with
+`python proteox_check.py`. Sections 3 and 4 are still plans. Setting it up on the lab PC:
+[lab_pc_environment.md](lab_pc_environment.md).
 
 ## The goal
 
@@ -61,27 +63,30 @@ driven through DECS.)
   and below; 1.7). Reading the mixing chamber is the same command in both. **The DECS update comes before
   anything sets the fridge.**
 
-## Using it in measurements (planned)
+## Using it in measurements
 
-### 1. The fridge in every run's metadata
+### 1. The fridge in every run's metadata (built)
 
 At the start of each run, if the Proteox is connected, its latest mixing chamber reading is added to the metadata
 (`fridge_T_mc_start`, with `decs_version`). Nothing happens if it isn't. main.py connects it when it can (if its
 entry in `station_config.yaml` is set), and goes on without it if not.
 
-### 2. The temperature as an acquisition
+Built: main.py connects it when `read_fridge = True` (or when a measurement acquires the temperature), once for
+the whole queue, with one background reader. `read_fridge` is off by default until `proteox_check.py` has worked
+on the fridge: while connected, decs_visa holds control of DECS, so the GUI can't take it.
 
-`Temperature("T_mc")` in `acquire=` (design_acquisitions.md): `T_mc` (K) at every point, and `T_mc_time` (s, when
-that reading was taken). A missing reading is saved as NaN and counted in the metadata; the run goes on. With a
-time axis, it measures heating dynamics directly:
+### 2. The temperature as an acquisition (built)
+
+`Temperature("T_mc")` in `acquire=` (design_acquisitions.md): `T_mc` (K) at every point, and, on a time axis,
+`T_mc_time` (s, when that reading was taken, on the time axis's clock). A missing reading is saved as NaN and
+counted in the metadata; the run goes on. With a time axis, it measures heating dynamics directly:
 
 ```python
 Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=1800)], acquire=[Temperature("T_mc")])
 ```
 
-If a measurement acquires the temperature and the Proteox can't be connected when it starts: a question,
-"fridge_unavailable" (go on without it / stop), whose safe answer stops; unattended, you can choose "go on" in
-advance.
+If a measurement acquires the temperature and the Proteox can't be connected when the queue starts: a question
+at the keyboard, "fridge_unavailable" (go on without it / quit), with the other start-up questions.
 
 ### 3. The temperature condition (wait before, pause during)
 
@@ -140,9 +145,9 @@ Sweep(name="gate_trace_vs_T",
 | Step | What | Status |
 |---|---|---|
 | 1 | The instrument class, read-only: connecting, supervising decs_visa, retries and reconnects, the background reader; `proteox_check.py`; tests against a simulated decs_visa | **done**, offline |
-| 2 | Set-up on the lab PC: decs_visa's folder and `.env`, DECS in remote mode; `python proteox_check.py` | yours ([lab_pc_environment.md](lab_pc_environment.md)) |
-| 3 | The fridge in every run's metadata | after the lab checks of the current version |
-| 4 | The acquisition interface (design_acquisitions.md), then `Temperature` and the time axis | after 3 |
+| 2 | Set-up on the lab PC: decs_visa's folder and `.env`, DECS in remote mode; `python proteox_check.py` | yours ([lab_test_plan_round3.md](lab_test_plan_round3.md)) |
+| 3 | The fridge in every run's metadata | **built**, offline; to try in the lab (round 3) |
+| 4 | The acquisition interface (design_acquisitions.md), then `Temperature` and the time axis | **built**, offline; to try in the lab (round 3) |
 | 5 | The temperature condition | after 4 |
 | 6 | The DECS update; then `T_mc` (and `P_mc`) as controls | after the update |
 | 7 | Docs, and a lab test plan for all of it | with each step |

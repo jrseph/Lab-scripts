@@ -11,7 +11,8 @@
    when a smaller one would hold the signal; a lock-in frequency within 2 Hz of a 50 Hz mains harmonic; a
    time constant shorter than one period of the lock-in frequency without the sinc filter; the signal input
    at 50 Ω (it loads a current preamp). A lock-in measurement with an excitation of 0 is refused.
-2. **Only the instruments the queue needs are connected.**
+2. **Only the instruments the queue needs are connected.** The fridge (Proteox) too, if a measurement acquires
+   its temperature, or if `read_fridge = True` (see [The fridge](#the-fridge-proteox) below).
 3. **The re-cabling check:** if the WIRING differs from the one last confirmed on this PC (or there is no
    record yet), the outputs involved are brought safely to 0 V (bias first) before you touch any cable.
 4. **If the magnet is used:** its settings are applied and the switch heater is checked (read only).
@@ -20,7 +21,9 @@
    and estimated duration of each, and the total. Durations count the waits and ramps; talking to the
    instruments adds a little per point.
 6. **The queue runs**, one measurement after another. Before each, its lock-in settings are applied (the
-   bias is at 0 V and off between measurements). A summary at the end lists what completed (with the
+   bias is at 0 V and off between measurements). If a measurement stops (Ctrl+C, an error), it first returns
+   everything to a safe state; then the rest of the queue is skipped, except in an unattended run (see
+   [Unattended runs](#unattended-runs-eg-overnight)). A summary at the end lists what completed (with the
    dataset run ids), what stopped and why, and what was skipped.
 
 The console shows a few lines per measurement, each starting with the time. Every run also writes a full
@@ -47,6 +50,7 @@ Sweep(name="gate_trace",
 | `V_g` | gate voltage, in volts at the gate's auxout |
 | `field_z` | magnetic field (z), in tesla: only as the **outer** axis of a two-axis sweep |
 | `pulse.<setting>` | a setting of the measurement's pulse, e.g. `pulse.high` (see [pulses.md](pulses.md)) |
+| `time` | time, in s: an axis only, `Axis(control="time", every=1.0, duration=600)` (see [Against time](#against-time)) |
 
 Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section.
 
@@ -60,6 +64,8 @@ Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section.
 | `zigzag=True` | on the inner axis: every other line backwards (faster; hysteresis shows as stripes) |
 | `pause`, `first_wait` | on the field axis: seconds to wait after every field step / after the first ramp |
 | `pulse="square"` | play a pulse from `pulses` on the gate during this measurement (see [pulses.md](pulses.md)) |
+| `acquire=[...]` | what is read at each point (see [What is acquired](#what-is-acquired)); left out: the lock-in, as always |
+| `events=[At(30.0, set={"V_sd": 50e-6})]` | on a time axis: change a held control at a given time (see [Against time](#against-time)) |
 
 The bias always ends at 0 V with its output off; `end` must say where the gate (and the field) are left.
 Examples of every kind of measurement, to copy into the queue, are in `scripts/examples/`:
@@ -70,9 +76,82 @@ Examples of every kind of measurement, to copy into the queue, are in `scripts/e
 | `maps.py` | charge stability (also zigzag), a current map then a dI/dV map, a loop over excitation amplitudes |
 | `magnet.py` | gate traces and IV sweeps against field |
 | `pulses.py` | a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and map, sweeping a pulse's height or frequency |
+| `against_time.py` | the fridge's temperature against time, the current against time, a bias step at a given time (Joule heating), a gate trace every 10 minutes |
 
 The tests check that every example passes the pre-flight check with main.py's settings, so they are valid as
 written.
+
+## What is acquired
+
+Each measurement reads, at every point, what is in its `acquire` list (written in `scripts/engine/acquire.py`):
+
+| Acquisition | What is saved at each point | Instrument |
+|---|---|---|
+| `Demod()` | `I` (DC) or `dIdV` (lock-in), `demod_X`, `demod_Y`, `demod_R`, `demod_phase`, from one sample | MFLI |
+| `Temperature("T_mc")` | `T_mc` (K): the mixing chamber, as last read in the background (once a second); on a time axis also `T_mc_time` | Proteox |
+
+Leaving `acquire` out means `[Demod()]`: exactly what every measurement has always saved. So
+`acquire=[Demod(), Temperature("T_mc")]` adds the fridge's temperature to a lock-in measurement, and
+`acquire_always = [Temperature("T_mc")]` in main.py adds it to every measurement in the queue.
+
+- A point never waits for the fridge: it takes the latest reading. If there has been none in the last 30 s (or
+  the fridge isn't connected), that point gets `NaN` (plottr leaves a gap), the number of such points goes in
+  the metadata (`T_mc_missing`), and the measurement goes on. An error from the lock-in, as always, stops the
+  measurement.
+- A measurement that uses neither `V_sd` nor `V_g` (nor a pulse), and doesn't acquire `Demod()`, doesn't use the
+  MFLI at all: the bias and the gate are left **exactly as they are**, and it doesn't say anything about them.
+  For example the fridge's temperature for 30 minutes:
+
+  ```python
+  Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=1800)], acquire=[Temperature("T_mc")])
+  ```
+
+## Against time
+
+`Axis(control="time", every=1.0, duration=600)`: a point every `every` seconds, at 0, `every`, 2 × `every`,
+... up to `duration`, counted from when the axis starts.
+
+- Nothing is set along a time axis, so there is no settling wait between its points (the usual 4 × settling
+  still comes first, when the axis starts). Each point is read at its time.
+- What is saved as `time` is when each point was **really** read. If an instrument was slow, that point is
+  saved at its real time, the next comes as soon as it can (no burst of catch-up points), and the number of late
+  points goes in the metadata (`time_points_late`). The clock time the axis started is `time_axis_started`.
+- It can be the only axis; the **inner** one (e.g. `axes=[Axis(control="V_g", ...), Axis(control="time", ...)]`:
+  a trace against time at each gate voltage, each starting at t = 0); or the **outer** one (the inner sweep
+  repeated every `every` seconds, e.g. a gate trace every 10 minutes; if a line takes longer than `every`, the
+  next starts straight away).
+- The pre-flight check warns if `every` is shorter than the lock-in's settling (neighbouring points aren't
+  independent) or than the fridge's 1 s readings (they repeat).
+
+**Events**, with time as the only axis, change a held control at a given time:
+
+```python
+Sweep(name="joule_heating", axes=[Axis(control="time", every=0.2, duration=600)],
+      hold={"V_g": 2.85, "V_sd": 0.0}, end={"V_g": 2.85},
+      events=[At(30.0, set={"V_sd": 1e-3}), At(300.0, set={"V_sd": 0.0})],
+      acquire=[Demod(), Temperature("T_mc")])
+```
+
+- `V_sd` and `V_g` can be changed this way, each by its usual ramp. The control must be in `hold` (its value
+  before the first event), and every event's value is checked against the limits before anything moves.
+- An event due at the time of a point happens just before that point is read.
+- The control is then saved at every point (a `V_sd` column, as set), and each event's actual start and end
+  times go in the metadata (`event_1_started_s`, `event_1_done_s`, ...).
+
+## The fridge (Proteox)
+
+The Proteox is read through decs_visa, read-only (setting it up: [lab_pc_environment.md](lab_pc_environment.md);
+check it with `python proteox_check.py`).
+
+- It is connected when the queue has a measurement that acquires `Temperature(...)`. If it can't be connected
+  then, you are asked at the start whether to go on without it (the temperature is then `NaN`) or quit.
+- With `read_fridge = True` in main.py it is also connected for every queue, when it can be (never required:
+  if it can't, the queue runs without it). Each run's metadata then gets `fridge_T_mc_start` (the mixing chamber
+  when the run started) and `decs_version`.
+- While it is connected, decs_visa holds control of DECS, so the DECS GUI can't take control until the queue
+  ends (decs_visa is stopped at the end).
+- One reading a second, in the background, for the whole queue. If the connection drops, it reconnects by itself
+  (within limits: `docs/design_proteox.md`); in the meantime the temperature is `NaN`.
 
 ## Lock-in settings per measurement
 
@@ -98,12 +177,34 @@ converted to a differential conductance using the excitation amplitude at the de
 
 ## Unattended runs (e.g. overnight)
 
-Set `unattended = True` in main.py. Once the queue has started, no question waits for the keyboard: each gets
-its **safe** answer, which stops the queue, and this is logged. While setting up, **you** can choose other
-answers in advance with `unattended_answers`, e.g. `{"gate_outside_limits": "r"}` (ramp a gate that is outside
-its limits to the nearest limit, only ever with the bias at 0). They are checked before anything starts and
-shown on the confirmation screen; the code never picks them itself. The start-up questions (re-cabling,
-switch heater, the confirmation screen) are still asked at the keyboard, before the queue starts.
+Set `unattended = True` in main.py. Two things change once the queue has started.
+
+**No question waits for the keyboard.** Each gets its **safe** answer, and this is logged. For the questions
+that can come up during a run (a gate found outside its limits, an auxout in demodulator mode), the safe answer
+is "abort": that measurement stops before anything has moved, and the queue goes on with the next. While
+setting up, **you** can choose other answers in advance with `unattended_answers`, e.g.
+`{"gate_outside_limits": "r"}` (ramp a gate that is outside its limits to the nearest limit, only ever with the
+bias at 0). They are checked before anything starts and shown on the confirmation screen; the code never picks
+them itself. The start-up questions (re-cabling, switch heater, the fridge, the confirmation screen) are still
+asked at the keyboard, before the queue starts.
+
+**A measurement that stops doesn't stop the queue**, if everything was left safe. When a measurement stops (e.g.
+an instrument stops answering, or a question's safe answer), it first returns everything to a safe state as
+always. Then:
+
+| What happened | The queue |
+|---|---|
+| it stopped before anything moved, or its cleanup completed every step (bias at 0 V and off, the AWG output off, the gate at its end value) | goes on with the next measurement |
+| its cleanup did **not** complete (something may not be in its safe state) | stops: the rest are skipped; check the instruments by hand |
+| it was a field sweep that had started (the magnet is left HOLDING where it got to) | stops: the rest are skipped |
+| Ctrl+C | stops: the rest are skipped |
+
+The summary at the end, and the log file, say which measurements stopped and why. (Attended, the default, any
+error stops the whole queue: you are there to decide what to do next.)
+
+So far nothing reconnects to the MFLI, the AWG or the iPS by itself: if one of them is lost for good, each later
+measurement that needs it stops at once in the same way, and the summary shows it. (The Proteox does reconnect
+by itself.)
 
 For overnight runs, set the PC's power plan so it never sleeps, and make sure Windows won't restart for
 updates.
@@ -111,8 +212,8 @@ updates.
 ## Viewing the data
 
 Open plottr-inspectr, load the database (`database_path` in main.py) and set a refresh interval above 0 s
-for live plotting. Each dataset's metadata (every setting, the wiring, sweep ranges, pulses,
-`extra_metadata`...) is shown in plottr-inspectr. It can also be seen with an SQLite browser (each metadata
+for live plotting. Each dataset's metadata (every setting, the wiring, sweep ranges, pulses, the fridge's
+temperature when it was connected, `extra_metadata`...) is shown in plottr-inspectr. It can also be seen with an SQLite browser (each metadata
 key is a column of the `runs` table, so it can be used for filtering) or loaded in Python with
 `dataset.metadata`.
 

@@ -1,5 +1,9 @@
 # Lab test plan, round 2: what is still to check on the real setup
 
+**Status (2026-11-23):** done, except **A7** and **E2** (and the optional E3, E4; F isn't needed for now). The
+results are summarised in [hardware_notes.md](hardware_notes.md). The next round, with the newest version:
+[lab_test_plan_round3.md](lab_test_plan_round3.md).
+
 This round covers everything not yet checked on hardware:
 
 | Part | What | Needs | Time |

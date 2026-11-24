@@ -1,8 +1,12 @@
 # Design: acquisitions, and time as an axis
 
-Status: a plan for review (2026-11-23). Nothing here is built. It completes block 2 of [design.md](design.md)
-("Acquisition: anything that returns data"), planned from the start. The time-resolved plan
-([design_time_resolved.md](design_time_resolved.md)) and the Proteox plan ([design_proteox.md](design_proteox.md))
+Status (2026-11-23): **build steps 1 to 3 are built**, with events (`scripts/engine/acquire.py`,
+`scripts/engine/sweep.py`, `scripts/core/fridge.py`; tested offline: `tests/test_acquisitions.py`, and the
+default is still identical to the original scripts: `tests/test_engine_matches_old_scripts.py`). Not yet tried in
+the lab: [lab_test_plan_round3.md](lab_test_plan_round3.md). How to use it: [running_measurements.md](running_measurements.md).
+Where the build differs from the plan below, it says so ("Built:"). This completes block 2 of
+[design.md](design.md) ("Acquisition: anything that returns data"), planned from the start. The time-resolved
+plan ([design_time_resolved.md](design_time_resolved.md)) and the Proteox plan ([design_proteox.md](design_proteox.md))
 both build on it.
 
 ## Where things stand
@@ -61,6 +65,9 @@ The lock-in's settings stay where they are (`lockin`, the presets, `lockin=` per
 Each is a small pydantic model (like `Sweep` and the pulse shapes), so it is checked as soon as it is written,
 saved in the metadata, and a GUI can make a form from it later.
 
+Built: `Demod()` (demodulator 0 only, so far) and `Temperature("T_mc")`. `T_mc_time` is on the time axis's
+clock (the same zero as the `time` column), so `time - T_mc_time` is the reading's age.
+
 ## The interface
 
 Every acquisition has the same few parts. The engine only ever uses these:
@@ -82,6 +89,11 @@ Every acquisition has the same few parts. The engine only ever uses these:
 acquisitions, arms each, then reads each **in the order written**, and saves one row. With `Demod` first,
 its demodulator sample is taken at the same moment as today.
 
+Built, more simply: each acquisition has `instruments`, `describe()` and `start(...)`, which returns its reading
+object for that measurement, with `settle_s`, `parameters`, `read()`, `metadata()` and `end_metadata()` (e.g.
+`T_mc_missing`). The checks stay in the pre-flight check (`engine/preflight.py`), as for the controls. `arm()` and
+`finish()` come with `TimeTraces`, the first acquisition that needs them.
+
 **Rules that keep it safe:**
 - **An acquisition only reads.** It may arm a trigger or configure its own readout, never move an output. So the
   safe order of gate, pulse and bias (safety.md) is untouched by anything here.
@@ -101,6 +113,8 @@ an acquisition. It stays as it is; it would move into the field control if the c
 
 `Axis(control="time", every=1.0, duration=1800)`: a point every `every` seconds, for `duration` seconds (or
 `points=N` instead of `duration`). Setting it means waiting until that moment.
+
+Built: `every` and `duration` only (one way to write it); the points are at 0, `every`, ... up to `duration`.
 
 - **What is saved as the axis is the real elapsed time** at each reading (s, from the start of that axis), not
   the planned one, so a late point is plotted where it really happened. The clock time of the start is in the
@@ -144,19 +158,26 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
 - If a measurement acquires the temperature and the Proteox can't be connected when it starts: a question,
   "fridge_unavailable": go on without it (NaN) or stop. Its safe answer stops; unattended, you can choose "go on"
   in advance in `unattended_answers`, as for the other questions.
+
+  Built: the Proteox is connected once, at the start of the queue (one background reader for all of it), so the
+  question is asked then, at the keyboard, with the other start-up questions. If the connection drops later, the
+  reader reconnects by itself; meanwhile the temperature is NaN. The metadata (`fridge_T_mc_start`,
+  `decs_version`) needs the Proteox connected: a measurement acquiring the temperature, or `read_fridge = True`
+  in main.py (off by default until `proteox_check.py` has been run on the fridge, because decs_visa holds control
+  of DECS while connected).
 - The temperature condition (wait for base, pause on a spike) and `T_mc` as a control are in
   [design_proteox.md](design_proteox.md).
 
-## Build steps (each a reviewed diff, after the lab checks on the current version)
+## Build steps
 
 1. **The interface, with `Demod` as the only acquisition.** `acquire=` on `Sweep` (default
-   `[Demod()]`), `acquire_always` in main.py. Proven identical: every existing test passes unchanged.
+   `[Demod()]`), `acquire_always` in main.py. Proven identical: every existing test passes unchanged. **Built.**
 2. **The time axis**, and measurements that use no MFLI output (the bias and gate left as they are, the MFLI not
-   connected).
+   connected). **Built**, with events (decision 2 below).
 3. **`Temperature`**, the Proteox connected when a measurement needs it, and the fridge temperature in every
-   run's metadata (attempted, never required).
-4. **The temperature condition** (design_proteox.md).
-5. **`TimeTraces`** (design_time_resolved.md), after its bench measurements on the MFLI.
+   run's metadata (attempted, never required). **Built.**
+4. **The temperature condition** (design_proteox.md). To do.
+5. **`TimeTraces`** (design_time_resolved.md), after its bench measurements on the MFLI. To do.
 
 ## Proposed for later (not yet agreed)
 
@@ -187,6 +208,9 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
    An event changes a control by the usual rules (the bias by its ramp steps, with its output already on at
    0 V; checked against the limits before anything moves). The control's value is saved at every point, so the
    step is in the data, and each event's actual start and end times go in the metadata.
+
+   Built as sketched: `V_sd` and `V_g`, with time as the only axis; the control must be in `hold`; an event due
+   at the time of a point happens just before that point is read. `P_mc` follows the DECS update.
 3. **`T_mc_time`**: only on a time axis (where a reading's own time matters next to the point's); otherwise left
    out.
 4. **Names:** say that it is demodulator data, since the lock-in also has aux inputs, scopes and so on:

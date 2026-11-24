@@ -43,6 +43,30 @@ The code compensates the bias tee's sag and the line's overall gain. The cable's
 ringing on a nanosecond scale) is predicted, for the preview, but not corrected. A measured cable's phase isn't
 used: the minimum phase of its gain is (`scripts/pulses/lines.py` explains why).
 
+**Which pad to bond a pulsed gate to (QBoard-II).** Each bias tee on the board has two bonding pads (the QBoard-II
+manual, sections 4.2 and 5.1):
+
+```
+                     ┌───────────────────── RF pad (red, "fast pad")
+AWG coax ──22 nF─────┤
+                     └──50 kΩ──┐
+                               │
+DC line (filtered) ────────────┴───────── DC pad (orange)
+```
+
+- **Bond the gate to the RF pad.** It gets the DC (through the 50 kΩ) and the pulses (through the 22 nF). The
+  gate draws almost no current, so the only path that drains the 22 nF is the 50 kΩ to the DC line: the pulses
+  are high-passed with τ = 50 kΩ × 22 nF = 1.1 ms (`"tee_tau": 1.1e-3`, which the code corrects for).
+- **Not to the DC pad.** There the pulse has to go through the 50 kΩ to a DC line that the board's RC filter
+  (1.2 kΩ, 1 nF) holds close to ground: only about 2 % of it reaches the gate, less above about 130 kHz. The
+  code doesn't model that. (The DC itself is fine on either pad.)
+- When the RF pad is used, its DC pad can't be used as an independent DC line: both carry the same DC.
+- The 50 kΩ can be removed on the main board (then the RF pad is AC-only, and no DC reaches the gate): with V_g
+  moving your Coulomb peaks, it is there. A check out of the fridge: about 50 kΩ between the DC pad and its RF pad.
+- A 50 Ω load on the RF pad (e.g. reflectometry) would drain the 22 nF through 50 Ω instead: τ ≈ 1 µs, fine
+  for RF but not for slow pulses.
+- The peak split (Part E of the lab plan) checks it all: a square of height V splits a Coulomb peak by about V.
+
 All AWG voltages are into 50 Ω, as the AWG defines them.
 
 ## The DC shift

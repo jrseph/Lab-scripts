@@ -3,12 +3,14 @@
 Status (2026-11-23): written as a plan on 2026-11-16; most of it is now built: the engine with the lock-in
 acquisition, the magnet, the queue, the pre-flight check and confirmation screen, and AWG pulses (a pulse per
 measurement, and its settings as controls), all checked on hardware except where
-[hardware_notes.md](hardware_notes.md) says otherwise. Still to come, each with its own plan:
+[hardware_notes.md](hardware_notes.md) says otherwise. Since then, built and tested offline, to be tried in the
+lab (round 3): what is acquired (`acquire=`), time as an axis with events, and the fridge's temperature. Still to
+come, each with its own plan:
 
 | Plan | What |
 |---|---|
-| [design_acquisitions.md](design_acquisitions.md) | choosing what is measured (`acquire=`), and time as an axis: the next step for the engine |
-| [design_proteox.md](design_proteox.md) | the fridge: its temperature in the metadata, as a measured quantity, as a condition and as a control (the connection is built) |
+| [design_acquisitions.md](design_acquisitions.md) | what is measured (`acquire=`), time as an axis, events: built; time traces next |
+| [design_proteox.md](design_proteox.md) | the fridge: its temperature in the metadata and as a measured quantity (built), as a condition and as a control (planned) |
 | [design_time_resolved.md](design_time_resolved.md) | single-shot readout: triggered time traces |
 
 Later: more named outputs and virtual gates, a GUI.
@@ -142,8 +144,8 @@ split_vs_height = Sweep(
 )
 ```
 
-Planned, not built: a choice of what is acquired (`acquire=[Demod(), Temperature("T_mc")]`, default the
-lock-in point as now), and time as an axis (`Axis(control="time", every=1.0, duration=1800)`). The design:
+Built since: a choice of what is acquired (`acquire=[Demod(), Temperature("T_mc")]`, default the lock-in point
+as before), and time as an axis (`Axis(control="time", every=1.0, duration=1800)`), with events. The design:
 [design_acquisitions.md](design_acquisitions.md).
 
 ## What the engine does, in order
@@ -161,7 +163,8 @@ lock-in point as now), and time as an axis (`Axis(control="time", every=1.0, dur
 8. Cleans up in the safe order, whether the run finished, failed or was stopped with Ctrl+C.
 
 All current rules carry over unchanged: a second Ctrl+C during cleanup is ignored, any error
-stops the whole run, and a failed cleanup stops the run.
+stops the whole run, and a failed cleanup stops the run. (Since 2026-11-23, an unattended queue goes on with
+the next measurement after one stops, if it left everything safe: engine/queue.py.)
 
 ## How this leads to a GUI
 
@@ -177,7 +180,7 @@ Four choices now make a GUI a thin layer later rather than a rewrite:
    ("gate is outside its limits: ramp, fix by hand or abort?") go through one "ask the user"
    interface. The console version uses the keyboard; a GUI version shows a dialog. (Done for
    questions: `core/ask.py`. Every question has an id, its options and a safe answer; unattended,
-   it gets an answer set in advance or its safe one, which stops the run.)
+   it gets an answer set in advance or its safe one, which stops that measurement.)
 4. **Stopping is one path.** A GUI Stop button triggers the same route as Ctrl+C, so the
    cleanup is identical.
 
@@ -201,15 +204,16 @@ scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the ma
 1. Bias-tee compensation, tested against a simulated tee. No hardware needed. (Done.)
 2. Engine, with the lock-in acquisition. Port the gate trace and prove it sends identical commands
    and saves identical data. (Done; checked on hardware, November 2026.)
-3. Port the other measurements one at a time, each proven identical. (Done; the magnet still to be
-   checked on hardware.)
+3. Port the other measurements one at a time, each proven identical. (Done; checked on hardware, including
+   the magnet.)
 4. AWG pulses: shapes, the line and its compensation, the preview, a pulse played during a measurement,
    and its settings as controls. (Done; checked on the bench, round 2. The device checks are part E of the
    lab test plan.)
 5. Queue. (Done.)
 6. The Proteox connection, read-only (done, offline: `instruments/proteox.py`).
 7. Acquisitions and the time axis (design_acquisitions.md); then the fridge in measurements
-   (design_proteox.md) and time-resolved traces (design_time_resolved.md).
+   (design_proteox.md) and time-resolved traces (design_time_resolved.md). (Acquisitions, the time axis with
+   events, and the fridge's temperature: done, offline; to try in the lab, round 3. Time traces: to do.)
 8. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates. GUI later.
 
 ## Decisions (agreed 2026-11-16)

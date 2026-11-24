@@ -114,6 +114,8 @@ port. `instruments/proteox.py` starts it when needed and stops it at the end. To
    reads the mixing chamber temperature a few times and in the background, stops decs_visa, and prints a
    summary. If it fails, the summary says why, and decs_visa's own log (`decs_visa.log` in its `src` folder)
    has the details.
+6. **Then, in main.py**, `read_fridge = True` puts the mixing chamber temperature in every run's metadata, and
+   `Temperature("T_mc")` can be acquired (docs/running_measurements.md, "The fridge").
 
 decs_visa's own messages, and what they mean (from its README):
 

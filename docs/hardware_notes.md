@@ -60,6 +60,12 @@ Found on the bench (round 2), and handled in `awg5204.py`:
   the channel's output was switched off, the run stops.
 - The channel offset (`SOURce:VOLTage:OFFSet`) only applies on the DC Amplified path, not DC High BW.
 
+### The sample board (QBoard-II): bond a pulsed gate to the RF pad
+
+Each bias tee has an RF ("fast") pad and a DC pad. A gate that gets pulses goes on the **RF pad**: it carries the
+DC (through the 50 kΩ) and the pulses (through the 22 nF). On the DC pad only about 2 % of a pulse arrives. The
+details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gate to".
+
 ## Checked on hardware (November 2026, dummy device)
 
 - The sweep engine and the new main.py: DC I = V/R, lock-in dI/dV = 1/R, the queue and per-measurement
@@ -72,17 +78,23 @@ Found on the bench (round 2), and handled in `awg5204.py`:
 - Round 2 ([lab_test_plan_round2.md](lab_test_plan_round2.md)):
   - Part A (the fixes after round 1, the console and log file): checked, and its findings fixed, except A7
     (`aux_dc_add` with the sigout on), still to do.
-  - Part B, the magnet: the switch-heater check works with the lab PC's older driver. The rest: to confirm.
+  - Part B, the magnet: all of it (B1 to B5), with the lab PC's older driver.
   - Part C, pulses on the bench: checked, then fixed for what it found: the AWG's fixed 2.5 GSa/s, slow mode
-    switches, the channel amplitude from 25 mVpp, and the function generator's limits (0 Vpp, 25 kHz).
+    switches, the channel amplitude from 25 mVpp, and the function generator's limits (0 Vpp, 25 kHz). After
+    the fixes: a function-generator sweep of `vpp` from 0 works.
+  - Part D, a long unattended run: completed with no errors (its run times against the estimates: to compare).
+  - Part E, pulses on a cold device: E1, the peak split, as expected (a square of height V splits a Coulomb peak
+    by V: the line's attenuation, the open end's ×2 and the bonding are right).
+  - Part F (`aux_dc_external`): not needed for now.
 
 ## Still to be checked on hardware
 
-- Part D, a long unattended run (under way, November 2026), and Parts E (pulses on a cold device: that a square
-  of height V splits a Coulomb peak by V, which checks the open-end assumption in `pulses/lines.py`) and F.
-- The fixes after Part C, on the bench: the amplitude for small pulses, a function-generator sweep of `vpp`
-  from 0.
-- The Proteox: `python proteox_check.py` (read-only), once decs_visa is set up (lab_pc_environment.md).
+- Round 2: A7 (`aux_dc_add` with the sigout on), E2 (`dc_shift`); optionally E3, E4; a small-amplitude pulse in
+  AWG mode on the bench.
+- Round 3 ([lab_test_plan_round3.md](lab_test_plan_round3.md)): this version on the lab PC, the Proteox
+  (`python proteox_check.py`, read-only), and what is new since round 2: unattended queues that go on after a
+  measurement stops, the time axis and events, and the fridge's temperature in measurements.
+
 (`main_classic.py` and the original scripts in `measurements/` were removed on 2026-11-23: the MFLI side of the
 engine is trusted. What they did is recorded in `scripts/tests/recordings/`, and the engine is still compared
 with it.)
