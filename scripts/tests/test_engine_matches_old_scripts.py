@@ -90,7 +90,7 @@ ALLOWED = {"added": {"V_g_hysteretic", "V_sd_hysteretic", "V_sd_zigzag", "V_g_zi
 
 
 def fixed_config(freq: float) -> UserConfig:
-    """The same settings every time (independent of config/last_config.yaml)."""
+    """The same lock-in and magnet settings every time."""
     mfli = MFLIConfig.get_defaults()
     mfli.oscillator.frequency = freq
     mfli.sigout.amplitude_device = 30e-6     # V at the device

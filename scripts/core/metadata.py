@@ -46,21 +46,6 @@ def format_metadata(metadata: dict) -> str:
     return "\n".join(lines)
 
 
-def print_metadata(metadata: dict) -> None:
-    """Print the metadata to the console, one entry per line. Long entries (the config JSON) are summarised.
-    (Used by the original scripts in measurements/; the sweep engine writes it to the log file instead.)"""
-    print("\nMetadata:\n")
-    for key, value in metadata.items():
-        if value is None:
-            print(f"    {key}: None (not stored)")
-            continue
-        value = clean_value(value)
-        if isinstance(value, str) and len(value) > 120:
-            value = f"<stored in the dataset, {len(value)} characters>"
-        print(f"    {key}: {value}")
-    print()
-
-
 def sweep_metadata(name: str, values) -> dict:
     """Min, max and number of points of a swept axis, e.g. sweep_metadata("V_g", gate_array)."""
     values = np.asarray(values, dtype=float)

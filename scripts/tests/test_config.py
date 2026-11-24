@@ -1,28 +1,21 @@
 """
-Settings and wiring: the WIRING section's checks, the preamp sensitivity, the lock-in prompts, saved config
-files from older versions, floating inputs, and how metadata is stored. No instruments needed.
+Settings and wiring: the WIRING section's checks, the preamp sensitivity, the default settings, floating
+inputs, and how metadata is stored. No instruments needed.
 
 Run from the scripts folder:      python tests/test_config.py
 """
 
-import io
-import os
 import sqlite3
-import tempfile
-from contextlib import redirect_stdout
-
-import yaml
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import fixed_config, keyboard, refused, run_tests, temporary_experiment
+from helpers import fixed_config, refused, run_tests, temporary_experiment
 
 from qcodes.dataset import load_by_id, new_data_set  # noqa: E402
 
-from config.mfli_config import MFLIConfig, build_mfli_config  # noqa: E402
-from config.user_config import UserConfig, load_config  # noqa: E402
+from config.mfli_config import MFLIConfig  # noqa: E402
 from config.wiring import resolve_wiring  # noqa: E402
 import config.wiring_state as ws  # noqa: E402
-from core.metadata import add_metadata, print_metadata  # noqa: E402
+from core.metadata import add_metadata, format_metadata  # noqa: E402
 from core.setup_mfli import apply_input_float  # noqa: E402
 from measurements.instrument_helpers.mfli import MFLIReadout  # noqa: E402
 from fake_mfli import FakeMFLI  # noqa: E402
@@ -74,42 +67,10 @@ def test_preamp_sensitivity():
     assert ws.same_cabling(a, b), "a preamp gain change is not a re-cable"
 
 
-# ---------------------------------------------------------------- the lock-in prompts and saved files
-
-def test_lockin_prompts_check_the_amplitude_against_the_wiring():
-    """30 mV at the device is 30 V at the sigout through /1000: refused and asked again; 30 uV accepted."""
-    wiring = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
-    with keyboard("", "", "", "0.03", "3e-5", *[""] * 40) as (prompts, printed):
-        cfg = build_mfli_config(fixed_config().mfli, wiring=wiring)
-    assert cfg.sigout.amplitude_device == 3e-5
-    assert any("exceeds the sigout range" in line for line in printed), "the refusal should say why"
-    assert not any("divider" in p.lower() for p in prompts), "the divider comes from the wiring, not a prompt"
-
-
-def test_add_mode_shows_the_reduced_maximum_bias():
-    wiring = resolve_wiring({"V_sd": "aux2+add", "V_ac": "sigout", "V_g": "aux3"}, {"sigout": 1000}, 1e-7)
-    start = fixed_config(79.0).mfli
-    start.sigout.amplitude_device = 1e-3                                   # 1 Vpk at the sigout
-    with keyboard(*[""] * 40) as (_, printed):
-        build_mfli_config(start, wiring=wiring)
-    line = next(l for l in printed if "Max DC bias" in l)
-    assert "±0.009 V" in line, line                                        # (10 V - 1 V) / 1000
-
-
-def test_older_saved_files_still_load():
-    """Entries that have moved to main.py (divider, amp_sensitivity) are ignored in an old last_config.yaml."""
-    data = UserConfig(mfli=MFLIConfig.get_defaults()).model_dump()
-    data["mfli"]["sigout"]["divider"] = 1000.0
-    data["mfli"]["sigin"]["amp_sensitivity"] = 1e-9
-    path = os.path.join(tempfile.mkdtemp(), "old_last_config.yaml")
-    with open(path, "w") as f:
-        yaml.safe_dump(data, f)
-    loaded = load_config(path)
-    assert loaded.mfli is not None and not hasattr(loaded.mfli.sigout, "divider")
-
+# ---------------------------------------------------------------- the default settings
 
 def test_default_settings_fit_the_standard_wiring():
-    """A fresh install (no last_config.yaml) must be able to run with the standard 1000:1 divider."""
+    """The default lock-in settings (used by the tests) fit the standard 1000:1 divider."""
     defaults = MFLIConfig.get_defaults()
     defaults.sigout.check_amplitude_fits(resolve_wiring("standard", {"sigout": 1000}, 1e-7).divider("V_ac"))
 
@@ -175,10 +136,7 @@ def test_metadata_none_is_not_stored_numbers_are():
     db = exp.path_to_db
     hits = sqlite3.connect(db).execute("select run_id from runs where field > 0.1").fetchall()
     assert hits == [(second.run_id,)], f"filtering on field should find only the real value: {hits}"
-    shown = io.StringIO()
-    with redirect_stdout(shown):
-        print_metadata({"field": None})
-    assert "field: None (not stored)" in shown.getvalue()
+    assert "field: None (not stored)" in format_metadata({"field": None})
 
 
 if __name__ == "__main__":

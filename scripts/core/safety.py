@@ -39,6 +39,13 @@ run_cleanup:
   - finishes with a summary of anything that was NOT completed, so you know what to check by hand.
 
 A step is either (description, action) or (description, action, on_interrupt).
+
+Whether a measurement LEFT EVERYTHING SAFE, however it ended (for a queue that goes on after a measurement
+stops, engine/queue.py):
+    mark_moving()     the measurement calls this just before it first moves anything (the start of its `try`)
+    left_safe()       afterwards: True if it never started moving anything, or its cleanup ran and completed
+                      every step
+    moved()           afterwards: True if it had started moving things
 """
 
 import logging
@@ -64,7 +71,31 @@ def _say(message: str) -> None:
 
 # "pressed": set by every handler below whenever Ctrl+C is pressed, including presses that are ignored.
 # "cleanup_not_done": steps that run_cleanup could not complete during the current run().
-_ctrl_c = {"pressed": False, "cleanup_not_done": []}
+# "moved": the current run() has started moving things (mark_moving). "cleanup_ran": its run_cleanup has finished.
+_ctrl_c = {"pressed": False, "cleanup_not_done": [], "moved": False, "cleanup_ran": False}
+
+
+def reset_run_record() -> None:
+    """Forget the last measurement's record (a queue calls this before each measurement; so does ctrl_c_guard)."""
+    _ctrl_c.update(pressed=False, cleanup_not_done=[], moved=False, cleanup_ran=False)
+
+
+def mark_moving() -> None:
+    """A measurement calls this just before it first moves anything (the start of its `try`)."""
+    _ctrl_c["moved"] = True
+
+
+def moved() -> bool:
+    """Whether the last measurement had started moving things."""
+    return _ctrl_c["moved"]
+
+
+def left_safe() -> bool:
+    """After a measurement, however it ended: True if it never started moving anything, or if its cleanup ran and
+    completed every step (a step stopped with Ctrl+C counts as completed: Ctrl+C stops the run anyway)."""
+    if not _ctrl_c["moved"]:
+        return True
+    return _ctrl_c["cleanup_ran"] and not _ctrl_c["cleanup_not_done"]
 
 
 class ctrl_c_guard(ContextDecorator):
@@ -77,8 +108,7 @@ class ctrl_c_guard(ContextDecorator):
     def __enter__(self):
         self._previous = signal.getsignal(signal.SIGINT)
         self._stopping = False
-        _ctrl_c["pressed"] = False
-        _ctrl_c["cleanup_not_done"] = []
+        reset_run_record()
         signal.signal(signal.SIGINT, self._handler)
         return self
 
@@ -169,6 +199,7 @@ def run_cleanup(steps: Sequence[Step]) -> list[str]:
                 # Only genuine failures count here; a step you stopped with Ctrl+C is deliberate
                 _ctrl_c["cleanup_not_done"].append(f"{description} (failed: {e})")
 
+    _ctrl_c["cleanup_ran"] = True
     if not_done:
         logging.error("Cleanup finished, but these steps were NOT completed - please check them by hand:\n    "
                       + "\n    ".join(not_done))

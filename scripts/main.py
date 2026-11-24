@@ -6,11 +6,11 @@ Everything is set in this file (there are no start-up prompts). When run, it:
   1. checks every queued measurement (limits, settings, durations) before connecting anything;
   2. connects only the instruments needed, checks the cables match the WIRING, and shows ONE
      confirmation screen: press Enter to start;
-  3. runs the measurements in order, each with its own lock-in settings. Ctrl+C or any error stops the
-     whole queue, after the running measurement has returned everything to a safe state.
+  3. runs the measurements in order, each with its own lock-in settings. Ctrl+C stops the whole queue, after
+     the running measurement has returned everything to a safe state. So does any error, unless the queue is
+     unattended: then it goes on with the next measurement, if everything was left safe.
 
-The original version (prompts, config/last_config.yaml, the scripts in measurements/) is main_classic.py,
-kept until the sweep engine has been checked on hardware. How to use all this: README.md and docs/ (one folder up).
+How to use all this: README.md and docs/ (one folder up).
 """
 
 import logging
@@ -19,7 +19,8 @@ import sys
 import numpy as np
 
 from core.utils import lin, log, symmetric_sweep
-from engine.sweep import Axis, Sweep
+from engine.acquire import Demod, Temperature
+from engine.sweep import At, Axis, Sweep
 from pulses.shapes import FGen, Levels, ThreeLevel, TwoLevel
 
 
@@ -103,6 +104,12 @@ device_limits = {
     "V_g": (-6.0, 6.0),            # V at the gate's auxout. SET FOR YOUR DEVICE (e.g. dielectric breaks down ~8 V -> 6 V)
 }
 
+# The fridge (Proteox), read-only, through decs_visa (set it up first: docs/lab_pc_environment.md, then
+# python proteox_check.py). True: connected at the start if it can be (never required), and its mixing chamber
+# temperature goes in every run's metadata. While it is connected, decs_visa holds control of DECS, so the DECS
+# GUI can't take control until the queue ends. It is connected anyway if a measurement acquires Temperature(...).
+read_fridge = False
+
 
 # ============================== LOCK-IN SETTINGS ==============================
 # Every lock-in setting. The first measurement uses these; every later one uses the same as the one before,
@@ -170,11 +177,18 @@ pulses = {
 # ============================== THE QUEUE ==============================
 # The measurements to run, in order. Copy examples from examples/ (listed below). Values: V_sd in volts AT THE DEVICE, V_g in
 # volts at the gate's auxout, field_z in tesla. Two axes are [outer, inner].
-unattended = False     # True: once started, no question waits for the keyboard (safe answers, logged)
+unattended = False     # True: once started, no question waits for the keyboard (safe answers, logged), and a
+                       # measurement that stops (e.g. an instrument stops answering) doesn't stop the queue: the
+                       # next one starts, if everything was left safe (docs/running_measurements.md)
 # Unattended only: answers YOU choose now for questions that may come up while nobody is there. Anything not
-# listed gets its safe answer, which stops the queue. E.g. {"gate_outside_limits": "r"}: if a gate is found
-# outside its limits, ramp it to the nearest limit (only ever with the bias at 0). Question ids: core/ask.py.
+# listed gets its safe answer: that measurement stops before anything moves, and the queue goes on. E.g.
+# {"gate_outside_limits": "r"}: if a gate is found outside its limits, ramp it to the nearest limit (only ever
+# with the bias at 0). Question ids: core/ask.py.
 unattended_answers = {}
+
+# Added to what EVERY measurement acquires (a measurement's own: acquire=[...]; left out, the lock-in's Demod()),
+# e.g. [Temperature("T_mc")]: the fridge's mixing chamber temperature at every point.
+acquire_always = []
 
 queue = [
     Sweep(name="IV_sweep",
@@ -190,6 +204,8 @@ queue = [
 #   examples/magnet.py         gate traces and IV sweeps against field
 #   examples/pulses.py         a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and
 #                              map, sweeping a pulse's height or frequency
+#   examples/against_time.py   against time: the fridge's temperature, the current, a bias step at a given time
+#                              (Joule heating), a gate trace every 10 minutes
 # How to write a measurement: docs/running_measurements.md (one folder up); pulses: docs/pulses.md.
 
 
@@ -203,11 +219,13 @@ if __name__ == "__main__":
     from config.settings import magnet_settings, resolve_settings
     from config.user_config import UserConfig
     from config.wiring import resolve_wiring
+    from core.fridge import connect_fridge
     from core.safety import UserAbort
     from core.setup_station import initialise_station
     from engine.confirmation import ask_to_start, confirmation_text
     from engine.preflight import format_preflight, preflight_queue
     from engine.queue import run_queue
+    from engine.sweep import acquire_in_every
     from core import ask
     from core.logs import setup_logging
 
@@ -218,6 +236,7 @@ if __name__ == "__main__":
 
     # 1. Everything written above is checked BEFORE any instrument is connected
     try:
+        queue = acquire_in_every(queue, acquire_always)
         active_wiring = resolve_wiring(wiring, dividers, amp_sensitivity)
         settings = resolve_settings([sweep.lockin for sweep in queue], lockin=lockin,
                                     lockin_presets=lockin_presets)
@@ -235,19 +254,33 @@ if __name__ == "__main__":
 
     # 2. Connect only what the queue needs, and check the cables match the WIRING (before any setting changes)
     instruments = sorted(set().union(*(report.instruments for report in reports)))
-    station = initialise_station(required_instruments=instruments)
+    station = initialise_station(required_instruments=[name for name in instruments if name != "proteox"])
     initialise_or_create_database_at(database_path)
     exp = load_or_create_experiment(experiment_name=experiment_name, sample_name=sample_name)
 
-    from measurements.instrument_helpers.rewiring import check_wiring
-    try:
-        check_wiring(station.mfli, active_wiring, voltage_steps)
-    except (UserAbort, KeyboardInterrupt) as e:
-        logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Check the MFLI outputs before touching any cables.")
-        sys.exit(1)
+    if "mfli" in instruments:
+        from measurements.instrument_helpers.rewiring import check_wiring
+        try:
+            check_wiring(station.mfli, active_wiring, voltage_steps)
+        except (UserAbort, KeyboardInterrupt) as e:
+            logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Check the MFLI outputs before touching any cables.")
+            sys.exit(1)
+
+    # The fridge: needed if a measurement acquires its temperature; otherwise only if read_fridge (never required)
+    fridge = None
+    if "proteox" in instruments or read_fridge:
+        fridge = connect_fridge(station)
+        if fridge is None and "proteox" in instruments:
+            reply = ask.choose("fridge_unavailable", "A measurement in the queue acquires the fridge's temperature, "
+                               "but the Proteox can't be connected (the reason is just above). Without it, the "
+                               "temperature is saved as NaN at every point.", options=("g", "q"),
+                               prompt="Type g to go on without it, or q to quit: ", safe="q")
+            if reply == "q":
+                logging.info("Stopped: nothing has been changed.")
+                sys.exit(0)
 
     start = {}
-    if active_wiring.V_g is not None:
+    if "mfli" in instruments and active_wiring.V_g is not None:
         start["V_g"] = float(station.mfli.auxouts[active_wiring.V_g.aux_index].offset())
     if "mips" in instruments:
         from core.setup_mips import apply_mips_config
@@ -264,16 +297,19 @@ if __name__ == "__main__":
                               device_limits=device_limits, start=start, pulses=pulses, awg_lines=awg_lines)
     screen = confirmation_text(wiring=active_wiring, magnet=magnet,
                                names=[sweep.dataset_name() for sweep in queue], settings=settings, reports=reports,
-                               unattended=unattended, unattended_answers=unattended_answers)
+                               unattended=unattended, unattended_answers=unattended_answers,
+                               fridge=(fridge.status() if fridge is not None else
+                                       "not connected" if ("proteox" in instruments or read_fridge) else None))
     if not ask_to_start(screen):
         logging.info("Stopped: nothing has been changed.")
         sys.exit(0)
 
-    # 4. Run the queue. Ctrl+C or any error: the running measurement makes everything safe, the rest are skipped.
+    # 4. Run the queue. Ctrl+C (or, attended, any error): the running measurement makes everything safe, the rest
+    #    are skipped. Unattended, the queue goes on after a measurement that stopped, if everything was left safe.
     try:
         run_queue(station, exp, queue, settings, wiring=active_wiring, magnet=magnet, voltage_steps=voltage_steps,
                   device_limits=device_limits, extra_metadata=extra_metadata, unattended=unattended,
-                  answers=unattended_answers, log_file=log_file, pulses=pulses, awg_lines=awg_lines)
+                  answers=unattended_answers, log_file=log_file, pulses=pulses, awg_lines=awg_lines, fridge=fridge)
     except KeyboardInterrupt:
         logging.info("Queue stopped by Ctrl+C: the remaining measurements were skipped.")
         sys.exit(1)
@@ -281,6 +317,8 @@ if __name__ == "__main__":
         logging.info(f"Queue stopped ({e}): the remaining measurements were skipped.")
         sys.exit(1)
     finally:
+        if fridge is not None:
+            fridge.close()
         if lockin.get("float_inputs"):
             logging.warning("The MFLI signal inputs (sigin AND currin) are FLOATING. "
                             "Set them back to grounded BEFORE disconnecting the device.")

@@ -157,14 +157,18 @@ def settled_percent(order: int, settle: float) -> str:
     return reached[-1] if reached else "<50%"
 
 
-def format_settings(names: list[str], settings: list[Settings]) -> str:
-    """One row per measurement; * marks a value that changed from the measurement before."""
+def format_settings(names: list[str], settings: list[Settings], used: Optional[list[bool]] = None) -> str:
+    """One row per measurement; * marks a value that changed from the measurement before. used: whether each
+    measurement uses the lock-in (one that doesn't is listed as such; its settings still carry forward)."""
     def mark(s, name, text):
         return f"{text}{'*' if name in s.changed else ' '}"
 
     header = f"  {'#':>2}  {'measurement':28s} {'frequency':>11s} {'amplitude':>11s} {'time const.':>12s} {'order':>6s}  settle"
     rows = [header]
     for number, (name, s) in enumerate(zip(names, settings), start=1):
+        if used is not None and not used[number - 1]:
+            rows.append(f"  {number:>2}  {name[:28]:28s} (doesn't use the lock-in)")
+            continue
         v = s.values
         frequency = "DC" if v["frequency"] == 0 else f"{v['frequency']:g} Hz"
         amplitude = "-" if v["frequency"] == 0 else f"{v['amplitude'] * 1e6:g} uV"

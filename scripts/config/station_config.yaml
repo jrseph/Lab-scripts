@@ -49,7 +49,7 @@ instruments:
   #   port               decs_visa's SERVER_PORT (its .env); 33576 unless changed there
   #   python             ONLY if decs_visa runs in an environment of its own: that environment's python.exe.
   #                      Left out, decs_visa runs in this one (it needs autobahn 24.4.2 and python-dotenv here).
-  # Nothing connects to it yet: no measurement uses the fridge so far.
+  # main.py connects it (core/fridge.py) when a measurement acquires Temperature(...), or when read_fridge = True.
   # ---------------------------------------------------------------------------------------------
   proteox:
     type: instruments.proteox.Proteox

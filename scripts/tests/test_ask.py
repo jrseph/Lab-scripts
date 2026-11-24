@@ -132,6 +132,7 @@ def test_answers_set_in_advance_are_checked_and_shown():
     shown = confirmation_text(wiring=STANDARD, magnet=None, names=[], settings=[], reports=[], unattended=True,
                               unattended_answers={"gate_outside_limits": "r"})
     assert "Answers you set in advance: gate_outside_limits -> r" in shown
+    assert "the queue goes on with the next one, as long as everything was left safe" in shown
     assert "Every question gets its safe answer" in confirmation_text(wiring=STANDARD, magnet=None, names=[], settings=[],
                                                                       reports=[], unattended=True)
 
@@ -170,7 +171,6 @@ def test_a_gui_receives_every_question_with_its_options():
 
 ALLOWED = {   # files that still read the keyboard directly, and why
     "core/ask.py": "the one place questions are asked",
-    "config/utils.py": "the start-up settings prompts of the original main.py (removed); no longer used, to remove",
     "awg_check.py": "a bench tool, interactive by nature",
 }
 

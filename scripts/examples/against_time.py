@@ -1,0 +1,53 @@
+"""
+Examples: measurements against time, and the fridge's temperature. Copy a Sweep(...) into the queue in main.py
+and change its values.
+
+Every example here passes the pre-flight check with main.py's settings (tests/test_examples.py), so they are
+known to be valid as written. Values: V_sd in volts AT THE DEVICE, V_g in volts at the gate's auxout, times in s.
+
+A time axis, Axis(control="time", every=..., duration=...): a point every `every` s, from 0 to `duration`.
+What is saved as `time` is when each point was really read. Temperature("T_mc") needs the fridge (Proteox)
+connected: docs/lab_pc_environment.md, then `python proteox_check.py`.
+"""
+
+from core.utils import lin
+from engine.acquire import Demod, Temperature
+from engine.sweep import At, Axis, Sweep
+
+# The fridge's mixing chamber temperature once a second for 30 minutes, e.g. after changing the heater by hand.
+# It uses neither the bias nor the gate (both left exactly as they are), so the MFLI isn't even connected.
+heating = Sweep(name="heating",
+                axes=[Axis(control="time", every=1.0, duration=1800)],
+                acquire=[Temperature("T_mc")])
+
+# The DC current at a fixed gate and bias for 10 minutes (noise, drift), with the fridge's temperature.
+current_vs_time = Sweep(name="current_vs_time",
+                        axes=[Axis(control="time", every=2.0, duration=600)],
+                        hold={"V_g": 2.85, "V_sd": 50e-6},
+                        end={"V_g": 2.85},
+                        lockin="current",
+                        acquire=[Demod(), Temperature("T_mc")])
+
+# Joule heating: the bias stepped up 30 s in, and back to 0 at 300 s, by its usual ramp. The current is read every
+# 0.2 s (a short time constant, so the lock-in keeps up), the mixing chamber once a second (the pre-flight check
+# warns that several points in a row share a temperature reading). V_sd is saved at every point, and each step's
+# actual times go in the metadata.
+joule_heating = Sweep(name="joule_heating",
+                      axes=[Axis(control="time", every=0.2, duration=600)],
+                      hold={"V_g": 2.85, "V_sd": 0.0},
+                      end={"V_g": 2.85},
+                      events=[At(30.0, set={"V_sd": 1e-3}), At(300.0, set={"V_sd": 0.0})],
+                      lockin={"preset": "current", "time_constant": 0.01},
+                      acquire=[Demod(), Temperature("T_mc")])
+
+# A gate trace every 10 minutes for 5 hours: time as the OUTER axis (a line that takes longer than 10 minutes is
+# followed straight away by the next). plot_x="V_g": plottr shows the gate on x.
+gate_trace_vs_time = Sweep(name="gate_trace_vs_time",
+                           axes=[Axis(control="time", every=600, duration=5 * 3600),
+                                 Axis(control="V_g", values=lin(2.8, 2.9, 51))],
+                           hold={"V_sd": 5e-6},
+                           end={"V_g": 2.8},
+                           plot_x="V_g",
+                           lockin="dIdV")
+
+EXAMPLES = [heating, current_vs_time, joule_heating, gate_trace_vs_time]

@@ -626,6 +626,7 @@ class BackgroundReader:
 
         with BackgroundReader(fridge, ["T_mc"], interval=1.0, stale_after=30.0) as reader:
             reader.value("T_mc")      # the latest reading, or None if none is newer than stale_after
+            reader.fresh("T_mc")      # (value, unix time) of that reading, or None if none is newer than stale_after
             reader.latest("T_mc")     # (value, unix time) of the latest reading, or None if never read
 
     Losing the fridge is logged once (a WARNING), and getting it back once; the thread keeps going either way.
@@ -668,11 +669,15 @@ class BackgroundReader:
         return None if found is None else (found[0], found[1])
 
     def value(self, name: str) -> Optional[float]:
+        found = self.fresh(name)
+        return None if found is None else found[0]
+
+    def fresh(self, name: str) -> Optional[tuple[float, float]]:
         with self._lock:
             found = self._latest.get(name)
         if found is None or time.monotonic() - found[2] > self.stale_after:
             return None
-        return found[0]
+        return found[0], found[1]
 
     def _run(self) -> None:
         next_time = time.monotonic()

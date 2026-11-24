@@ -16,7 +16,9 @@ MAGNET_REMINDER = ("MAGNET: make sure it is in a safe state. If it is to be ramp
 
 
 def confirmation_text(*, wiring, magnet, names: list[str], settings: list, reports: list,
-                      unattended: bool = False, unattended_answers: dict | None = None) -> str:
+                      unattended: bool = False, unattended_answers: dict | None = None,
+                      fridge: str | None = None) -> str:
+    """fridge: one line about the Proteox (connected, its temperature; or why not), or None to leave it out."""
     uses_magnet = any("mips" in report.instruments for report in reports)
     first = settings[0].values if settings else {}
     setup = ", ".join(f"{name} {first[name]!r}" for name in SETUP if name in first)
@@ -25,7 +27,10 @@ def confirmation_text(*, wiring, magnet, names: list[str], settings: list, repor
              f"  Lock-in inputs and outputs (first measurement; later changes are listed in the table): {setup}"]
     if uses_magnet and magnet is not None:
         lines.append(f"  Magnet: ramp rate {magnet.ramp_rate:g} T/min, limit +/-{magnet.max_field_z:g} T")
-    lines += ["", "  Lock-in settings for each measurement:", format_settings(names, settings)]
+    if fridge:
+        lines.append(f"  Fridge: {fridge}")
+    used = [report.sweep.uses_mfli() for report in reports] if len(reports) == len(names) else None
+    lines += ["", "  Lock-in settings for each measurement:", format_settings(names, settings, used)]
     pulsed = [(number, report.swept or report.pulse) for number, report in enumerate(reports, start=1)
               if report.swept is not None or report.pulse is not None]
     if pulsed:
@@ -38,10 +43,14 @@ def confirmation_text(*, wiring, magnet, names: list[str], settings: list, repor
     if unattended:
         chosen = ", ".join(f"{q} -> {a}" for q, a in (unattended_answers or {}).items())
         lines.append("  Unattended: once started, no question waits for the keyboard. "
-                     + (f"Answers you set in advance: {chosen}; any other question: its safe answer (stops the queue)."
-                        if chosen else "Every question gets its safe answer, which stops the queue."))
+                     + (f"Answers you set in advance: {chosen}; any other question gets its safe answer."
+                        if chosen else "Every question gets its safe answer."))
+        lines.append("    If a measurement stops (an error, or a safe answer of 'abort'), the queue goes on with the "
+                     "next one, as long as everything was left safe; otherwise (or after a field sweep had "
+                     "started) the queue stops.")
     else:
-        lines.append("  Attended: if a question comes up during the queue, it waits for the keyboard.")
+        lines.append("  Attended: if a question comes up during the queue, it waits for the keyboard. If a "
+                     "measurement stops with an error, the whole queue stops.")
     return "\n".join(lines)
 
 

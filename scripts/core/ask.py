@@ -4,7 +4,8 @@ Every question the code asks during a run goes through here (and the messages th
 Why: so the same safety questions can be answered in different ways, without changing the checks:
   - at the keyboard (the default): exactly as before;
   - unattended (e.g. an overnight queue): a question never blocks the run. It gets the answer decided in
-    advance, or else its SAFE answer, which stops; either way it is logged;
+    advance, or else its SAFE answer, which stops that measurement (the queue then goes on with the next, if
+    everything was left safe: engine/queue.py); either way it is logged;
   - later, a GUI: it answers the same questions in a dialog, by providing its own Asker.
 
 In the code:
@@ -26,6 +27,8 @@ THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is t
     wiring_rewired           type 'rewired' once the cables match                                       safe: "" (stops)
     aux_to_manual            an auxout in demodulator mode would jump when switched to manual: s / a    safe: a
     switch_heater_off        the magnet looks persistent: continue anyway? y / n                        safe: n
+    fridge_unavailable       a measurement acquires the fridge's temperature, but the Proteox can't be
+                             connected: g go on without it (NaN) / q quit                               safe: q
     make_safe_confirm        make_safe.py: make these outputs safe now? y / n                           safe: n
     start_queue              the confirmation screen: Enter starts the queue / q quits                  safe: q
 """
@@ -105,9 +108,9 @@ class ConsoleAsker(Asker):
 class UnattendedAsker(Asker):
     """
     Nobody at the keyboard. Each question gets the answer set in advance for its id (`answers`), or else its
-    safe answer; a question with neither stops the run (UserAbort). Every answer is logged and kept in
-    `history`. If the same question comes back with nothing changed, the answer didn't help: the run stops,
-    rather than asking for ever.
+    safe answer; a question with neither stops the measurement (UserAbort). Every answer is logged and kept in
+    `history`. If the same question comes back with nothing changed, the answer didn't help: the measurement
+    stops, rather than asking for ever. (A queue uses a new one for each measurement.)
     """
     answers: dict = field(default_factory=dict)
     history: list = field(default_factory=list)       # (question id, answer, "set in advance" or "safe answer")

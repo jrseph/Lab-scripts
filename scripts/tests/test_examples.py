@@ -39,7 +39,7 @@ def check(module_name: str):
 
 
 def test_there_are_examples_of_each_kind():
-    assert FILES == ["basic_sweeps", "magnet", "maps", "pulses"], FILES
+    assert FILES == ["against_time", "basic_sweeps", "magnet", "maps", "pulses"], FILES
 
 
 def test_every_example_passes_the_pre_flight_check():
@@ -55,6 +55,8 @@ def test_the_examples_use_what_they_say():
     assert all("mips" in r.instruments for r in magnet), "the magnet examples sweep the field"
     _, pulses = check("pulses")
     assert all("awg" in r.instruments for r in pulses) and [r.swept is not None for r in pulses][-2:] == [True, True]
+    _, timed = check("against_time")
+    assert [sorted(r.instruments) for r in timed] == [["proteox"], ["mfli", "proteox"], ["mfli", "proteox"], ["mfli"]]
 
 
 if __name__ == "__main__":

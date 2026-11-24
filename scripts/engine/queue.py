@@ -2,16 +2,28 @@
 Run a queue of measurements, one after another, each with its own lock-in settings.
 
     results = run_queue(station, exp, queue, settings, wiring=..., magnet=..., voltage_steps=...,
-                        device_limits=..., extra_metadata=..., unattended=False)
+                        device_limits=..., extra_metadata=..., unattended=False, fridge=None)
 
 For each measurement, in order:
-    1. its lock-in settings are applied (the bias is at 0 V and off between measurements);
+    1. its lock-in settings are applied (the bias is at 0 V and off between measurements); a measurement that
+       doesn't use the lock-in (e.g. only the fridge's temperature) skips this;
     2. it runs through the sweep engine (engine/sweep.py), with all the usual checks and the safe cleanup.
-Any error or Ctrl+C stops the WHOLE queue (the measurement that was running cleans up first); the rest are
-skipped. A summary of what ran, what stopped and what was skipped is printed either way.
+A summary of what completed, what stopped and why, and what was skipped is shown at the end, however the queue
+ends.
 
-unattended=True: no question waits for the keyboard while the queue runs. Each gets the answer set in
-advance in `answers` (by question id, see core/ask.py) or its safe answer, which stops the queue.
+WHEN A MEASUREMENT STOPS (an error, e.g. an instrument that stops answering, or a question answered "abort"):
+  - attended (the default): the WHOLE queue stops, and the rest are skipped: you are there to decide what next.
+  - unattended: the queue GOES ON with the next measurement, as long as the one that stopped left everything
+    safe: it hadn't moved anything yet, or its cleanup completed every step (bias at 0 V and off, the AWG output
+    off, the gate at its end value). The whole queue stops instead if
+      - its cleanup did not complete (something may not be in its safe state: check by hand), or
+      - it sweeps the field and had started (the magnet is left HOLDING where it got to).
+  - Ctrl+C always stops the whole queue.
+
+unattended=True also means no question waits for the keyboard while the queue runs: each gets the answer set
+in advance in `answers` (by question id, see core/ask.py), or else its safe answer. For the questions that can
+come up during a run, the safe answer is "abort": that measurement stops before anything has moved, and the
+queue goes on.
 """
 
 import logging
@@ -20,15 +32,16 @@ from dataclasses import dataclass
 from typing import Optional
 
 from config.user_config import UserConfig
-from core import ask
+from core import ask, safety
 from core.setup_mfli import apply_lockin_config
+from core.utils import duration_text
 from engine.sweep import run_sweep
 
 
 @dataclass
 class Result:
     name: str
-    status: str                  # "completed", "stopped: <reason>" or "skipped"
+    status: str                  # "completed", "stopped (<reason>)" or "skipped"
     run_id: Optional[int] = None
     seconds: float = 0.0
 
@@ -36,42 +49,64 @@ class Result:
 def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, voltage_steps: dict,
               device_limits: dict, extra_metadata: dict, unattended: bool = False, answers: Optional[dict] = None,
               apply_settings=apply_lockin_config, log_file: Optional[str] = None,
-              pulses: Optional[dict] = None, awg_lines: Optional[dict] = None) -> list[Result]:
+              pulses: Optional[dict] = None, awg_lines: Optional[dict] = None, fridge=None) -> list[Result]:
     """Run each Sweep in `queue` with its Settings (from config/settings.resolve_settings). See the module docstring.
-    pulses, awg_lines: as in main.py (for measurements with a pulse)."""
+    pulses, awg_lines: as in main.py (for measurements with a pulse). fridge: from core/fridge.py, or None."""
     if len(settings) != len(queue):
         raise ValueError(f"{len(queue)} measurements but {len(settings)} sets of settings.")
     results = [Result(name=sweep.dataset_name(), status="skipped") for sweep in queue]
-    answering = ask.unattended(answers) if unattended else ask.use(ask.current())
+
+    def answering():
+        # A fresh one for each measurement, so a question that stopped the measurement before isn't taken for
+        # the same question coming back after its answer
+        return ask.unattended(answers) if unattended else ask.use(ask.current())
+
     try:
-        with answering:
-            for number, (sweep, setting) in enumerate(zip(queue, settings), start=1):
-                config = UserConfig(mfli=setting.config, mips=magnet)
-                logging.info(f"Measurement {number} of {len(queue)}: {sweep.dataset_name()}")
-                start = _clock.perf_counter()
-                results[number - 1].status = "stopped"
-                try:
-                    apply_settings(station, config, wiring)
+        for number, (sweep, setting) in enumerate(zip(queue, settings), start=1):
+            result = results[number - 1]
+            config = UserConfig(mfli=setting.config, mips=magnet)
+            logging.info(f"Measurement {number} of {len(queue)}: {sweep.dataset_name()}")
+            start = _clock.perf_counter()
+            result.status = "stopped"
+            safety.reset_run_record()
+            try:
+                with answering():
+                    if sweep.uses_mfli():
+                        apply_settings(station, config, wiring)
                     run_id = run_sweep(station, exp, sweep, voltage_steps=voltage_steps, extra_metadata=extra_metadata,
                                        config=config, device_limits=device_limits, wiring=wiring,
-                                       pulses=pulses, awg_lines=awg_lines)
-                except BaseException as e:
-                    reason = "Ctrl+C" if isinstance(e, KeyboardInterrupt) else f"{type(e).__name__}: {e}"
-                    results[number - 1].status = f"stopped ({reason})"
+                                       pulses=pulses, awg_lines=awg_lines, fridge=fridge)
+            except BaseException as e:
+                reason = "Ctrl+C" if isinstance(e, KeyboardInterrupt) else f"{type(e).__name__}: {e}"
+                result.status = f"stopped ({reason})"
+                if not _goes_on(e, sweep, unattended, number, len(queue)):
                     raise
-                finally:
-                    results[number - 1].seconds = _clock.perf_counter() - start
-                results[number - 1].status, results[number - 1].run_id = "completed", run_id
+                continue
+            finally:
+                result.seconds = _clock.perf_counter() - start
+            result.status, result.run_id = "completed", run_id
     finally:
-        ask.tell(format_results(results, log_file))
+        with answering():
+            ask.tell(format_results(results, log_file))
     return results
 
 
-def _duration(seconds: float) -> str:
-    seconds = int(round(seconds))
-    hours, rest = divmod(seconds, 3600)
-    minutes, secs = divmod(rest, 60)
-    return f"{hours} h {minutes:02d} min" if hours else (f"{minutes} min {secs:02d} s" if minutes else f"{secs} s")
+def _goes_on(error: BaseException, sweep, unattended: bool, number: int, total: int) -> bool:
+    """Whether the queue goes on after measurement `number` stopped with `error` (see the module docstring)."""
+    if not unattended or not isinstance(error, Exception):        # attended, or Ctrl+C
+        return False
+    if not safety.left_safe():
+        logging.error(f"Measurement {number} stopped, and its cleanup did NOT complete: stopping the queue (the "
+                      f"rest are skipped). Check the instruments by hand.")
+        return False
+    if sweep.sweeps_field() and safety.moved():
+        logging.error(f"Measurement {number} stopped during a field sweep: the magnet is HOLDING where it got to, so "
+                      f"the queue stops (the rest are skipped).")
+        return False
+    if number < total:
+        logging.warning(f"Measurement {number} stopped ({type(error).__name__}: {error}). Everything was left safe, "
+                        f"so the queue goes on with measurement {number + 1} (unattended).")
+    return True
 
 
 def format_results(results: list[Result], log_file: Optional[str] = None) -> str:
@@ -79,7 +114,7 @@ def format_results(results: list[Result], log_file: Optional[str] = None) -> str
     lines = ["", "=" * 30 + " QUEUE SUMMARY " + "=" * 30]
     for number, r in enumerate(results, start=1):
         dataset = f"run id {r.run_id}" if r.run_id is not None else "-"
-        took = _duration(r.seconds) if r.status != "skipped" else "-"
+        took = duration_text(r.seconds) if r.status != "skipped" else "-"
         lines.append(f"  {number:>2}. {r.status[:60]:<{width}}  {dataset:<10}  {took:>10}   {r.name}")
     done = sum(r.status == "completed" for r in results)
     lines.append(f"  {done} of {len(results)} completed.")

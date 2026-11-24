@@ -57,7 +57,7 @@ as the shape is made, and a future GUI can build a form from its fields.
 
 import os
 from dataclasses import dataclass
-from typing import Annotated, Literal, Optional, Union
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Optional, Sequence, Union
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -231,6 +231,9 @@ class Levels(_Steps):
     """
     kind: Literal["levels"] = "levels"
     steps: list[Step] = Field(min_length=1)
+
+    if TYPE_CHECKING:   # for the editor only: steps may be written as tuples (read by _read_steps below)
+        def __init__(self, *, steps: Sequence[Union[Step, tuple, dict]], **settings: Any) -> None: ...
 
     @field_validator("steps", mode="before")
     @classmethod

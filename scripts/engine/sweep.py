@@ -20,7 +20,31 @@ CONTROLS (the things a description can sweep or hold), so far:
     "V_sd"   source-drain bias, in volts AT THE DEVICE (the divider from the wiring is applied)
     "V_g"    gate voltage, in volts at the gate's output
     "field_z"   magnetic field (z), in tesla. Only as the OUTER axis of a two-axis sweep, see THE MAGNET below
+    "time"   time, in s: an axis only, see TIME below
+    "pulse.<setting>"   a setting of the measurement's pulse, see PULSES below
 Which outputs V_sd and V_g are comes from the wiring in main.py (see instrument_helpers/outputs.py).
+
+WHAT IS ACQUIRED at each point: acquire=[...] (engine/acquire.py). Left out: [Demod()], the lock-in's
+demodulator (I or dI/dV, X, Y, R, phase), as always. E.g. acquire=[Demod(), Temperature("T_mc")] adds the
+fridge's mixing chamber temperature. A measurement that uses neither V_sd nor V_g (nor a pulse) and doesn't
+acquire Demod() doesn't use the MFLI at all: the bias and gate are left exactly as they are, and it needn't say
+anything about them, e.g. Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=1800)],
+acquire=[Temperature("T_mc")]).
+
+TIME. Axis(control="time", every=1.0, duration=600): a point every `every` s, at 0, every, 2 every, ... up to
+`duration` (planned from the axis's start). Nothing is set along it: the engine waits for each point's time,
+with no settling wait (the usual 4x settling still comes first, when the axis starts). What is saved as `time`
+is the REAL time of each reading, from the axis's start; a point that is late (an instrument was slow) is saved
+when it really happened, and the next follows as soon as it can (no catch-up burst). The only axis, the inner
+one (a trace against time at each outer value, each starting at t = 0) or the outer one (the inner sweep
+repeated every `every` s; if a line takes longer, the next starts straight away). Not hysteretic or zigzag.
+
+    events=[At(30.0, set={"V_sd": 50e-6}), At(300.0, set={"V_sd": 0.0})]
+        (time as the only axis) at 30 s, set V_sd to 50 uV, by its usual ramp; at 300 s back to 0. The controls
+        an event sets (V_sd, V_g) must be in `hold` (their value before the first event); every value is
+        checked against the limits before anything moves. An event due at the time of a point happens just
+        before that point is read. The control is then also saved at every point (a V_sd column), and each
+        event's actual start and end times go in the metadata.
 
 ONE OR TWO AXES. With two, the first axis is the OUTER (slow) one and the second the INNER (fast) one:
 
@@ -75,9 +99,9 @@ PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, w
       limits), the auxout follows the DC shift if it is on, and the tee settles for 10 tau. The setting is a
       data column (pulse_high, pulse_read_level...); with the DC shift, so is the auxout's shift.
 
-SO FAR these give the same instrument commands and data as measurements/gate_trace.py, IV_sweep.py,
-charge_stability.py and gate_trace_as_function_of_field.py, which are kept until the engine has been
-checked on hardware. The plan for the rest is in docs/design.md.
+For gate traces, IV sweeps, charge stability and field sweeps, the engine gives the same instrument commands
+and data as the original scripts did (removed in November 2026; tests/test_engine_matches_old_scripts.py
+compares the engine with a recording of them). The plan for the rest is in docs/design.md.
 
 Order of events in a run (the gate is always 'outside' the bias, and a pulse is between the two):
     1. checks: every bias value fits the output range; every gate value (and the end value) is within
@@ -88,14 +112,18 @@ Order of events in a run (the gate is always 'outside' the bias, and a pulse is 
        value (+ the DC shift) -> (AWG running, its output on, 10 tau for the tee to settle) -> bias output
        on at 0 V -> bias to its first value
     3. the sweep: set, wait the settling time (4x before the first point of each line), read, save
+       (along a time axis: wait for each point's time, then read, save; events in between)
     4. always: (hold the magnet, if the run didn't complete) -> bias to 0 -> bias output off -> (AWG output
        off, AWG stopped) -> gate to its end value (only once the AWG output is known to be off) -> (field
        to its end value, if the run completed)
+    (A measurement that doesn't use the MFLI skips everything about the gate, pulse and bias.)
 """
 
 import logging
 import time
+from datetime import datetime
 from functools import partial
+from typing import Optional
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -107,8 +135,8 @@ from config.user_config import UserConfig
 from config.wiring import Wiring
 from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_metadata,
                            config_metadata, optional_station_metadata)
-from core.safety import run_cleanup, ctrl_c_guard
-from measurements.instrument_helpers.mfli import MFLIReadout
+from core.safety import run_cleanup, ctrl_c_guard, mark_moving
+from engine.acquire import Acquisition, Demod, DemodReading
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from measurements.instrument_helpers.outputs import MFLIOutputs
 from pulses.for_awg import plan_pulse
@@ -116,11 +144,13 @@ from pulses.player import PulsePlayer
 from pulses.settings import column_of, is_pulse_setting, setting_of, unit_of
 from pulses.swept import plan_swept_pulse
 
+TIME = "time"
 # The controls a description can use, with the words used for each in progress bars and messages
-CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field"}
-UNITS = {"V_sd": "V", "V_g": "V", "field_z": "T"}
-SHORT = {"V_sd": "V_sd", "V_g": "V_g", "field_z": "B"}   # as written in dataset names
-ALWAYS_NEEDED = ("V_sd", "V_g")                          # every sweep must say what these do
+CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field", TIME: "time"}
+UNITS = {"V_sd": "V", "V_g": "V", "field_z": "T", TIME: "s"}
+SHORT = {"V_sd": "V_sd", "V_g": "V_g", "field_z": "B", TIME: "t"}   # as written in dataset names
+ALWAYS_NEEDED = ("V_sd", "V_g")          # every sweep that uses the MFLI must say what these do
+EVENT_CONTROLS = ("V_sd", "V_g")         # what an event (At) can change
 
 
 # ======================================================================
@@ -128,24 +158,70 @@ ALWAYS_NEEDED = ("V_sd", "V_g")                          # every sweep must say 
 # ======================================================================
 
 class Axis(BaseModel):
-    """One swept control and the values it takes, in order."""
+    """One swept control and the values it takes, in order. A time axis: control="time", every=, duration=."""
     model_config = ConfigDict(arbitrary_types_allowed=True)
     control: str
-    values: list[float] | np.ndarray   # e.g. lin(...); always stored as a list of floats
+    values: list[float] | np.ndarray = Field(default_factory=list)   # e.g. lin(...); always stored as a list of floats
     hysteretic: bool = False   # True: sweep there and back (the values, then the same values reversed)
     zigzag: bool = False       # True (inner axis of two only): every other line is swept backwards
     pause: float = Field(default=0.0, ge=0)        # s (field axis only): wait after every step
     first_wait: float = Field(default=0.0, ge=0)   # s (field axis only): extra wait after the ramp to the first value
+    every: float | None = Field(default=None, gt=0)      # s (time axis only): from one point to the next
+    duration: float | None = Field(default=None, ge=0)   # s (time axis only): from the first point to the last
 
     @field_validator("values", mode="before")
     @classmethod
     def _accept_arrays(cls, values):
         return [float(v) for v in np.asarray(values, dtype=float).ravel()]
 
+    @model_validator(mode="after")
+    def _time_axis(self) -> "Axis":
+        if self.control == TIME:
+            if self.every is None or self.duration is None:
+                raise ValueError("A time axis needs every= (s from one point to the next) and duration= (s), e.g. "
+                                 "Axis(control='time', every=1.0, duration=600).")
+            if self.values:
+                raise ValueError("A time axis takes every= and duration=, not values.")
+            if self.hysteretic or self.zigzag:
+                raise ValueError("A time axis can't be hysteretic or zigzag: time only goes one way.")
+        elif self.every is not None or self.duration is not None:
+            raise ValueError(f"every and duration are for a time axis (control='time'), not for {self.control}.")
+        return self
+
     def points(self) -> np.ndarray:
-        """Every value the control is set to, in order (including the way back, if hysteretic)."""
+        """Every value the control is set to, in order (including the way back, if hysteretic). A time axis: the
+        planned times, 0, every, 2 every, ... up to duration."""
+        if self.control == TIME:
+            assert self.every is not None and self.duration is not None
+            return self.every * np.arange(int(np.floor(self.duration / self.every + 1e-9)) + 1)
         values = np.asarray(self.values, dtype=float)
         return np.concatenate((values, values[::-1])) if self.hysteretic else values
+
+
+class At(BaseModel):
+    """An event on a time axis: At(30.0, set={"V_sd": 50e-6}) sets V_sd to 50 uV 30 s after the axis starts."""
+    model_config = ConfigDict(extra="forbid")
+    time: float = Field(ge=0)          # s from the start of the time axis
+    set: dict[str, float]              # control -> value (V_sd, V_g), each by its usual rules
+
+    def __init__(self, time: Optional[float] = None, /, **settings):
+        if time is not None:
+            settings["time"] = time
+        super().__init__(**settings)
+
+    @field_validator("set")
+    @classmethod
+    def _what(cls, values: dict) -> dict:
+        if not values:
+            raise ValueError("this event sets nothing: e.g. At(30.0, set={'V_sd': 50e-6}).")
+        others = [control for control in values if control not in EVENT_CONTROLS]
+        if others:
+            raise ValueError(f"an event can't change {', '.join(others)}: so far only {', '.join(EVENT_CONTROLS)}.")
+        return values
+
+    def describe(self) -> str:
+        return f"at {self.time:g} s " + ", ".join(f"{control} = {value:g} {UNITS[control]}"
+                                                  for control, value in self.set.items())
 
 
 class Sweep(BaseModel):
@@ -159,6 +235,8 @@ class Sweep(BaseModel):
                                        # left out = the same as the measurement before
     pulse: str | None = None      # a pulse from `pulses` in main.py, played on the gate during THIS measurement only
                                   # (left out: the AWG output is off). See PULSES above.
+    acquire: list[Acquisition] | None = None   # what is read at each point (engine/acquire.py). Left out: [Demod()]
+    events: list[At] = []         # time as the only axis: controls changed at given times. See TIME above.
 
     @model_validator(mode="after")
     def _check(self) -> "Sweep":
@@ -186,16 +264,28 @@ class Sweep(BaseModel):
             elif control not in CONTROLS:
                 raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}, and the "
                                  f"pulse's settings as pulse.<setting>.")
+            elif control == TIME and (control in self.hold or control in self.end):
+                raise ValueError("time can only be an axis: Axis(control='time', every=..., duration=...).")
         for axis in self.axes:
-            if not axis.values:
+            if axis.control != TIME and not axis.values:
                 raise ValueError(f"The axis for {axis.control} has no values.")
+        if self.acquire is not None:
+            if not self.acquire:
+                raise ValueError("acquire is empty: leave it out for the lock-in (Demod()), or list what to acquire, "
+                                 "e.g. acquire=[Temperature('T_mc')].")
+            described = [acquisition.describe() for acquisition in self.acquire]
+            repeated = sorted({d for d in described if described.count(d) > 1})
+            if repeated:
+                raise ValueError(f"acquire lists {', '.join(repeated)} more than once.")
+        uses_mfli = self.uses_mfli()
         for control in CONTROLS:
             uses = swept.count(control) + (control in self.hold)
-            if uses == 0 and control in ALWAYS_NEEDED:
+            if uses == 0 and control in ALWAYS_NEEDED and uses_mfli:
                 raise ValueError(f"{control} is neither swept nor held. If it should stay fixed, add it to hold, "
                                  f"e.g. hold={{'{control}': 0.0}}.")
             if uses > 1:
                 raise ValueError(f"{control} appears more than once: a control is either swept (one axis) or held.")
+        self._check_events(swept)
         # The magnet: only as the outer axis of two, and it must be told where to end
         if "field_z" in self.hold:
             raise ValueError("Holding the field isn't supported yet: field_z can only be the outer axis of a "
@@ -211,18 +301,62 @@ class Sweep(BaseModel):
                 raise ValueError(f"pause and first_wait are for the field axis, not for {axis.control}.")
         if "V_sd" in self.end:
             raise ValueError("The bias always ends at 0 V with its output off, so it can't be given in end.")
-        if "V_g" not in self.end:
+        if "V_g" not in self.end and uses_mfli:
             raise ValueError("Say where the gate should be left afterwards: end={'V_g': ...}.")
         if self.pulse is not None and not self.pulse.strip():
             raise ValueError("pulse is empty: give the name of a pulse in main.py's `pulses`, or leave it out.")
         return self
 
+    def _check_events(self, swept: list) -> None:
+        if not self.events:
+            return
+        if swept != [TIME]:
+            raise ValueError("events need time as the only axis: axes=[Axis(control='time', every=..., duration=...)].")
+        last = float(self.axes[0].points()[-1])
+        for event in self.events:
+            if event.time > last + 1e-9:
+                raise ValueError(f"The event {event.describe()} comes after the last point of the time axis "
+                                 f"({last:g} s).")
+            for control in event.set:
+                if control not in self.hold:
+                    raise ValueError(f"The event {event.describe()} changes {control}, so {control} must be in hold "
+                                     f"(its value before the first event), e.g. hold={{'{control}': 0.0}}.")
+
+    def acquisitions(self) -> list:
+        """What is read at each point, in order (left out: [Demod()])."""
+        return list(self.acquire) if self.acquire is not None else [Demod()]
+
+    def uses_mfli(self) -> bool:
+        """Whether this measurement uses the MFLI: its outputs (V_sd, V_g, a pulse on the gate) or its demodulator.
+        One that doesn't leaves the bias and gate exactly as they are, and doesn't need the MFLI connected."""
+        named = ({axis.control for axis in self.axes} | set(self.hold) | set(self.end)
+                 | {control for event in self.events for control in event.set})
+        return (bool(named & {"V_sd", "V_g"}) or self.pulse is not None
+                or any(isinstance(a, Demod) for a in self.acquisitions()))
+
+    def sweeps_field(self) -> bool:
+        return any(axis.control == "field_z" for axis in self.axes)
+
+    def time_axis(self) -> Axis | None:
+        return next((axis for axis in self.axes if axis.control == TIME), None)
+
+    def instruments(self) -> set:
+        """What must be connected for this measurement."""
+        needed = {"mfli"} if self.uses_mfli() else set()
+        needed |= {name for acquisition in self.acquisitions() for name in acquisition.instruments}
+        if self.sweeps_field():
+            needed.add("mips")
+        if self.pulse is not None:
+            needed.add("awg")
+        return needed
+
     def values_of(self, control: str) -> np.ndarray:
-        """Every value this control takes during the sweep (one value, if it is held)."""
+        """Every value this control takes during the sweep (if it is held: its value, then any events' values)."""
         for axis in self.axes:
             if axis.control == control:
                 return axis.points()
-        return np.array([self.hold[control]], dtype=float)
+        changes = [event.set[control] for event in sorted(self.events, key=lambda e: e.time) if control in event.set]
+        return np.array([self.hold[control], *changes], dtype=float)
 
     def stored_order(self) -> list[str]:
         """The swept controls in the order they are registered. plottr shows the LAST one on the x axis
@@ -232,15 +366,35 @@ class Sweep(BaseModel):
 
     def dataset_name(self) -> str:
         """e.g. "gate_trace | V_sd = 5e-06 V", or with two axes
-        "charge_stability | V_g = 2.8 to 2.9 V, V_sd = -0.001 to 0.001 V", and ", pulse square" if it has one."""
+        "charge_stability | V_g = 2.8 to 2.9 V, V_sd = -0.001 to 0.001 V", and ", pulse square" if it has one.
+        A time axis shows its range too ("t = 0 to 1800 s")."""
+        def span(axis):
+            values = axis.points() if axis.control == TIME else axis.values
+            return (f"{SHORT.get(axis.control, axis.control)} = {values[0]:g} to {values[-1]:g} "
+                    f"{UNITS.get(axis.control) or unit_of(setting_of(axis.control))}")
         parts = []
         if len(self.axes) == 2:
-            parts += [f"{SHORT.get(axis.control, axis.control)} = {axis.values[0]:g} to {axis.values[-1]:g} "
-                      f"{UNITS.get(axis.control) or unit_of(setting_of(axis.control))}" for axis in self.axes]
+            parts += [span(axis) for axis in self.axes]
+        elif self.axes[0].control == TIME:
+            parts.append(span(self.axes[0]))
         parts += [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in self.hold.items()]
         if self.pulse is not None:
             parts.append(f"pulse {self.pulse}")
-        return f"{self.name} | {', '.join(parts)}"
+        return f"{self.name} | {', '.join(parts)}" if parts else self.name
+
+
+def acquire_in_every(queue: list, acquire_always: list) -> list:
+    """The measurements of `queue`, each also acquiring what is in `acquire_always` (main.py), after its own
+    acquisitions (or after the default Demod()), once each."""
+    if not acquire_always:
+        return list(queue)
+    extended = []
+    for sweep in queue:
+        acquire = sweep.acquisitions()
+        acquire += [a for a in acquire_always if a.describe() not in {b.describe() for b in acquire}]
+        settings = {name: getattr(sweep, name) for name in type(sweep).model_fields}
+        extended.append(type(sweep)(**{**settings, "acquire": acquire}))
+    return extended
 
 
 # ======================================================================
@@ -255,23 +409,28 @@ def run_sweep(station, exp, sweep: Sweep, *,
               device_limits: dict | None = None,
               wiring: Wiring,
               pulses: dict | None = None,
-              awg_lines: dict | None = None):
+              awg_lines: dict | None = None,
+              fridge=None):
     """
     Run one Sweep (see the module docstring).
 
     voltage_steps, device_limits, extra_metadata, config, wiring, pulses, awg_lines: as in main.py, the same
     for every measurement (pulses and awg_lines are only needed if the sweep has a pulse).
+    fridge: the Proteox's background reader (core/fridge.py), or None if it isn't connected: its temperature goes
+    in the metadata, and Temperature(...) reads it.
     """
-    assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
+    uses_mfli = sweep.uses_mfli()
+    if uses_mfli:
+        assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
 
     inner = sweep.axes[-1]                                    # the fast axis (the only one, if there is one)
     outer = sweep.axes[0] if len(sweep.axes) == 2 else None       # the slow axis, if there are two
-    end_gate_value = sweep.end["V_g"]
+    end_gate_value = sweep.end.get("V_g")                     # (None: the measurement doesn't use the MFLI)
+    time_axis = sweep.time_axis()
 
     uses_field = outer is not None and outer.control == "field_z"
 
     meas = Measurement(exp=exp, station=station, name=sweep.dataset_name())
-    mfli = station.mfli
     controls = {}
 
     # --- The magnet (z only, via the iPS's GRPZ supply; see instrument_helpers/mips.py) ---
@@ -287,18 +446,21 @@ def run_sweep(station, exp, sweep: Sweep, *,
         field_measured = Parameter(name="Field_measured", label="Measured field (z)", unit="T")
 
     # --- Bias (device volts, range-checked) and gate (within the device limits), from the wiring ---
-    outputs = MFLIOutputs(mfli, wiring, config.mfli, voltage_steps, device_limits)
-    controls.update({"V_sd": outputs.V_sd, "V_g": outputs.V_g})
+    outputs = None
+    if uses_mfli:
+        outputs = MFLIOutputs(station.mfli, wiring, config.mfli, voltage_steps, device_limits)
+        controls.update({"V_sd": outputs.V_sd, "V_g": outputs.V_g})
 
-    # --- Checks, BEFORE anything moves ---
-    bias_values = sweep.values_of("V_sd")
-    outputs.V_sd.validate(float(np.min(bias_values)))
-    outputs.V_sd.validate(float(np.max(bias_values)))
+        # --- Checks, BEFORE anything moves (every value, including the events') ---
+        bias_values = sweep.values_of("V_sd")
+        outputs.V_sd.validate(float(np.min(bias_values)))
+        outputs.V_sd.validate(float(np.max(bias_values)))
 
     # --- A pulse: worked out and checked as in the pre-flight (every value, if its settings are swept); the AWG's
     #     output must be off ---
     player = swept = shift_column = None
     if sweep.pulse is not None:
+        assert outputs is not None
         pulse_axes = [axis.control for axis in sweep.axes if is_pulse_setting(axis.control)]
         pulse_now = {setting_of(control): float(sweep.values_of(control)[0]) for control in pulse_axes}
         if pulse_axes:
@@ -355,21 +517,39 @@ def run_sweep(station, exp, sweep: Sweep, *,
             if shifts:      # it changes with the pulse: saved at every point
                 shift_column = Parameter(name="auxout_shift", label="Auxout shift (the pulse's DC shift)", unit="V")
 
-    outputs.check_gate_before_start([*sweep.values_of("V_g"), end_gate_value])
+    if outputs is not None:
+        outputs.check_gate_before_start([*sweep.values_of("V_g"), end_gate_value])
 
-    # --- Demodulated signal: X, Y, R, phase and I or dI/dV, all from one sample ---
-    readout = MFLIReadout(mfli, config.mfli, wiring.amp_sensitivity)
-    settling_time = readout.settling_time
+    # --- What is acquired at each point (engine/acquire.py; by default the demodulator: X, Y, R, phase and I or
+    #     dI/dV, all from one sample) ---
+    timing = {"origin_unix": None} if time_axis is not None else None    # the time axis's start, for T_mc_time
+    readings = [acquisition.start(station=station, config=config, wiring=wiring, fridge=fridge, timing=timing)
+                for acquisition in sweep.acquisitions()]
+    settling_time = max((reading.settle_s for reading in readings), default=0.0)
+    demod = next((reading for reading in readings if isinstance(reading, DemodReading)), None)
+
+    # --- Time, and the controls that events change (saved at every point) ---
+    if time_axis is not None:
+        controls[TIME] = Parameter(name=TIME, label="Time (from the start of the time axis)", unit="s")
+    event_columns = {}
+    for event in sweep.events:
+        for control in event.set:
+            event_columns.setdefault(control, Parameter(name=control, label=f"{CONTROLS[control].capitalize()} "
+                                                        f"(as set; changed by events)", unit=UNITS[control]))
 
     # Swept controls, in the order they are registered (the LAST is plottr's x axis)
     stored = tuple(controls[control] for control in sweep.stored_order())
     for parameter in stored:
         meas.register_parameter(parameter)
-    readout.register(meas, setpoints=stored)
+    for reading in readings:
+        for parameter in reading.parameters:
+            meas.register_parameter(parameter, setpoints=stored)
     if field_measured is not None:
         meas.register_parameter(field_measured, setpoints=(controls["field_z"],))
     if shift_column is not None:
         meas.register_parameter(shift_column, setpoints=stored)
+    for parameter in event_columns.values():
+        meas.register_parameter(parameter, setpoints=stored)
 
     if outer is None:
         how_swept = {"hysteretic": inner.hysteretic}
@@ -380,40 +560,59 @@ def run_sweep(station, exp, sweep: Sweep, *,
     if outer is not None and uses_field:
         how_swept.update({"field_z_end": float(sweep.end["field_z"]), "field_pause": float(outer.pause),
                           "extra_initial_wait_s": float(outer.first_wait)})
+    gate_and_ramps = {}
+    if outputs is not None:
+        gate_and_ramps = {"V_g_end": float(end_gate_value), "V_g_limit_low": outputs.V_g.limits[0],
+                          "V_g_limit_high": outputs.V_g.limits[1], **ramp_metadata(voltage_steps)}
+    added = {}                                   # (only for what the original scripts couldn't do)
+    if sweep.acquisitions() != [Demod()]:
+        added["acquire"] = ", ".join(acquisition.describe() for acquisition in sweep.acquisitions())
+    if time_axis is not None:
+        added.update(time_every=float(time_axis.every), time_duration=float(time_axis.duration))
+    if sweep.events:
+        added["events"] = "; ".join(event.describe() for event in sorted(sweep.events, key=lambda e: e.time))
     full_metadata = {
         "measurement_type": sweep.name,
         **{control: float(value) for control, value in sweep.hold.items()},
         **{key: value for axis in sweep.axes
            for key, value in sweep_metadata(column_of(axis.control), axis.points()).items()},   # e.g. V_g_min, V_g_max, V_g_points
         **how_swept,
-        "V_g_end": float(end_gate_value),
-        "V_g_limit_low": outputs.V_g.limits[0],
-        "V_g_limit_high": outputs.V_g.limits[1],
-        **ramp_metadata(voltage_steps),
-        **readout.metadata(),
-        **outputs.metadata(),                    # wiring, dividers, output amplitude
+        **gate_and_ramps,
+        **{key: value for reading in readings for key, value in reading.metadata().items()},
+        **(outputs.metadata() if outputs is not None else {}),    # wiring, dividers, output amplitude
         **optional_station_metadata(station),    # e.g. field_at_start (the field BEFORE any ramp), if the iPS is connected
-        **(config_metadata(config, "mfli", "mips") if uses_field else config_metadata(config, "mfli")),
+        **config_metadata(config, *(["mfli"] if uses_mfli else []), *(["mips"] if uses_field else [])),
         **(player.metadata(swept) if player is not None else {}),
+        **added,
+        **(fridge.metadata() if fridge is not None else {}),     # e.g. fridge_T_mc_start, if it can be read
         **extra_metadata,
     }
 
-    mfli_cfg = config.mfli
-    excitation = ("DC" if np.isclose(mfli_cfg.oscillator.frequency, 0.0) else
-                  f"{mfli_cfg.oscillator.frequency:g} Hz, {mfli_cfg.sigout.amplitude_device * 1e6:g} uV at the device")
-    logging.info(f"Lock-in: {excitation}, TC {mfli_cfg.demod.filter_time_constant:g} s, order "
-                 f"{mfli_cfg.demod.filter_order} -> {settling_time:.3g} s per point ({4 * settling_time:.3g} s before "
-                 f"the first{'' if outer is None else ' of each line'})")
+    if demod is not None:
+        mfli_cfg = config.mfli
+        excitation = ("DC" if np.isclose(mfli_cfg.oscillator.frequency, 0.0) else
+                      f"{mfli_cfg.oscillator.frequency:g} Hz, {mfli_cfg.sigout.amplitude_device * 1e6:g} uV at the device")
+        logging.info(f"Lock-in: {excitation}, TC {mfli_cfg.demod.filter_time_constant:g} s, order "
+                     f"{mfli_cfg.demod.filter_order} -> {demod.settle_s:.3g} s per point ({4 * demod.settle_s:.3g} s "
+                     f"before the first{'' if outer is None else ' of each line'})")
+    if "acquire" in added:
+        logging.info(f"Acquiring: {added['acquire']}")
+    if time_axis is not None:
+        logging.info(f"Time axis: a point every {time_axis.every:g} s for {time_axis.duration:g} s "
+                     f"({len(time_axis.points())} points)" + (f"; events: {added['events']}" if sweep.events else ""))
 
     # Everything that moves an instrument is inside the try, so the cleanup in `finally` always runs.
     # Ctrl+C is NOT caught here: the cleanup runs, then main.py stops the whole run.
     completed = False
-    run_id = None
+    run_id = dataset = None
     points_saved = 0
+    clock = {"late": 0, "started": None, "events": []}   # the time axis: points read late, its start, events' times
     try:
+        mark_moving()
         if player is not None:
             player.load()   # the pulse onto the AWG, its output still off
-        outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
+        if outputs is not None:
+            outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
 
         # The magnet first: ramp to the first field value, then let the fridge recover if asked to
         if outer is not None and uses_field:
@@ -424,23 +623,25 @@ def run_sweep(station, exp, sweep: Sweep, *,
 
         # The gate is always 'outside' the bias: gate first, then (the pulse on, the tee settled) the bias on
         # (at 0 V DC) and up
-        first_gate = sweep.values_of("V_g")[0]
-        controls["V_g"](first_gate)
-        if player is not None:
-            player.switch_on()
-            time.sleep(player.settle_s)
-        outputs.bias_on()
-        outputs.V_sd(sweep.values_of("V_sd")[0])
-        if player is None:
-            logging.info(f"Gate to {first_gate:g} V, bias output on")
-        else:
-            shifted = f" (auxout {first_gate + player.plan.dc_shift:.6g} V)" if player.plan.dc_shift else ""
-            logging.info(f"Gate to {first_gate:g} V{shifted}, pulse '{sweep.pulse}' on (AWG channel "
-                         f"{player.plan.channel}), bias output on")
+        if outputs is not None:
+            first_gate = sweep.values_of("V_g")[0]
+            controls["V_g"](first_gate)
+            if player is not None:
+                player.switch_on()
+                time.sleep(player.settle_s)
+            outputs.bias_on()
+            outputs.V_sd(sweep.values_of("V_sd")[0])
+            if player is None:
+                logging.info(f"Gate to {first_gate:g} V, bias output on")
+            else:
+                shifted = f" (auxout {first_gate + player.plan.dc_shift:.6g} V)" if player.plan.dc_shift else ""
+                logging.info(f"Gate to {first_gate:g} V{shifted}, pulse '{sweep.pulse}' on (AWG channel "
+                             f"{player.plan.channel}), bias output on")
 
         with meas.run() as datasaver:
             run_id = datasaver.run_id
-            add_metadata(datasaver.dataset, full_metadata)
+            dataset = datasaver.dataset
+            add_metadata(dataset, full_metadata)
 
             # One line = one pass of the inner axis. With one axis there is a single line; with two, one
             # line per value of the outer axis. The progress bar follows the outermost axis.
@@ -453,25 +654,54 @@ def run_sweep(station, exp, sweep: Sweep, *,
             else:
                 lines = ((value, inner.points()) for value in tqdm(outer.points(), desc=f"Sweeping {described(outer.control)}"))
 
+            held = dict(sweep.hold)                                  # the held controls, as events change them
+            pending = sorted(sweep.events, key=lambda e: e.time)     # (same time: in the order written)
+            outer_origin = None
             for line_number, (outer_value, line) in enumerate(lines):
                 if set_outer is not None:
-                    set_outer(outer_value)           # (the field: limit check, ramp, wait for HOLD, field check)
+                    if outer is not None and outer.control == TIME:
+                        # The inner sweep repeated every `every` s: wait for this line's time (none if late)
+                        if outer_origin is None:
+                            outer_origin = _start_clock(clock, timing)
+                        outer_value = _wait_for(outer_origin, outer_value, outer.every, clock)
+                    else:
+                        set_outer(outer_value)           # (the field: limit check, ramp, wait for HOLD, field check)
                     if outer is not None and grpz is not None and field_measured is not None:
                         time.sleep(outer.pause)      # extra pause, e.g. for the fridge to recover from the heating
                         datasaver.add_result((set_outer, outer_value), (field_measured, grpz.field()))
                     if inner.zigzag and line_number % 2 == 1:
                         line = line[::-1]            # every other line backwards: no fly-back between lines
+                origin = None
                 for i, value in enumerate(line):
-                    set_inner(value)
-                    # An extra conservative wait before the first point of a line, the standard settling time after that
-                    time.sleep(settling_time * 4 if i == 0 else settling_time)
-                    # One demod sample -> I or dI/dV, X, Y, R, phase
+                    if inner.control == TIME:
+                        # Nothing is set along a time axis: the usual settling once, then each point at its time
+                        if i == 0:
+                            time.sleep(settling_time * 4)
+                            origin = _start_clock(clock, timing)
+                        assert origin is not None
+                        while pending and pending[0].time <= value:       # events due before this point
+                            event = pending.pop(0)
+                            _wait_until(origin + event.time)
+                            began = time.monotonic() - origin
+                            for control, target in event.set.items():
+                                controls[control](target)
+                                held[control] = target
+                            clock["events"].append((began, time.monotonic() - origin))
+                            logging.info(f"Event {event.describe()}: done at {clock['events'][-1][1]:.3f} s")
+                        value = _wait_for(origin, value, inner.every, clock)
+                    else:
+                        set_inner(value)
+                        # An extra conservative wait before the first point of a line, the standard settling time after that
+                        time.sleep(settling_time * 4 if i == 0 else settling_time)
+                    # Each acquisition, in the order written (by default one demod sample -> I or dI/dV, X, Y, R, phase)
                     setpoints = [(set_inner, value)]
                     if set_outer is not None:
                         setpoints.append((set_outer, outer_value))
                     if shift_column is not None:
                         setpoints.append((shift_column, gate_now["shift"]))
-                    datasaver.add_result(*setpoints, *readout.read())
+                    values = [pair for reading in readings for pair in reading.read()]
+                    values += [(column, held[control]) for control, column in event_columns.items()]
+                    datasaver.add_result(*setpoints, *values)
                     points_saved += 1
 
         completed = True
@@ -484,7 +714,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
             cleanup_steps.append(("Hold magnet at its current field", lambda: hold_field(grpz)))
         # 2. Always: bias to 0 -> bias output off -> (AWG output off) -> gate to its end value (only once the
         #    bias is at 0, and the AWG output is known to be off)
-        if player is None:
+        if outputs is None:
+            pass                                 # the bias and gate weren't used: left as they are
+        elif player is None:
             cleanup_steps += outputs.safe_exit_steps(end_gate_value)
         else:
             cleanup_steps += outputs.safe_exit_steps(
@@ -503,7 +735,10 @@ def run_sweep(station, exp, sweep: Sweep, *,
             logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
                             "Ramp it manually when you are ready.")
         if not not_done:      # (anything not done has just been reported as an ERROR by run_cleanup)
-            state = f"Bias at 0 V and off, {'AWG output off, ' if player is not None else ''}gate at {end_gate_value:g} V"
+            if outputs is not None:
+                state = f"Bias at 0 V and off, {'AWG output off, ' if player is not None else ''}gate at {end_gate_value:g} V"
+            else:
+                state = "The bias and gate weren't used (left as they were)"
             if grpz is not None and completed:
                 state += f", field at {sweep.end['field_z']:g} T"
             if completed:
@@ -512,5 +747,61 @@ def run_sweep(station, exp, sweep: Sweep, *,
                 logging.info(f"Stopped: run id {run_id} keeps the {points_saved} points measured. {state}.")
             else:
                 logging.info(f"Stopped before any data was taken. {state}.")
-        logging.debug("Metadata of this run:\n" + format_metadata(full_metadata))
+        # What is only known at the end (e.g. fridge readings missing, the time axis's start): after the cleanup
+        end_metadata = _end_metadata(readings, time_axis, clock)
+        if dataset is not None and end_metadata:
+            try:
+                add_metadata(dataset, end_metadata)
+            except Exception as e:
+                logging.warning(f"Could not add the end-of-run metadata ({type(e).__name__}: {e}): {end_metadata}")
+        logging.debug("Metadata of this run:\n" + format_metadata({**full_metadata, **end_metadata}))
     return run_id          # the dataset's run id (only reached if the run completed)
+
+
+# ======================================================================
+#     The time axis
+# ======================================================================
+
+LATE_FRACTION = 0.1          # a point is "late" if read more than this fraction of `every` after its planned time
+
+
+def _start_clock(clock: dict, timing: dict | None) -> float:
+    """The start of a time axis (each line of an inner time axis has its own). Returns its monotonic time."""
+    now, unix = time.monotonic(), time.time()
+    if timing is not None:
+        timing["origin_unix"] = unix
+    if clock["started"] is None:
+        clock["started"] = datetime.fromtimestamp(unix).strftime("%Y-%m-%d %H:%M:%S")
+    return now
+
+
+def _wait_until(target: float) -> None:
+    """Wait until the monotonic clock reaches `target` (no wait if it already has)."""
+    remaining = target - time.monotonic()
+    if remaining > 0:
+        time.sleep(remaining)
+
+
+def _wait_for(origin: float, planned: float, every: float, clock: dict) -> float:
+    """Wait for a point planned at `planned` s after `origin` (none if it is already late); returns the time it is
+    really read at, from origin."""
+    _wait_until(origin + planned)
+    elapsed = time.monotonic() - origin
+    if elapsed - planned > LATE_FRACTION * every:
+        clock["late"] += 1
+    return elapsed
+
+
+def _end_metadata(readings: list, time_axis: Axis | None, clock: dict) -> dict:
+    meta = {}
+    for reading in readings:
+        meta.update(reading.end_metadata())
+    if time_axis is not None:
+        meta.update(time_axis_started=clock["started"], time_points_late=clock["late"])
+        if clock["late"]:
+            logging.warning(f"Time axis: {clock['late']} point(s) were read more than {LATE_FRACTION:.0%} of "
+                            f"{time_axis.every:g} s late (saved at the time they were really read).")
+    for number, (began, done) in enumerate(clock["events"], start=1):
+        meta[f"event_{number}_started_s"] = round(began, 6)
+        meta[f"event_{number}_done_s"] = round(done, 6)
+    return meta

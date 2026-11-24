@@ -1,0 +1,354 @@
+"""
+What a measurement acquires (engine/acquire.py), time as an axis, events at given times, the fridge's temperature,
+and measurements that don't use the MFLI. Simulated instruments: no instruments needed.
+
+Run from the scripts folder:      python tests/test_acquisitions.py
+
+Checked:
+  - the descriptions: mistakes are refused with a reason, before anything is connected;
+  - a time axis reads each point at its time (no settling in between), saves when each point was REALLY read,
+    counts late points, restarts at 0 on each line when inner, and repeats the inner sweep when outer;
+  - events step a held control at their times, by its usual ramp; the control is saved at every point, and the
+    events' times go in the metadata; their values are checked against the limits before anything moves;
+  - Temperature: the latest background reading at each point, NaN (counted) when there is none, its own time
+    on a time axis; the fridge's temperature in the metadata;
+  - a measurement that uses neither the bias, the gate nor the demodulator never touches the MFLI;
+  - the pre-flight check: instruments, warnings, problems, and durations equal to the engine's waits;
+  - the default (Demod() only) is unchanged: tests/test_engine_matches_old_scripts.py.
+"""
+
+import math
+import time as real_time
+
+import numpy as np
+
+import helpers  # noqa: F401  (sets up the import path)
+from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, refused, run_tests, temporary_experiment
+
+import qcodes as qc  # noqa: E402
+from qcodes.dataset import load_by_id  # noqa: E402
+
+from config.wiring import resolve_wiring  # noqa: E402
+from core.fridge import Fridge, connect_fridge  # noqa: E402
+from core.utils import lin  # noqa: E402
+from engine.acquire import Demod, Temperature  # noqa: E402
+import engine.sweep as eng  # noqa: E402
+from engine.preflight import format_preflight, preflight  # noqa: E402
+from engine.sweep import At, Axis, Sweep, acquire_in_every, run_sweep  # noqa: E402
+from instruments.proteox import BackgroundReader  # noqa: E402
+import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
+from fake_mfli import FakeMFLI  # noqa: E402
+
+no_waiting(eng, mfli_mod)
+EXP = temporary_experiment("acquisitions")
+STEPS = {"gate_increment": 0.05, "gate_pause": 0.05, "bias_increment": 1e-3, "bias_pause": 0.02}   # pauses NOT 0
+STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
+HELD = {"V_g": 0.3, "V_sd": 1e-3}
+
+
+class FakeFridge:
+    """Stands in for core/fridge.py's Fridge: each reading was taken 0.4 s before it is asked for. `values`: what
+    successive points get (None: no recent reading); after them, 12.3 mK."""
+    AGE = 0.4
+
+    def __init__(self, values=()):
+        self.values = list(values)
+
+    def fresh(self, name):
+        value = self.values.pop(0) if self.values else 0.0123
+        return None if value is None else (value, NoSleep.time() - self.AGE)
+
+    def metadata(self):
+        return {"fridge_T_mc_start": 0.0123, "decs_version": "0.9"}
+
+
+def simulate(sweep, fridge=None, mfli=True, prepare=None, config=None):
+    """Run a sweep on simulated instruments. Returns (outcome, engine's waits in s, dataset or None, the MFLI)."""
+    cfg = config or fixed_config()
+    station = qc.Station()
+    lockin = FakeMFLI(cfg.mfli)
+    if mfli:
+        station.mfli = lockin
+    if prepare:
+        prepare(lockin)
+    NoSleep.total = 0.0
+    before = len(EXP.data_sets())
+    with keyboard():
+        try:
+            run_sweep(station, EXP, sweep, voltage_steps=STEPS, extra_metadata={}, config=cfg, device_limits=LIMITS,
+                      wiring=STANDARD, fridge=fridge)
+            outcome = "completed"
+        except BaseException as e:
+            outcome = f"{type(e).__name__}: {e}"
+    dataset = load_by_id(EXP.last_data_set().run_id) if len(EXP.data_sets()) > before else None
+    return outcome, NoSleep.total, dataset, lockin
+
+
+def column(dataset, name, axis=None):
+    data = dataset.get_parameter_data()[name]
+    return list(np.round(np.asarray(data[axis or name], float), 9))
+
+
+def estimate(sweep, config=None):
+    report = preflight(sweep, wiring=STANDARD, config=config or fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+    assert report.ok, report.problems
+    return report
+
+
+# ---------------------------------------------------------------- the descriptions
+
+def test_what_is_acquired_by_default_and_as_written():
+    gate = Axis(control="V_g", values=[0.2, 0.3])
+    assert Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0}).acquisitions() == [Demod()]
+    both = Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0}, acquire=[Demod(), Temperature("T_mc")])
+    assert [a.describe() for a in both.acquisitions()] == ["Demod()", "Temperature(T_mc)"]
+    assert Temperature() == Temperature("T_mc") == Temperature(reading="T_mc")
+    refused(lambda: Temperature("T_50K"), "the fridge readings are: T_mc")
+    refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0}, acquire=[]), "acquire is empty")
+    refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0}, acquire=[Demod(), Demod()]),
+            "more than once")
+
+
+def test_time_axis_descriptions():
+    axis = Axis(control="time", every=1.0, duration=5)
+    assert list(axis.points()) == [0, 1, 2, 3, 4, 5]
+    assert len(Axis(control="time", every=1.0, duration=10.5).points()) == 11          # up to duration, not beyond
+    assert len(Axis(control="time", every=0.1, duration=1.0).points()) == 11           # (no rounding loss)
+    refused(lambda: Axis(control="time", every=1.0), "needs every=")
+    refused(lambda: Axis(control="time", every=1.0, duration=5, values=[0, 1]), "not values")
+    refused(lambda: Axis(control="time", every=1.0, duration=5, hysteretic=True), "time only goes one way")
+    refused(lambda: Axis(control="V_g", values=[0, 1], every=1.0), "for a time axis")
+    time_axis = Axis(control="time", every=1.0, duration=5)
+    refused(lambda: Sweep(name="x", axes=[time_axis], hold={**HELD, "time": 1.0}, end={"V_g": 0}), "time can only be an axis")
+    refused(lambda: Sweep(name="x", axes=[time_axis, time_axis], hold=HELD, end={"V_g": 0}), "more than once")
+    named =Sweep(name="noise", axes=[time_axis], hold=HELD, end={"V_g": 0.3})
+    assert named.dataset_name() == "noise | t = 0 to 5 s, V_g = 0.3 V, V_sd = 0.001 V"
+
+
+def test_a_measurement_without_the_mfli():
+    heating = Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=60)], acquire=[Temperature("T_mc")])
+    assert not heating.uses_mfli() and heating.instruments() == {"proteox"} and heating.dataset_name() == "heating | t = 0 to 60 s"
+    # the default acquisition reads the lock-in, so V_sd and V_g must be said
+    refused(lambda: Sweep(name="x", axes=[Axis(control="time", every=1.0, duration=60)]), "V_sd is neither swept nor held")
+    # using an output means saying what both do, as always
+    refused(lambda: Sweep(name="x", axes=[Axis(control="time", every=1.0, duration=60)], hold={"V_g": 0.2},
+                          end={"V_g": 0.2}, acquire=[Temperature()]), "V_sd is neither swept nor held")
+    refused(lambda: Sweep(name="x", axes=[Axis(control="time", every=1.0, duration=60)], hold={"V_sd": 0.0},
+                          acquire=[Temperature()]), "V_g is neither swept nor held")
+    refused(lambda: Sweep(name="x", axes=[Axis(control="time", every=1.0, duration=60)], hold={"V_sd": 0.0, "V_g": 0.2},
+                          acquire=[Temperature()]), "where the gate should be left")
+
+
+def test_event_descriptions():
+    time_axis = Axis(control="time", every=1.0, duration=10)
+    ok = Sweep(name="joule", axes=[time_axis], hold={"V_g": 0.3, "V_sd": 0.0}, end={"V_g": 0.3},
+               events=[At(7.0, set={"V_sd": 0.0}), At(3.0, set={"V_sd": 2e-3})])
+    assert list(ok.values_of("V_sd")) == [0.0, 2e-3, 0.0], "the held value, then the events' values in time order"
+    assert At(time=3.0, set={"V_g": 0.2}).describe() == "at 3 s V_g = 0.2 V"
+    refused(lambda: At(3.0, set={}), "sets nothing")
+    refused(lambda: At(3.0, set={"field_z": 0.1}), "can't change field_z")
+    refused(lambda: Sweep(name="x", axes=[Axis(control="V_g", values=[0, 1])], hold={"V_sd": 0}, end={"V_g": 0},
+                          events=[At(3.0, set={"V_sd": 1e-3})]), "time as the only axis")
+    refused(lambda: Sweep(name="x", axes=[time_axis], hold={"V_g": 0.3}, end={"V_g": 0.3},
+                          events=[At(3.0, set={"V_sd": 1e-3})]), "V_sd is neither swept nor held")
+    refused(lambda: Sweep(name="x", axes=[time_axis], hold={"V_g": 0.3, "V_sd": 0.0}, end={"V_g": 0.3},
+                          events=[At(10.5, set={"V_sd": 1e-3})]), "after the last point")
+
+
+def test_acquire_always_is_added_to_every_measurement_once():
+    gate = Sweep(name="gt", axes=[Axis(control="V_g", values=[0.2, 0.3])], hold={"V_sd": 0}, end={"V_g": 0})
+    temp = Sweep(name="t", axes=[Axis(control="time", every=1.0, duration=5)], acquire=[Temperature()])
+    extended = acquire_in_every([gate, temp], [Temperature("T_mc")])
+    assert [[a.describe() for a in s.acquisitions()] for s in extended] == [["Demod()", "Temperature(T_mc)"],
+                                                                           ["Temperature(T_mc)"]]
+    assert acquire_in_every([gate], []) == [gate]
+    refused(lambda: acquire_in_every([temp], [Demod()]), "V_sd is neither swept nor held")
+
+
+# ---------------------------------------------------------------- the engine
+
+def test_a_time_axis_reads_each_point_at_its_time():
+    sweep = Sweep(name="noise", axes=[Axis(control="time", every=0.5, duration=3)], hold=HELD, end={"V_g": 0.3})
+    outcome, waited, ds, _ = simulate(sweep)
+    assert outcome == "completed", outcome
+    assert column(ds, "dIdV", "time") == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0]
+    report = estimate(sweep)
+    assert abs(report.total_seconds - waited) < 1e-9, (report.seconds, waited)
+    settling = 5e-3 + 0.01 * 1.0            # fixed_config: TC 0.01 s x settle 1, + 5 ms
+    assert abs(report.seconds["settling"] - 4 * settling) < 1e-12 and report.seconds["waiting"] == 3.0, \
+        "the usual 4x settling once, then no settling between the points"
+    assert ds.metadata["time_every"] == 0.5 and ds.metadata["time_points_late"] == 0 and "time_axis_started" in ds.metadata
+    assert "acquire" not in ds.metadata, "the default acquisition adds nothing to the metadata"
+
+
+def test_a_late_point_is_saved_when_it_was_really_read():
+    def slow_third_sample(mfli):
+        original, count = mfli.demods[0].sample, [0]
+        def sample():
+            count[0] += 1
+            if count[0] == 3:
+                NoSleep.total += 0.7          # this reading takes 0.7 s
+            return original()
+        mfli.demods[0].sample = sample
+    sweep = Sweep(name="noise", axes=[Axis(control="time", every=0.5, duration=3)], hold=HELD, end={"V_g": 0.3})
+    outcome, _, ds, _ = simulate(sweep, prepare=slow_third_sample)
+    assert outcome == "completed" and column(ds, "dIdV", "time") == [0.0, 0.5, 1.0, 1.7, 2.0, 2.5, 3.0], \
+        column(ds, "dIdV", "time")
+    assert ds.metadata["time_points_late"] == 1, "one point late, and no catch-up burst after it"
+
+
+def test_an_inner_time_axis_restarts_on_each_line():
+    sweep = Sweep(name="noise_vs_gate", axes=[Axis(control="V_g", values=[0.2, 0.3, 0.4]),
+                                              Axis(control="time", every=1.0, duration=2)],
+                  hold={"V_sd": 1e-3}, end={"V_g": 0.2})
+    outcome, waited, ds, _ = simulate(sweep)
+    assert outcome == "completed" and column(ds, "dIdV", "time") == [0.0, 1.0, 2.0] * 3
+    assert column(ds, "dIdV", "V_g") == [0.2] * 3 + [0.3] * 3 + [0.4] * 3
+    assert abs(estimate(sweep).total_seconds - waited) < 1e-9
+
+
+def test_an_outer_time_axis_repeats_the_inner_sweep():
+    def lines(every):
+        return Sweep(name="gt_vs_t", axes=[Axis(control="time", every=every, duration=2 * every),
+                                           Axis(control="V_g", values=lin(0.2, 0.3, 3))],
+                     hold={"V_sd": 1e-3}, end={"V_g": 0.2}, plot_x="V_g")
+    outcome, waited, ds, _ = simulate(lines(10.0))           # each line takes well under 10 s
+    assert outcome == "completed" and column(ds, "dIdV", "time") == [0.0] * 3 + [10.0] * 3 + [20.0] * 3
+    assert abs(estimate(lines(10.0)).total_seconds - waited) < 1e-9
+    outcome, waited, ds, _ = simulate(lines(0.01))           # each line takes longer: the next starts straight away
+    starts = sorted(set(column(ds, "dIdV", "time")))
+    assert outcome == "completed" and len(starts) == 3 and starts[1] > 0.01 and ds.metadata["time_points_late"] == 2
+    assert abs(estimate(lines(0.01)).total_seconds - waited) < 1e-9
+
+
+def test_events_step_the_bias_at_their_times():
+    sweep = Sweep(name="joule", axes=[Axis(control="time", every=1.0, duration=10)], hold={"V_g": 0.3, "V_sd": 0.0},
+                  end={"V_g": 0.3}, events=[At(3.0, set={"V_sd": 2e-3}), At(7.0, set={"V_sd": 0.0})])
+    outcome, waited, ds, mfli = simulate(sweep)
+    assert outcome == "completed", outcome
+    assert column(ds, "V_sd", "V_sd") == [0.0] * 3 + [2e-3] * 4 + [0.0] * 4, "V_sd as set, at every point"
+    times = column(ds, "dIdV", "time")
+    assert times[3] == 3.04 and times[7] == 7.04, f"just after each event's ramp (2 steps of 20 ms): {times}"
+    meta = ds.metadata
+    assert (meta["event_1_started_s"], meta["event_1_done_s"], meta["event_2_started_s"]) == (3.0, 3.04, 7.0), meta
+    assert meta["events"] == "at 3 s V_sd = 0.002 V; at 7 s V_sd = 0 V"
+    offsets = [round(e[1], 9) for e in mfli.events if e[0] == "sigout0.offset"]
+    assert max(offsets) == 2.0, "2 mV at the device = 2 V at the sigout (/1000)"
+    assert mfli.sigouts[0]._offset == 0.0 and not mfli.sigouts[0]._on and mfli.auxouts[0]._offset == 0.3
+    assert abs(estimate(sweep).total_seconds - waited) < 1e-9
+
+
+def test_event_values_are_checked_before_anything_moves():
+    for event, expected in ((At(3.0, set={"V_sd": 20e-3}), "V_sd"), (At(3.0, set={"V_g": 7.0}), "limits")):
+        sweep = Sweep(name="x", axes=[Axis(control="time", every=1.0, duration=5)], hold={"V_g": 0.3, "V_sd": 0.0},
+                      end={"V_g": 0.3}, events=[event])
+        outcome, _, ds, mfli = simulate(sweep)
+        moved = [e for e in mfli.events if e[0].endswith(".offset") or e[0].endswith(".on")]
+        assert outcome.startswith("ValueError") and ds is None and not moved, (outcome, moved[:2])
+        report = preflight(sweep, wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+        assert not report.ok and expected in " ".join(report.problems), report.problems
+
+
+def test_the_fridge_temperature_at_each_point():
+    sweep = Sweep(name="heat", axes=[Axis(control="time", every=1.0, duration=4)], hold=HELD, end={"V_g": 0.3},
+                  acquire=[Demod(), Temperature("T_mc")])
+    outcome, _, ds, _ = simulate(sweep, fridge=FakeFridge([0.012, None, 0.013]))
+    assert outcome == "completed", outcome
+    values = column(ds, "T_mc")
+    assert values[0] == 0.012 and math.isnan(values[1]) and values[2:] == [0.013, 0.0123, 0.0123], values
+    ages = [t - r for t, r in zip(column(ds, "T_mc_time", "time"), column(ds, "T_mc_time"))]
+    # (a unix time near 1.8e9 s resolves to about 0.2 us)
+    assert all(math.isnan(a) or abs(a - FakeFridge.AGE) < 1e-6 for a in ages), f"T_mc_time on the time axis's clock: {ages}"
+    meta = ds.metadata
+    assert meta["T_mc_missing"] == 1 and meta["fridge_T_mc_start"] == 0.0123 and meta["decs_version"] == "0.9"
+    assert meta["acquire"] == "Demod(), Temperature(T_mc)" and "dIdV" in ds.get_parameter_data()
+    # no fridge connected: every point NaN, counted, and the run still completes
+    outcome, _, ds, _ = simulate(sweep, fridge=None)
+    assert outcome == "completed" and all(math.isnan(v) for v in column(ds, "T_mc")) and ds.metadata["T_mc_missing"] == 5
+    # without a time axis there is no T_mc_time
+    gate = Sweep(name="gt", axes=[Axis(control="V_g", values=[0.2, 0.3])], hold={"V_sd": 1e-3}, end={"V_g": 0.2},
+                 acquire=[Demod(), Temperature()])
+    outcome, _, ds, _ = simulate(gate, fridge=FakeFridge())
+    assert outcome == "completed" and sorted(ds.get_parameter_data()) == ["T_mc", "dIdV", "demod_R", "demod_X",
+                                                                          "demod_Y", "demod_phase"]
+
+
+def test_a_measurement_without_the_mfli_never_touches_it():
+    heating = Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=3)], acquire=[Temperature()])
+    outcome, waited, ds, mfli = simulate(heating, fridge=FakeFridge(), mfli=False)      # no MFLI in the station at all
+    assert outcome == "completed" and not mfli.events and waited == 3.0, (outcome, waited)
+    assert column(ds, "T_mc") == [0.0123] * 4 and "config_mfli" not in ds.metadata
+    report = estimate(heating)
+    assert report.instruments == {"proteox"} and report.total_seconds == 3.0
+
+
+# ---------------------------------------------------------------- the pre-flight check
+
+def test_preflight_warnings_and_the_printed_report():
+    config = fixed_config()
+    config.mfli.demod.filter_time_constant = 0.1                  # 0.1 s x settle 1 + 5 ms > 0.05 s
+    fast = Sweep(name="fast", axes=[Axis(control="time", every=0.05, duration=2)], hold=HELD, end={"V_g": 0.3},
+                 acquire=[Demod(), Temperature()])
+    report = estimate(fast, config)
+    timed = [w for w in report.warnings if w.startswith("Time axis")]
+    assert len(timed) == 2 and "not independent" in timed[0] and "same temperature" in timed[1], report.warnings
+    slow = Sweep(name="slow", axes=[Axis(control="time", every=1.0, duration=2)], hold=HELD, end={"V_g": 0.3},
+                 acquire=[Demod(), Temperature()])
+    assert not [w for w in estimate(slow, config).warnings if w.startswith("Time axis")]
+    assert report.instruments == {"mfli", "proteox"}
+    joule = Sweep(name="joule", axes=[Axis(control="time", every=1.0, duration=10)], hold={"V_g": 0.3, "V_sd": 0.0},
+                  end={"V_g": 0.3}, events=[At(3.0, set={"V_sd": 2e-3})], acquire=[Demod(), Temperature()])
+    heating = Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=60)], acquire=[Temperature()])
+    text = format_preflight([estimate(joule), estimate(heating)])
+    assert "acquires: Demod(), Temperature(T_mc)\n" in text and "events: at 3 s V_sd = 0.002 V" in text
+    assert "acquires: Temperature(T_mc) (the MFLI isn't used" in text and "waiting 1 min 00 s" in text, text
+
+
+# ---------------------------------------------------------------- the fridge for a run
+
+class _Reader:
+    def __init__(self, found):
+        self.found, self.stopped = found, False
+    def fresh(self, name):
+        return self.found
+    def stop(self, timeout=None):
+        self.stopped = True
+
+
+class _Proteox:
+    decs_version = "0.9"
+    closed = False
+    def close(self):
+        self.closed = True
+
+
+def test_the_fridge_for_a_run():
+    fridge = Fridge(_Proteox(), _Reader((0.0112, real_time.time())))
+    assert fridge.metadata() == {"fridge_T_mc_start": 0.0112, "decs_version": "0.9"}
+    assert fridge.status().startswith("connected (DECS 0.9), T_mc 11.2 mK")
+    none_yet = Fridge(_Proteox(), _Reader(None))
+    assert none_yet.metadata()["fridge_T_mc_start"] is None, "left out of the metadata (None is never stored)"
+    assert "no reading yet" in none_yet.status()
+    none_yet.close()
+    assert none_yet.reader.stopped and none_yet.proteox.closed
+    with keyboard():
+        assert connect_fridge(qc.Station()) is None, "no 'proteox' in the station's config: not connected, no error"
+
+
+def test_the_background_reader_gives_fresh_readings_with_their_time():
+    class Proteox:
+        def read(self, name):
+            return 0.0101
+    with BackgroundReader(Proteox(), ["T_mc"], interval=0.05, stale_after=0.2) as reader:
+        for _ in range(100):
+            if reader.fresh("T_mc") is not None:
+                break
+            real_time.sleep(0.01)
+        value, when = reader.fresh("T_mc")
+        assert value == 0.0101 and abs(when - real_time.time()) < 1.0 and reader.value("T_mc") == 0.0101
+    real_time.sleep(0.3)
+    assert reader.fresh("T_mc") is None and reader.latest("T_mc") is not None, "stale after 0.2 s: not fresh"
+
+
+if __name__ == "__main__":
+    run_tests(globals())

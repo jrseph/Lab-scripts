@@ -17,6 +17,20 @@ def si(value: float, unit: str, digits: int = 4) -> str:
     return f"{value / 1e-12:.{digits}g} p{unit}"
 
 
+def duration_text(seconds) -> str:
+    """A duration for messages: "2 h 05 min", "3 min 07 s", "42 s" ("unknown" for None)."""
+    if seconds is None:
+        return "unknown"
+    seconds = int(round(seconds))
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours} h {minutes:02d} min"
+    if minutes:
+        return f"{minutes} min {secs:02d} s"
+    return f"{secs} s"
+
+
 def lin(start: float, stop: float, num_points: int) -> np.ndarray:
     """Evenly spaced points from start to stop (inclusive)."""
     return np.linspace(start, stop, num=num_points)

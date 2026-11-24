@@ -5,8 +5,11 @@ Run from the scripts folder:      python tests/test_queue.py
 
 Checked:
   - a queue runs in order, each measurement with its own lock-in settings, applied with the bias off;
-  - Ctrl+C or an error stops the whole queue (the rest are skipped) and the summary says so;
-  - unattended, a question gets its safe answer and the queue stops with nothing moved;
+  - attended, Ctrl+C or an error stops the whole queue (the rest are skipped) and the summary says so;
+  - unattended, a question gets its safe answer: that measurement stops with nothing moved, and the queue goes
+    on; an error with the cleanup completed: the queue goes on; the cleanup NOT completed, a field sweep that
+    had started, or Ctrl+C: the whole queue stops;
+  - a measurement that doesn't use the lock-in doesn't get its settings applied (nor touch the MFLI at all);
   - main.py's queue and settings pass every check without connecting anything, and the low-settling
     warning appears (without stopping anything) when it should.
 """
@@ -26,14 +29,18 @@ from config.wiring import resolve_wiring  # noqa: E402
 import core.setup_mfli as setup_mod  # noqa: E402
 from core.safety import UserAbort  # noqa: E402
 from core.utils import lin  # noqa: E402
+from engine.acquire import Temperature  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.preflight import format_preflight, preflight, preflight_queue  # noqa: E402
 from engine.queue import run_queue  # noqa: E402
 from engine.sweep import Axis, Sweep  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
+import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
 from fake_mfli import FakeMFLI  # noqa: E402
+from fake_mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
 
 no_waiting(eng, mfli_mod)
+mips_mod.time = clock
 EXP = temporary_experiment("queue")
 STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
 SETUP = {"input": "sigin", "sigin_range": 0.03, "sigin_coupling": "ac", "sigin_differential": False,
@@ -70,11 +77,13 @@ class _Lockin:
         return getattr(self._fake, name) if name in ("sigouts", "auxouts") else _Recorder(name)
 
 
-def run(queue=QUEUE, prepare=None, unattended=False, answers=None):
-    """Run a queue on a simulated MFLI. Returns (outcome, results or None, the MFLI, what each set-up saw)."""
+def run(queue=QUEUE, prepare=None, unattended=False, answers=None, magnet=None):
+    """Run a queue on a simulated MFLI (and magnet). Returns (outcome, results, the MFLI, what each set-up saw);
+    results is None if the queue raised (the summary was still shown)."""
     settings = resolve_settings([s.lockin for s in queue], lockin={**SETUP, **LOCKIN}, lockin_presets=PRESETS)
     station = qc.Station()
     station.mfli = FakeMFLI(settings[0].config)
+    station.mips = FakeMiPS(FakeGRPZ(**(magnet or {})))
     if prepare:
         prepare(station.mfli)
     applied = []
@@ -88,7 +97,7 @@ def run(queue=QUEUE, prepare=None, unattended=False, answers=None):
         setup_mod.apply_lockin_config(stand_in, config, wiring)
         st.mfli.demods[0].cfg = config.mfli
 
-    with keyboard():
+    with keyboard() as (_, printed):
         try:
             results = run_queue(station, EXP, queue, settings, wiring=STANDARD, magnet=MAGNET, voltage_steps=STEPS,
                                 device_limits=LIMITS, extra_metadata={"note": "queue test"}, unattended=unattended,
@@ -96,6 +105,27 @@ def run(queue=QUEUE, prepare=None, unattended=False, answers=None):
             return "completed", results, station.mfli, applied
         except BaseException as e:
             return type(e).__name__, None, station.mfli, applied
+        finally:
+            SUMMARY[:] = [line.split()[1] for line in printed if line[:5].strip().rstrip(".").isdigit()]
+
+
+SUMMARY = []      # the first word of each measurement's status in the last queue's summary (completed / stopped / skipped)
+
+
+def failing_sample(at, error=ConnectionError("simulated: MFLI connection lost"), then_cleanup_fails=False):
+    """The `at`-th demodulator sample of the queue raises `error` (optionally, the bias can't be set after that)."""
+    def prepare(mfli):
+        original, count, failing = mfli.demods[0].sample, [0], {"now": False}
+        def sample():
+            count[0] += 1
+            if count[0] == at:
+                failing["now"] = then_cleanup_fails
+                raise error
+            return original()
+        mfli.demods[0].sample = sample
+        if then_cleanup_fails:
+            mfli.sigouts[0].fail_offset_when = lambda v: failing["now"]
+    return prepare
 
 
 def test_a_queue_runs_in_order_each_with_its_own_settings():
@@ -127,26 +157,81 @@ def test_ctrl_c_stops_the_whole_queue():
     assert mfli.sigouts[0]._offset == 0.0 and not mfli.sigouts[0]._on, "the running measurement made everything safe"
 
 
-def test_an_error_stops_the_whole_queue():
-    def error_in_the_first(mfli):
-        original, count = mfli.demods[0].sample, [0]
-        def sample():
-            count[0] += 1
-            if count[0] == 2:
-                raise ConnectionError("simulated: MFLI connection lost")
-            return original()
-        mfli.demods[0].sample = sample
-    outcome, _, mfli, applied = run(prepare=error_in_the_first)
-    assert outcome == "ConnectionError" and len(applied) == 1, (outcome, len(applied))
-
-
-def test_unattended_a_question_stops_the_queue_with_nothing_moved():
+def test_unattended_a_question_stops_that_measurement_with_nothing_moved_and_the_queue_goes_on():
     def gate_outside_limits(mfli):
         mfli.auxouts[0]._offset = 7.5
         mfli.events.clear()
-    outcome, _, mfli, applied = run(prepare=gate_outside_limits, unattended=True)
+    outcome, results, mfli, applied = run(prepare=gate_outside_limits, unattended=True)
     moved = [e for e in mfli.events if e[0].endswith(".offset") or e[0].endswith(".on")]
-    assert outcome == "UserAbort" and len(applied) == 1 and not moved, (outcome, moved[:3])
+    assert outcome == "completed" and len(applied) == 4 and not moved, (outcome, moved[:3])
+    assert all(r.status.startswith("stopped (UserAbort") for r in results), [r.status for r in results]
+    # with the answer set in advance, the gate is ramped to its limit once, and every measurement then runs
+    outcome, results, _, _ = run(prepare=gate_outside_limits, unattended=True, answers={"gate_outside_limits": "r"})
+    assert outcome == "completed" and [r.status for r in results] == ["completed"] * 4, [r.status for r in results]
+
+
+def test_unattended_an_error_with_the_cleanup_done_and_the_queue_goes_on():
+    outcome, results, mfli, applied = run(prepare=failing_sample(2), unattended=True)
+    statuses = [r.status for r in results]
+    assert outcome == "completed" and len(applied) == 4, (outcome, statuses)
+    assert statuses[0] == "stopped (ConnectionError: simulated: MFLI connection lost)" and statuses[1:] == ["completed"] * 3
+    assert results[0].run_id is None and all(r.run_id is not None for r in results[1:])
+    assert mfli.sigouts[0]._offset == 0.0 and not mfli.sigouts[0]._on and mfli.auxouts[0]._offset == 0.1
+
+
+def test_unattended_the_queue_still_stops_when_it_must():
+    # the cleanup did not complete (the bias can't be ramped to 0): the rest are skipped
+    outcome, _, mfli, applied = run(prepare=failing_sample(2, then_cleanup_fails=True), unattended=True)
+    assert outcome == "ConnectionError" and len(applied) == 1 and SUMMARY == ["stopped", "skipped", "skipped", "skipped"], \
+        (outcome, SUMMARY)
+    # Ctrl+C
+    def ctrl_c(mfli):
+        original = mfli.demods[0].sample
+        def sample():
+            signal.raise_signal(signal.SIGINT)
+            return original()
+        mfli.demods[0].sample = sample
+    outcome, _, _, applied = run(prepare=ctrl_c, unattended=True)
+    assert outcome == "KeyboardInterrupt" and len(applied) == 1 and SUMMARY[1:] == ["skipped"] * 3, (outcome, SUMMARY)
+    # a field sweep that had started: the magnet is left holding, so the queue stops
+    field = Sweep(name="gate_vs_field", axes=[Axis(control="field_z", values=[0.0, 1e-3, 2e-3]),
+                                             Axis(control="V_g", values=lin(0.2, 0.3, 3))],
+                  hold={"V_sd": 1e-3}, end={"V_g": 0.1, "field_z": 0.0}, lockin="dIdV")
+    outcome, _, _, applied = run(queue=[field, QUEUE[0]], unattended=True, magnet={"clamp_on_target": 1e-3})
+    assert outcome == "RuntimeError" and SUMMARY == ["stopped", "skipped"], (outcome, SUMMARY)
+    # ...but a field sweep refused before anything moved doesn't stop it
+    beyond = Sweep(name="too_far", axes=[Axis(control="field_z", values=[0.0, 9.5]), Axis(control="V_g", values=[0.2])],
+                   hold={"V_sd": 1e-3}, end={"V_g": 0.1, "field_z": 0.0}, lockin="dIdV")
+    outcome, results, _, _ = run(queue=[beyond, QUEUE[0]], unattended=True)
+    assert outcome == "completed" and [r.status.split()[0] for r in results] == ["stopped", "completed"], results
+
+
+def test_attended_an_error_stops_the_queue_and_the_summary_says_so():
+    outcome, _, _, applied = run(prepare=failing_sample(2))
+    assert outcome == "ConnectionError" and len(applied) == 1 and SUMMARY == ["stopped", "skipped", "skipped", "skipped"]
+
+
+def test_a_measurement_without_the_lock_in_gets_no_settings_and_leaves_the_outputs():
+    class Fridge:
+        def fresh(self, name):
+            return (0.0125, 1.8e9)
+        def metadata(self):
+            return {"fridge_T_mc_start": 0.0125}
+    heating = Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=5)], acquire=[Temperature("T_mc")])
+    settings = resolve_settings([None, None], lockin={**SETUP, **LOCKIN}, lockin_presets=PRESETS)
+    station = qc.Station()
+    station.mfli = FakeMFLI(settings[0].config)
+    station.mfli.auxouts[0]._offset = 0.4
+    commands_when_applied = []         # how many MFLI commands had been sent when settings were applied
+    with keyboard():
+        results = run_queue(station, EXP, [heating, QUEUE[0]], settings, wiring=STANDARD, magnet=MAGNET,
+                            voltage_steps=STEPS, device_limits=LIMITS, extra_metadata={}, fridge=Fridge(),
+                            apply_settings=lambda st, config, wiring: commands_when_applied.append(len(st.mfli.events)))
+    assert [r.status for r in results] == ["completed", "completed"], [r.status for r in results]
+    assert commands_when_applied == [0], "settings only for the second; the first sent nothing to the MFLI"
+    first = load_by_id(results[0].run_id)
+    assert first.metadata["fridge_T_mc_start"] == 0.0125 and sorted(first.get_parameter_data()) == ["T_mc", "T_mc_time"]
+    assert "config_mfli" not in first.metadata and "V_g_end" not in first.metadata
 
 
 def test_main_py_passes_every_check_without_connecting_anything():

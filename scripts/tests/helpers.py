@@ -26,7 +26,7 @@ LIMITS = {"V_g": (-6.0, 6.0)}
 
 
 def fixed_config(freq: float = 79.0) -> UserConfig:
-    """The same settings every time (independent of config/last_config.yaml)."""
+    """The same lock-in and magnet settings every time."""
     mfli = MFLIConfig.get_defaults()
     mfli.oscillator.frequency = freq
     mfli.sigout.amplitude_device = 30e-6     # V at the device
@@ -37,8 +37,10 @@ def fixed_config(freq: float = 79.0) -> UserConfig:
 
 
 class NoSleep:
-    """Replaces a module's `time`: sleeps take no real time (and are added up)."""
+    """Replaces a module's `time`: sleeps take no real time (and are added up). Its clock (monotonic, time) moves
+    only by those sleeps, so a wait until a given time ends exactly then."""
     total = 0.0
+    UNIX_START = 1.8e9
 
     @staticmethod
     def sleep(dt):
@@ -48,15 +50,21 @@ class NoSleep:
     def perf_counter():
         return 0.0
 
+    @staticmethod
+    def monotonic():
+        return NoSleep.total
+
+    @staticmethod
+    def time():
+        return NoSleep.UNIX_START + NoSleep.total
+
 
 def no_waiting(*modules) -> None:
-    """Make time.sleep in these modules instant, and silence progress bars and the metadata printout."""
+    """Make time.sleep in these modules instant (and their clock follow it), and silence progress bars."""
     for module in modules:
         module.time = NoSleep
         if hasattr(module, "tqdm"):
             module.tqdm = lambda iterable, **kwargs: iterable
-        if hasattr(module, "print_metadata"):
-            module.print_metadata = lambda metadata: None
 
 
 def temporary_experiment(name: str):
