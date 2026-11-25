@@ -16,7 +16,8 @@ instruments:
   #         It was needed for the old serial address; with the Ethernet address below it no longer is.
   #      2. The creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except, because
   #         only GRPZ exists on this magnet. STILL NEEDED.
-  #      3. The magnet and PT temperature parameters are commented out. Treat as needed.
+  #      3. The PT temperature parameters (pt1_temp, pt2_temp) are commented out: this iPS answers N/A
+  #         for them, and every snapshot warns. NEEDED (for clean logs). magnet_temp works: keep it.
   #    Updating qcodes, or creating a new conda environment, REPLACES that file and silently removes
   #    the edits: the iPS will then fail to connect (no GRPX / GRPY). Re-apply edits 2 and 3 by hand.
   #    (The lab PC's driver is older than the current QCoDeS one: it has no heater_switch parameter.

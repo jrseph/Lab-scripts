@@ -78,9 +78,11 @@ has three edits, compared with the unmodified qcodes 0.52.0 (checked 2026-11-23,
 2. **The creation of the GRPX / GRPY / GRPZ supplies is wrapped in try/except** (in `OxfordMercuryiPS.__init__`,
    the loop `for grp in ["GRPX", "GRPY", "GRPZ"]`), so the missing X and Y don't stop the connection.
    **Needed.**
-3. **The three temperature parameters are commented out** (`magnet_temp`, `pt1_temp`, `pt2_temp`), presumably
-   because this iPS doesn't have those sensors (a snapshot reads every parameter). **Treat it as needed** until
-   checked.
+3. **The two pulse-tube temperature parameters are commented out** (`pt1_temp`, `pt2_temp`). This iPS has no
+   such sensors: it answers `N/A`, which the driver can't read as a number (`ValueError: could not convert
+   string to float: 'N/'`), so every snapshot, at the start of each magnet measurement's dataset, logs a warning
+   for each. **Needed** (to keep the logs clean). `magnet_temp` works: leave it in (checked on the lab PC,
+   2026-11-25). The laptop's older environment has all three commented out; that works too.
 
 A fresh environment (or updating qcodes) replaces that file and loses all three: the iPS then fails to connect.
 Copy them from the old environment's file, or the laptop's. (A project class for the iPS, like the AWG's in

@@ -14,7 +14,9 @@ laptop's copy, checked 2026-11-23; details in [lab_pc_environment.md](lab_pc_env
 1. the check that only allows TCP/IP socket addresses is commented out (for the old serial address). Since
    November 2026 the iPS is on Ethernet (`TCPIP0::169.254.204.50::7020::SOCKET`), so it is no longer needed;
 2. the creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except. **Needed**;
-3. the magnet and PT temperature parameters are commented out. **Treat as needed.**
+3. the pulse-tube temperature parameters (`pt1_temp`, `pt2_temp`) are commented out: this iPS answers `N/A`
+   for them, and each snapshot logs a warning. **Needed** (for clean logs). `magnet_temp` works and stays
+   (checked 2026-11-25).
 
 Updating qcodes or creating a new environment replaces that file and removes the edits: the iPS will then fail
 to connect. A packed copy of an edited environment keeps them (lab_pc_environment.md).
