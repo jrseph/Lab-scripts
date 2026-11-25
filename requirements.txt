@@ -36,3 +36,7 @@ PyVISA-sim==0.7.1
 
 # --- optional: Samples.from_broadbean (pulses/shapes.py) ---
 broadbean==0.14.0
+
+# --- optional: QCoDeS's community drivers, for instruments added later (the code doesn't use them yet; its
+#     Proteox driver is NOT used: instruments/proteox.py is). 0.25.0 accepts qcodes 0.52 and changes nothing else ---
+qcodes_contrib_drivers==0.25.0
