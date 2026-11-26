@@ -182,7 +182,7 @@ Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1
   by hand first. `P_mc` needs `device_limits["P_mc"]` (no default).
 - **Order:** the first value is set, and waited for, before the gate or the bias move.
 - **Waiting.** After each new `T_mc`, the measurement waits until every reading stays within the tolerance of the
-  setpoint (2 %, or 0.5 mK, whichever is larger) for 5 minutes in a row (only readings taken after the setpoint
+  setpoint (2 %, or 0.5 mK, whichever is larger) for 1 minute in a row (only readings taken after the setpoint
   was sent count). If that hasn't happened within an hour: a question, `temperature_not_stable`: **w** wait
   another hour, **g** go on anyway, **a** stop this measurement (the safe answer; unattended, you can choose
   another in advance in `unattended_answers`). After each new `P_mc`: a fixed 5 minutes. Then the axis's `pause`,

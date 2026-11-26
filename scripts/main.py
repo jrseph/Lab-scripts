@@ -120,7 +120,7 @@ read_fridge = False
 temperature_settle = {
     "tolerance_percent": 2.0,      # % of the setpoint...
     "tolerance_K": 0.5e-3,         # ...or this many K, whichever is larger
-    "stable_for": 300,             # s within the tolerance, in a row
+    "stable_for": 60,              # s within the tolerance, in a row (counted once it is within it)
     "timeout": 3600,               # s
     "power_wait": 300,             # s after each change of P_mc
 }

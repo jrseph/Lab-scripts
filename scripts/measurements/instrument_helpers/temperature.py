@@ -45,7 +45,8 @@ OFF = "off"
 SETTLE_DEFAULTS = {
     "tolerance_percent": 2.0,      # % of the setpoint...
     "tolerance_K": 0.5e-3,         # ...or this, whichever is larger
-    "stable_for": 300.0,           # s within the tolerance, in a row
+    "stable_for": 60.0,            # s within the tolerance, in a row (DECS's PID loop settles well within a minute
+                                   # once there; the time to get there comes on top)
     "timeout": 3600.0,             # s: then the question temperature_not_stable
     "power_wait": 300.0,           # s after each change of P_mc
 }

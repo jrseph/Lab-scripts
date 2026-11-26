@@ -143,7 +143,8 @@ Sweep(name="gate_trace_vs_T",
 - **The setpoint and the measured temperature are both saved**: `T_mc_setpoint` (or `P_mc`) as the control, and
   `T_mc` at every point (a `Temperature("T_mc")` acquisition is added if it isn't listed).
 - **"Stable"** means every reading within a tolerance of the setpoint (2 %, or 0.5 mK, whichever is larger) for
-  5 minutes in a row, counting only readings taken after the setpoint was sent; a missing reading starts the
+  1 minute in a row (DECS's PID loop is good: once at the temperature it is stable within a minute; the user,
+  2026-11-26), counting only readings taken after the setpoint was sent; a missing reading starts the
   count again. After a timeout (1 hour): a question, w wait another timeout / g go on anyway / a stop this
   measurement, whose safe answer stops (unattended, you can choose in advance). The settings are main.py's
   `temperature_settle`, changeable per measurement. How long each step took goes in the metadata (`T_mc_steps`).

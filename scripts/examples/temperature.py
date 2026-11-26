@@ -29,8 +29,8 @@ iv_at_100mK = Sweep(name="iv_at_100mK",
                     end={"V_g": 2.85, "T_mc": "off"})
 
 # A gate trace at each of five temperatures (T_mc as the OUTER axis), ending at the first one. Here each step
-# only needs to be stable for 2 minutes (main.py's temperature_settle, changed for this measurement only), and
-# 30 s more after that (pause).
+# must be stable for 2 minutes rather than main.py's 1 minute (temperature_settle, changed for this measurement
+# only), then 30 s more (pause), e.g. for the chip to follow the thermometer.
 gate_trace_vs_T = Sweep(name="gate_trace_vs_T",
                         axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1, 0.2, 0.5], pause=30),
                               Axis(control="V_g", values=lin(2.8, 2.9, 201))],
