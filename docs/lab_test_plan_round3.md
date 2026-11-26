@@ -7,9 +7,10 @@ This round brings the newest version of the code to the lab PC and tries what is
 | **P** | Set-up on the lab PC: the code, the new Python environment, decs_visa | the lab PC | ~1 h |
 | **Q** | The Proteox, read-only: `python proteox_check.py` | DECS in remote mode | ~20 min |
 | **R** | What is new, with the instruments: the fridge in the metadata, time axes and events, the temperature as a measurement, an unattended queue that goes on after a measurement stops, riding out a lost connection | dummy device, the fridge cold (any temperature) | ~2 h |
+| **T** | Setting the mixing chamber: by hand first (`proteox_set_check.py`), then in measurements | the fridge cold, at base; the DECS GUI in view; dummy device | ~2 h (mostly waiting) |
 | **S** | Left from round 2: A7 and E2 | as in round 2 | as in round 2 |
 
-Do **P**, then **Q**, then **R**. **S** whenever convenient (with the new version or the old).
+Do **P**, then **Q**, then **R** and **T** (T after Q; R and T in either order). **S** whenever convenient.
 
 **What is new since round 2** (docs/running_measurements.md has the details):
 - **Unattended queues go on** after a measurement stops (an error, or a question's safe answer), if everything
@@ -23,6 +24,9 @@ Do **P**, then **Q**, then **R**. **S** whenever convenient (with the new versio
 - **The fridge in every run's metadata** (`fridge_T_mc_start`, `decs_version`) with `read_fridge = True`.
 - **A lost connection** to the MFLI, AWG or iPS: each command is tried again for up to a minute; after that the
   instrument is connected again and the outputs made safe on the new connection.
+- **Setting the mixing chamber** (added 2026-11-26): `T_mc` (the setpoint, K) or `P_mc` (a heater power, W),
+  held or as the outer axis, with an end value or `"off"`; each step waits until the temperature is stable
+  (`temperature_settle` in main.py). Examples: `examples/temperature.py`.
 - **Gone:** the start-up prompts' leftovers (`config/utils.py`, `config/last_config.yaml`, `config/old_configs/`),
   unused since main_classic.py was removed.
 
@@ -37,8 +41,9 @@ Tick each box, and write what you saw after **Result:**, especially anything une
 - If anything looks wrong: **Ctrl+C**, then `python make_safe.py`. Send me the **whole** console text and the
   run's log file (in the `_logs` folder next to the database). For the Proteox, also `decs_visa.log` and
   `decs_visa_console.log` from decs_visa's `src` folder.
-- **Nothing in this round can change the fridge:** the code only reads it. But while the code is connected,
-  decs_visa holds control of DECS, so the GUI can't take control until the run ends.
+- **Only Part T changes the fridge** (the mixing chamber setpoint or heater; never above 1.5 K); everything else
+  only reads it. While the code is connected, decs_visa holds control of DECS, so the GUI can't take control
+  until the run ends (it still shows what DECS is doing).
 
 ---
 
@@ -73,10 +78,14 @@ Tick each box, and write what you saw after **Result:**, especially anything une
 - [ ] **P4. The instruments connect** in the new environment, before anything else: run main.py with round 2's
       quick IV queue on the dummy device and **quit at the confirmation screen** (type q). It connects the MFLI
       (and the iPS/AWG if the queue uses them) and moves nothing.
-- [ ] **P5. decs_visa** (lab_pc_environment.md, "decs_visa, for the Proteox", steps 1 to 4): its folder on the lab
+- [x] **P5. decs_visa** (lab_pc_environment.md, "decs_visa, for the Proteox", steps 1 to 4): its folder on the lab
       PC; `.env` filled in (it holds the WAMP password: never in a zip or an email); `decs_visa_folder` in
       `config/station_config.yaml` set to its `src` folder (now `C:\Users\<lab user>\Documents\decs_visa\src`:
       change it if you put it elsewhere); DECS in **remote** mode with no other user holding control.
+      The network (done 2026-11-26): a USB-Ethernet adapter to the Proteox's **LAN** port, on automatic
+      addressing; `WAMP_ROUTER_URL=ws://192.168.1.254:8080/ws`; the Proteox NOT on the instrument switch.
+- [ ] **P6. decs_visa's command list** (lab_pc_environment.md, step 5): in `src\decs_visa_tools\command_parser.py`,
+      `Proteox_cmd_uri` changed to `Proteox_cmd_uri_v0` (DECS 0.5.1 needs it to set anything).
 
 **Result:**
 
@@ -84,13 +93,16 @@ Tick each box, and write what you saw after **Result:**, especially anything une
 
 ## Part Q — The Proteox, read-only
 
-- [ ] **Q1. `python proteox_check.py`** (from `scripts`). The summary at the end:
+- [x] **Q1. `python proteox_check.py`** (from `scripts`). The summary at the end:
       - `decs_visa set-up: OK` (or what is missing);
       - `connection: DECS <version> on <serial>, after N s` (the first connection waits while decs_visa takes
         control: up to a minute);
       - five readings in mK, one second apart, and `background reader, 10 s: 10 of 10 checks had a reading`;
       - `disconnected`.
-      A warning that DECS's version is older than 1.7 is expected. Summary: ______
+      Summary (2026-11-26): DECS 0.5.1.1312 on decs-5579d1, after 3.7 s; 5 readings; 10 of 10 in the background.
+- [ ] **Q1b. Again, with this version** (after P6): the summary also has `T_mc_setpoint: ... mK`, `P_mc: ... uW`
+      and `setting: allowed`. If either reading says `failed`, send me the summary and `decs_visa.log`: setting
+      reads them back, so it needs them. T_mc_setpoint: ______ P_mc: ______ setting: ______
 - [ ] **Q2. Control comes back.** While Q1 runs, the DECS GUI shows that remote control is held (by
       `API_Controller_1`); after it, the GUI can take control again.
 - [ ] **Q3. Again, twice.** Run Q1 again straight away: it works the same (decs_visa was stopped properly). Then
@@ -163,6 +175,57 @@ Set `read_fridge = True` in main.py for this part.
 
 ---
 
+## Part T — Setting the mixing chamber
+
+The fridge at base, the DECS GUI in view (it shows the setpoint, the heater and the loop even while decs_visa has
+control). Values well within the fridge's normal range: never above 1.5 K (the code refuses it anyway). If DECS
+refuses a setting, decs_visa ends its session (expected), the code says "DECS refused ..." and the next reading
+reconnects: send me the summary and `decs_visa.log`.
+
+- [ ] **T1. By hand, a setpoint.** `python proteox_set_check.py --setpoint 0.05` (50 mK). It shows the state now,
+      asks (type y), sends it and reads it back, then shows T_mc every 5 s for 5 minutes. Expected: `sent T_mc =
+      0.05 K: reads back 0.05 K`; the GUI shows the setpoint at 50 mK, the loop on, the heater working; T_mc rises
+      towards 50 mK. At the end, type **s** (the setpoint back as before) or **o** (the heater off), and check the
+      GUI follows. Write down what the GUI showed for the loop and the heater (mode, range), before and after:
+      ______
+- [ ] **T2. By hand, a heater power.** `python proteox_set_check.py --power 1e-6` (1 uW; within
+      `device_limits["P_mc"]`). Expected: reads back 1e-06 W; the GUI shows the heater at 1 uW and NOT in the loop
+      (open loop); T_mc rises slightly. At the end, **o**: the GUI shows the heater off. ______
+- [ ] **T3. A measurement at a held temperature.** `iv_at_100mK` from `examples/temperature.py` on the dummy
+      device, with `hold={"V_g": 0.0, "T_mc": 0.05}`, `end={"V_g": 0.0, "T_mc": "off"}`, round 2's quick IV values,
+      and `temperature_settle={"stable_for": 60}`. Expected: the confirmation screen says "sets the fridge: T_mc
+      0.05 K, then the heater off if it completes"; the log says "Fridge: mixing chamber setpoint to 0.05 K,
+      before anything else moves", then "waiting until T_mc stays within 1 mK", then "T_mc stable at 50 mK (after
+      ...)"; **only then** the gate and bias move (watch LabOne). After the IV: "Mixing chamber heater off". In
+      plottr: a `T_mc` column (about 50 mK); the metadata: `T_mc_setpoint` 0.05, `T_mc_steps` (how long it took),
+      `T_mc_end` off. Time to stable: ______
+- [ ] **T4. Temperature as the only axis.** `signal_vs_T` from `examples/temperature.py` with
+      `values=[0.03, 0.05, 0.07]` and `temperature_settle={"stable_for": 60}` (the dummy device: the signal won't
+      change, that's fine). Expected: three points, each after "T_mc stable at ..."; `T_mc_setpoint` 0.03, 0.05,
+      0.07 and `T_mc` close to each; the heater off at the end. Note how long each step took (`T_mc_steps`):
+      ______ (this tells me what to put in the time estimates).
+- [ ] **T4b. Temperature as the outer axis, a sweep inside.** `gate_trace_vs_T` from `examples/temperature.py`
+      with `values=[0.03, 0.05]` (T_mc, outer), the gate `lin(0.2, 0.3, 11)` (inner), `pause=0`,
+      `end={"V_g": 0.2, "T_mc": 0.03}`,
+      `temperature_settle={"stable_for": 60}` and round 2's quick `"dIdV"` preset. Expected: the confirmation
+      screen says "sets the fridge: T_mc 0.03 to 0.05 (2 steps) K, then 0.03 K if it completes"; at each
+      temperature, "T_mc stable at ..." and only then that line's 11 gate points (the bias stays on between the
+      lines, as for a field sweep); in plottr a 2 x 11 map with `T_mc_setpoint` and `V_g` as axes, plus `T_mc` at
+      every point; at the end the setpoint goes back to 30 mK (the GUI shows it) and the metadata has
+      `T_mc_end` 0.03. ______
+- [ ] **T5. A stop while waiting.** T3 again with `"T_mc": 0.08`; press **Ctrl+C** while it is waiting for
+      T_mc to be stable. Expected: "the mixing chamber heater has been left as it is"; the GUI still shows the
+      setpoint at 80 mK (the code did NOT turn it off); nothing else had moved. Then set it back by hand
+      (`python proteox_set_check.py --setpoint ...`, then **o** or **s**, or in the GUI once the run has ended).
+- [ ] **T6. Optional: not stable in time.** T3 with `temperature_settle={"stable_for": 60, "timeout": 120,
+      "tolerance_percent": 0.01, "tolerance_K": 1e-6}` (a tolerance it can't meet). Expected, after 2 minutes: the
+      question "hasn't been stable at 50 mK ...", w / g / a. Type **g**: the IV runs; the metadata has
+      `T_mc_went_on_unstable` 1.
+
+**Result:**
+
+---
+
 ## Part S — Left from round 2
 
 - [ ] **A7** (`aux_dc_add` with the sigout on): as in lab_test_plan_round2.md.
@@ -176,6 +239,7 @@ Set `read_fridge = True` in main.py for this part.
 ## What to bring back
 
 1. This page with the results filled in (a photo is fine).
-2. The proteox_check summaries (Q1, Q3), and decs_visa's two log files if anything failed.
+2. The proteox_check summaries (Q1, Q1b, Q3) and proteox_set_check summaries (T1, T2), with what the DECS GUI
+   showed; decs_visa's two log files if anything failed.
 3. The console text of anything unexpected, **complete**, and the run's log file.
 4. A photo of the confirmation screen for R2 and R6.

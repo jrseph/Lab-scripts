@@ -1,16 +1,27 @@
 """
-The Proteox dilution fridge (Oxford Instruments / Quantum Design Oxford, oi.DECS), READ-ONLY for now: the
-mixing chamber temperature.
+The Proteox dilution fridge (Oxford Instruments / Quantum Design Oxford, oi.DECS): the mixing chamber's
+temperature, its setpoint and its heater power; and setting the setpoint or the heater power.
 
     fridge = Proteox("proteox", decs_visa_folder=r"C:\\...\\_decsvisa\\src", python=r"C:\\...\\envs\\decsvisa\\python.exe")
     fridge.T_mc()                       # K. After the retries and reconnections allowed (below): FridgeUnavailable
     fridge.try_read("T_mc")             # the same, but None instead of an error (e.g. for metadata)
     with BackgroundReader(fridge, ["T_mc"], interval=1.0) as reader:
         reader.value("T_mc")            # the latest reading, or None if there is none newer than stale_after
+    fridge.set("T_mc", 0.1)             # the mixing chamber setpoint, K (DECS's own PID loop then holds it)
+    fridge.set("P_mc", 1e-6)            # or a fixed heater power, W
+    fridge.heater_off()                 # the heater's output off (power 0)
     fridge.close()                      # also stops decs_visa, if this code started it
 
-Usually made from the "proteox" entry in config/station_config.yaml; `python proteox_check.py` tries it out.
-NOTHING HERE CAN CHANGE ANYTHING ON THE FRIDGE: the only commands sent are *IDN?, get_... and SHUTDOWN.
+Usually made from the "proteox" entry in config/station_config.yaml; `python proteox_check.py` tries it out
+(read-only), and `python proteox_set_check.py` tries setting, by hand.
+Reading sends only *IDN?, get_... and SHUTDOWN. Only set() and heater_off() change anything on the fridge, and
+each is read back (the setpoint, or the power) to check it was taken. They check NOTHING about whether a value is
+sensible: the limits are the caller's (measurements/instrument_helpers/temperature.py, from device_limits).
+
+WHICH COMMANDS: decs_visa has a list of DECS's commands for each DECS version (its command_dictionary.py), and
+uses the one its command_parser.py imports. Reading the mixing chamber is the same in every list; setting is
+not. DECS 1.4 and below needs the list Proteox_cmd_uri_v0; DECS 1.7, Proteox_cmd_uri (decs_visa's default).
+set() refuses if the one imported doesn't match the DECS version (set_problem() says why, and how to fix it).
 
 HOW IT CONNECTS
   DECS, the Proteox's control software, talks WAMP over a WebSocket. decs_visa (github.com/decs-visa/_decsvisa)
@@ -35,6 +46,9 @@ WHAT GOES WRONG, AND WHAT IT DOES (from decs_visa's own code, read 2026-11)
   - At most `reconnects` reconnections within `reconnect_window` s. After that the fridge is UNAVAILABLE:
     every read fails at once (FridgeUnavailable) until a reconnection is allowed again. So a fridge that is
     down costs nothing to ask, and DECS isn't hammered.
+  - A setting is sent again after a timeout or a dropped connection (setting the same value twice is harmless),
+    but NOT after SHUTDOWN in reply to it: that means DECS refused it, so it fails at once (FridgeNotSet), and the
+    next reading reconnects. So a refused setting can't use up the reconnections, and readings go on.
   The first of each kind of problem is logged as a WARNING with DECS's reply; repeats only go to the log file
   (DEBUG) until a reading succeeds again.
 
@@ -52,6 +66,7 @@ ADDING READINGS
 import atexit
 import logging
 import math
+import re
 import socket
 import subprocess
 import sys
@@ -86,11 +101,55 @@ class Reading:
 
 READINGS = {
     "T_mc": Reading("get_MC_T", "K", "Mixing chamber temperature"),
+    "T_mc_setpoint": Reading("get_MC_T_SP", "K", "Mixing chamber setpoint", positive=False),
+    "P_mc": Reading("get_MC_H", "W", "Mixing chamber heater power", positive=False),
 }
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One quantity the fridge can be set to."""
+    command: str          # decs_visa's command: "<command>:<value>"
+    readback: str         # the reading (in READINGS) that shows it was taken
+    unit: str
+    label: str
+    tolerance: float      # read back within this (absolute, in the unit) or 0.1 %, whichever is larger
+
+
+SETTINGS = {
+    "T_mc": Setting("set_MC_T", "T_mc_setpoint", "K", "Mixing chamber setpoint", 1e-6),
+    "P_mc": Setting("set_MC_H", "P_mc", "W", "Mixing chamber heater power", 1e-12),
+}
+HEATER_OFF = "set_MC_H_OFF:0"     # the heater's output off, at 0 W
+READBACK_RELATIVE = 1e-3
+
+# decs_visa's command lists (its command_dictionary.py), by DECS version
+COMMAND_LIST_OLD = "Proteox_cmd_uri_v0"      # DECS 1.4 and below
+COMMAND_LIST_NEW = "Proteox_cmd_uri"         # DECS 1.7 (decs_visa's default)
+COMMAND_PARSER = Path("decs_visa_tools") / "command_parser.py"     # imports one of them, as cmd_uri
+
+
+def command_list_for(version) -> Optional[str]:
+    """The decs_visa command list for a DECS version ("0.5.1.1312" -> Proteox_cmd_uri_v0), or None if decs_visa has
+    none for it (1.5, 1.6) or the version can't be read."""
+    try:
+        major, minor = (int(x) for x in str(version).split(".")[:2])
+    except ValueError:
+        return None
+    if (major, minor) <= (1, 4):
+        return COMMAND_LIST_OLD
+    if (major, minor) >= (1, 7):
+        return COMMAND_LIST_NEW
+    return None
 
 
 class FridgeUnavailable(RuntimeError):
     """The fridge couldn't be read: after the retries and reconnections allowed, or while waiting to try again."""
+
+
+class FridgeNotSet(RuntimeError):
+    """A setting was refused before it was sent (e.g. decs_visa's command list doesn't match DECS), or it was sent
+    but didn't read back as asked."""
 
 
 class _Lost(Exception):
@@ -258,6 +317,16 @@ class DecsVisaServer:
     def port_open(self, timeout: float = 0.5) -> bool:
         return port_open(self.host, self.port, timeout)
 
+    def command_list(self) -> Optional[str]:
+        """Which of its command lists decs_visa uses (what its command_parser.py imports as cmd_uri), or None if
+        that can't be read."""
+        try:
+            text = (self.folder / COMMAND_PARSER).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+        found = re.search(r"^\s*from\s+\.command_dictionary\s+import\s+(\w+)\s+as\s+cmd_uri", text, re.MULTILINE)
+        return found.group(1) if found else None
+
     def adopt_if_ours(self) -> bool:
         """A decs_visa already running: was it started by this code (an earlier run that didn't end cleanly)?"""
         self.ours = (self.folder / MARKER).is_file()
@@ -343,7 +412,7 @@ class DecsVisaServer:
 
 class Proteox(Instrument):
     """
-    The Proteox, read-only, through decs_visa (see the module docstring).
+    The Proteox, through decs_visa (see the module docstring).
 
     decs_visa_folder, python, env_file:  where decs_visa is, to start it when needed (see DecsVisaServer). Without
                                          decs_visa_folder, a decs_visa started by hand is used, and never restarted.
@@ -394,7 +463,7 @@ class Proteox(Instrument):
         logging.info(f"Connected to the Proteox: DECS {self.decs_version} on {self._idn['serial']}, through decs_visa "
                      f"on port {self.port}" + (" (started by this code)" if self._server is not None and self._server.ours
                                                else " (already running)"))
-        self._note_old_version()
+        self._note_command_list()
 
     # ---------------------------------------------------------------- information
 
@@ -410,15 +479,28 @@ class Proteox(Instrument):
         """True while reads fail at once (too many reconnections recently)."""
         return self._unavailable_until is not None and self._now() < self._unavailable_until
 
-    def _note_old_version(self) -> None:
-        try:
-            major, minor = (int(x) for x in str(self.decs_version).split(".")[:2])
-        except ValueError:
-            return
-        if (major, minor) < (1, 7):
-            logging.warning(f"DECS is at version {self.decs_version}: decs_visa's commands are written for 1.7 (some "
-                            f"differ in 1.4 and below). Reading the mixing chamber uses the same command in both; update "
-                            f"DECS before anything sets the fridge.")
+    def set_problem(self) -> Optional[str]:
+        """Why set() and heater_off() would be refused now (None: they can go ahead). See the module docstring."""
+        needed = command_list_for(self.decs_version)
+        if needed is None:
+            return (f"DECS is at version {self.decs_version}, and decs_visa has no command list for it (it has one "
+                    f"for 1.4 and below, and one for 1.7): nothing can be set.")
+        getter = getattr(self._server, "command_list", None)
+        used = getter() if callable(getter) else None
+        if used is not None and used != needed:
+            return (f"DECS {self.decs_version} needs decs_visa's command list {needed}, but decs_visa's "
+                    f"{COMMAND_PARSER.as_posix()} imports {used}. In that file, change the line to\n"
+                    f"      from .command_dictionary import {needed} as cmd_uri\n"
+                    f"  (docs/lab_pc_environment.md). Reading is unaffected.")
+        return None
+
+    def _note_command_list(self) -> None:
+        problem = self.set_problem()
+        if problem is not None:
+            logging.warning(f"Setting the fridge will be refused: {problem}")
+        elif self._server is None or not callable(getattr(self._server, "command_list", None)):
+            logging.info("decs_visa's command list can't be checked (its folder isn't known): settings are read back "
+                         "to check they were taken.")
 
     # ---------------------------------------------------------------- reading
 
@@ -429,6 +511,15 @@ class Proteox(Instrument):
         attempts=1, reconnect=False: one try on the existing connection only (quick, e.g. for metadata).
         """
         reading = READINGS[name]
+        return self._exchange(reading.command, partial(_number, positive=reading.positive), attempts=attempts,
+                              reconnect=reconnect, success=lambda value: f"{name} = {value:g} {reading.unit}",
+                              failure=f"No valid {name} from the Proteox")
+
+    def _exchange(self, command: str, accept, *, attempts: Optional[int] = None, reconnect: bool = True,
+                  success, failure: str, refused_on_shutdown: bool = False):
+        """Send `command` until `accept(reply)` gives something other than None, with the retries and reconnections
+        of the module docstring. refused_on_shutdown (a setting): SHUTDOWN in reply means DECS refused this command,
+        so it isn't sent again (FridgeNotSet). Otherwise FridgeUnavailable when no attempt is left."""
         attempts = self.retries if attempts is None else int(attempts)
         with self._lock:
             if self.unavailable:
@@ -438,30 +529,72 @@ class Proteox(Instrument):
             for attempt in range(1, attempts + 1):
                 if attempt > 1:
                     self._sleep(self.retry_wait)
+                sent = False                              # (whether this attempt got as far as sending the command)
                 try:
                     if self._link is None:
                         if not reconnect:
                             raise FridgeUnavailable("The Proteox isn't connected (and reconnecting wasn't allowed).")
                         self._reconnect(problems[-1] if problems else "not connected",
                                         lost.kind if lost is not None else "closed")
-                    reply = self._link.query(reading.command, self.timeout)
+                    sent = True
+                    reply = self._link.query(command, self.timeout)
                 except _Lost as e:
                     self._drop_link()
                     problems.append(str(e))
                     lost = e
                     self._report("lost", f"Proteox: {e}")
+                    if refused_on_shutdown and e.kind == "shutdown" and sent:
+                        # (the next reading reconnects, within the usual limits)
+                        log = f" decs_visa's log:\n{self._server.log_tail()}" if self._server is not None else ""
+                        raise FridgeNotSet(f"DECS refused {command!r}: decs_visa ended its session straight after "
+                                           f"it, as it does on any error from DECS.{log}") from e
                     continue
-                value = _number(reply, reading.positive)
+                value = accept(reply)
                 if value is not None:
                     if problems:
-                        logging.info(f"Proteox: {name} = {value:g} {reading.unit}, after {attempt} attempts")
+                        logging.info(f"Proteox: {success(value)}, after {attempt} attempts")
                     self._reported.clear()
                     return value
-                problems.append(f"{reading.command} -> {reply!r}")
-                self._report(f"reply {reading.command}", f"Proteox: {reading.command} gave {reply!r}, not a valid "
-                                                         f"reading (attempt {attempt} of {attempts})")
-            raise FridgeUnavailable(f"No valid {name} from the Proteox after {attempts} attempt"
-                                    f"{'s' if attempts > 1 else ''}: " + "; ".join(problems))
+                problems.append(f"{command} -> {reply!r}")
+                self._report(f"reply {command}", f"Proteox: {command} gave {reply!r}, not a valid reading (attempt "
+                                                 f"{attempt} of {attempts})")
+            raise FridgeUnavailable(f"{failure} after {attempts} attempt{'s' if attempts > 1 else ''}: "
+                                    + "; ".join(problems))
+
+    # ---------------------------------------------------------------- setting
+
+    def set(self, name: str, value: float) -> float:
+        """
+        Set the mixing chamber's setpoint ("T_mc", K) or its heater power ("P_mc", W), then read it back. Returns
+        the value read back. FridgeNotSet: refused (set_problem()), DECS refused it, or it read back differently;
+        FridgeUnavailable: decs_visa couldn't be reached. NO limits are checked here (see the module docstring).
+        """
+        setting = SETTINGS[name]
+        value = float(value)
+        if not math.isfinite(value) or value < 0:
+            raise FridgeNotSet(f"{name} = {value!r} {setting.unit}: not a valid value (it must be 0 or more).")
+        return self._send_and_check(f"{setting.command}:{value:.9g}", setting.readback, value,
+                                    max(setting.tolerance, READBACK_RELATIVE * value), setting.unit,
+                                    f"{setting.label} set to {value:g} {setting.unit}")
+
+    def heater_off(self) -> None:
+        """The mixing chamber heater's output off, at 0 W; read back."""
+        self._send_and_check(HEATER_OFF, "P_mc", 0.0, SETTINGS["P_mc"].tolerance, "W", "Mixing chamber heater off")
+
+    def _send_and_check(self, command: str, readback: str, expected: float, tolerance: float, unit: str,
+                        done: str) -> float:
+        with self._lock:
+            problem = self.set_problem()
+            if problem is not None:
+                raise FridgeNotSet(f"Not sent ({command}): {problem}")
+            self._exchange(command, lambda reply: reply, success=lambda reply: f"{command} sent",
+                           failure=f"{command} couldn't be sent to the Proteox", refused_on_shutdown=True)
+            got = self.read(readback)
+            if abs(got - expected) > tolerance:
+                raise FridgeNotSet(f"Sent {command}, but {readback} reads back as {got:g} {unit}, not {expected:g} "
+                                   f"{unit}.")
+        logging.info(f"Proteox: {done} ({readback} reads back {got:g} {unit})")
+        return got
 
     def try_read(self, name: str, **kwargs) -> Optional[float]:
         """Like read, but None instead of FridgeUnavailable (the reason is logged)."""

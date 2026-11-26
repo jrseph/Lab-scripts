@@ -107,7 +107,9 @@ def test_field_mistakes_are_refused_with_a_reason():
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end=ends), "the field isn't swept")
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "field_z": 0.1}, end={"V_g": 0.0}), "Holding the field isn't supported yet")
     _refused(lambda: Sweep(name="x", axes=[field, Axis(control="V_g", values=[0, 1], pause=2)], hold={"V_sd": 0}, end=ends),
-             "pause and first_wait are for the field axis")
+             "pause is for a field, T_mc or P_mc axis, not for V_g")
+    _refused(lambda: Sweep(name="x", axes=[field, Axis(control="V_g", values=[0, 1], first_wait=2)], hold={"V_sd": 0},
+                           end=ends), "first_wait is for the field axis, not for V_g")
 
 
 if __name__ == "__main__":

@@ -18,6 +18,9 @@ WHEN A MEASUREMENT STOPS (an error, e.g. an instrument that stops answering, or 
     off, the gate at its end value). The whole queue stops instead if
       - its cleanup did not complete (something may not be in its safe state: check by hand), or
       - it sweeps the field and had started (the magnet is left HOLDING where it got to).
+    A measurement that sets the fridge (T_mc, P_mc) leaves the heater as it is when it stops: DECS keeps holding
+    it, which is safe, so the queue goes on (the next measurement records the fridge's temperature if it reads
+    it, and sets its own if it has one).
   - Ctrl+C always stops the whole queue.
 
 unattended=True also means no question waits for the keyboard while the queue runs: each gets the answer set
@@ -62,9 +65,10 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
               device_limits: dict, extra_metadata: dict, unattended: bool = False, answers: Optional[dict] = None,
               apply_settings=apply_lockin_config, log_file: Optional[str] = None,
               pulses: Optional[dict] = None, awg_lines: Optional[dict] = None, fridge=None,
-              reconnector=None) -> list[Result]:
+              reconnector=None, temperature_settle: Optional[dict] = None) -> list[Result]:
     """Run each Sweep in `queue` with its Settings (from config/settings.resolve_settings). See the module docstring.
-    pulses, awg_lines: as in main.py (for measurements with a pulse). fridge: from core/fridge.py, or None.
+    pulses, awg_lines, temperature_settle: as in main.py (for measurements with a pulse, or that set the fridge).
+    fridge: from core/fridge.py, or None.
     reconnector: core/reconnect.Reconnector, or None (no checks or reconnections between measurements)."""
     if len(settings) != len(queue):
         raise ValueError(f"{len(queue)} measurements but {len(settings)} sets of settings.")
@@ -91,7 +95,8 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
                         apply_settings(station, config, wiring)
                     run_id = run_sweep(station, exp, sweep, voltage_steps=voltage_steps, extra_metadata=extra_metadata,
                                        config=config, device_limits=device_limits, wiring=wiring,
-                                       pulses=pulses, awg_lines=awg_lines, fridge=fridge)
+                                       pulses=pulses, awg_lines=awg_lines, fridge=fridge,
+                                       temperature_settle=temperature_settle)
             except BaseException as e:
                 reason = "Ctrl+C" if isinstance(e, KeyboardInterrupt) else f"{type(e).__name__}: {e}"
                 result.status = f"stopped ({reason})"

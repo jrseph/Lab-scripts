@@ -102,13 +102,28 @@ voltage_steps = {
 # Device safety limits: every gate value a measurement will visit (incl. its end value) is checked first.
 device_limits = {
     "V_g": (-6.0, 6.0),            # V at the gate's auxout. SET FOR YOUR DEVICE (e.g. dielectric breaks down ~8 V -> 6 V)
+    "T_mc": (0.0, 1.5),            # K: mixing chamber setpoints. Never above 1.5 K, whatever is written here
+    "P_mc": (0.0, 1e-4),           # W: mixing chamber heater power, when set directly. SET FOR YOUR FRIDGE
 }
 
-# The fridge (Proteox), read-only, through decs_visa (set it up first: docs/lab_pc_environment.md, then
+# The fridge (Proteox), through decs_visa (set it up first: docs/lab_pc_environment.md, then
 # python proteox_check.py). True: connected at the start if it can be (never required), and its mixing chamber
 # temperature goes in every run's metadata. While it is connected, decs_visa holds control of DECS, so the DECS
-# GUI can't take control until the queue ends. It is connected anyway if a measurement acquires Temperature(...).
+# GUI can't take control until the queue ends. It is connected anyway if a measurement acquires Temperature(...),
+# or sets T_mc or P_mc.
 read_fridge = False
+
+# Setting the mixing chamber in a measurement (T_mc, a setpoint; P_mc, a heater power: docs/running_measurements.md).
+# After each new T_mc, the measurement waits until T_mc stays within the tolerance for stable_for s; if that
+# takes longer than timeout s, a question (temperature_not_stable: w wait on / g go on / a stop). After each new
+# P_mc, it waits power_wait s. A measurement can change any of these: temperature_settle={"stable_for": 60}.
+temperature_settle = {
+    "tolerance_percent": 2.0,      # % of the setpoint...
+    "tolerance_K": 0.5e-3,         # ...or this many K, whichever is larger
+    "stable_for": 300,             # s within the tolerance, in a row
+    "timeout": 3600,               # s
+    "power_wait": 300,             # s after each change of P_mc
+}
 
 
 # ============================== LOCK-IN SETTINGS ==============================
@@ -206,6 +221,8 @@ queue = [
 #                              map, sweeping a pulse's height or frequency
 #   examples/against_time.py   against time: the fridge's temperature, the current, a bias step at a given time
 #                              (Joule heating), a gate trace every 10 minutes
+#   examples/temperature.py    setting the mixing chamber: an IV at 100 mK, gate traces against temperature, a
+#                              fixed heater power
 # How to write a measurement: docs/running_measurements.md (one folder up); pulses: docs/pulses.md.
 
 
@@ -248,7 +265,8 @@ if __name__ == "__main__":
         sys.exit(1)
     configs = [UserConfig(mfli=s.config, mips=magnet) for s in settings]
     reports = preflight_queue(queue, wiring=active_wiring, config=configs, voltage_steps=voltage_steps,
-                              device_limits=device_limits, pulses=pulses, awg_lines=awg_lines)
+                              device_limits=device_limits, pulses=pulses, awg_lines=awg_lines,
+                              temperature_settle=temperature_settle)
     if not all(report.ok for report in reports):
         print("\n" + format_preflight(reports))
         sys.exit(1)
@@ -267,15 +285,18 @@ if __name__ == "__main__":
             logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Check the MFLI outputs before touching any cables.")
             sys.exit(1)
 
-    # The fridge: needed if a measurement acquires its temperature; otherwise only if read_fridge (never required)
+    # The fridge: needed if a measurement acquires its temperature or sets it; otherwise only if read_fridge
+    # (never required)
     fridge = None
     if "proteox" in instruments or read_fridge:
         fridge = connect_fridge(station)
         if fridge is None and "proteox" in instruments:
-            reply = ask.choose("fridge_unavailable", "A measurement in the queue acquires the fridge's temperature, "
-                               "but the Proteox can't be connected (the reason is just above). Without it, the "
-                               "temperature is saved as NaN at every point.", options=("g", "q"),
-                               prompt="Type g to go on without it, or q to quit: ", safe="q")
+            setting = [s.name for s in queue if s.fridge_control() is not None]
+            reply = ask.choose("fridge_unavailable", "A measurement in the queue uses the fridge, but the Proteox "
+                               "can't be connected (the reason is just above). Without it, its temperature is saved "
+                               "as NaN at every point" + (f", and the measurements that set it ({', '.join(setting)}) "
+                                                          f"stop before anything moves" if setting else "") + ".",
+                               options=("g", "q"), prompt="Type g to go on without it, or q to quit: ", safe="q")
             if reply == "q":
                 logging.info("Stopped: nothing has been changed.")
                 sys.exit(0)
@@ -295,7 +316,8 @@ if __name__ == "__main__":
 
     # 3. The confirmation screen, with the durations from where the gate (and field) are now
     reports = preflight_queue(queue, wiring=active_wiring, config=configs, voltage_steps=voltage_steps,
-                              device_limits=device_limits, start=start, pulses=pulses, awg_lines=awg_lines)
+                              device_limits=device_limits, start=start, pulses=pulses, awg_lines=awg_lines,
+                              temperature_settle=temperature_settle)
     screen = confirmation_text(wiring=active_wiring, magnet=magnet,
                                names=[sweep.dataset_name() for sweep in queue], settings=settings, reports=reports,
                                unattended=unattended, unattended_answers=unattended_answers,
@@ -312,7 +334,7 @@ if __name__ == "__main__":
         run_queue(station, exp, queue, settings, wiring=active_wiring, magnet=magnet, voltage_steps=voltage_steps,
                   device_limits=device_limits, extra_metadata=extra_metadata, unattended=unattended,
                   answers=unattended_answers, log_file=log_file, pulses=pulses, awg_lines=awg_lines, fridge=fridge,
-                  reconnector=Reconnector(station))
+                  reconnector=Reconnector(station), temperature_settle=temperature_settle)
     except KeyboardInterrupt:
         logging.info("Queue stopped by Ctrl+C: the remaining measurements were skipped.")
         sys.exit(1)

@@ -140,11 +140,12 @@ Sweep(name="joule_heating", axes=[Axis(control="time", every=0.2, duration=600)]
 
 ## The fridge (Proteox)
 
-The Proteox is read through decs_visa, read-only (setting it up: [lab_pc_environment.md](lab_pc_environment.md);
-check it with `python proteox_check.py`).
+The Proteox is reached through decs_visa (setting it up: [lab_pc_environment.md](lab_pc_environment.md); check
+it with `python proteox_check.py`, read-only, and try setting it once with `python proteox_set_check.py`).
 
-- It is connected when the queue has a measurement that acquires `Temperature(...)`. If it can't be connected
-  then, you are asked at the start whether to go on without it (the temperature is then `NaN`) or quit.
+- It is connected when the queue has a measurement that acquires `Temperature(...)` or sets the fridge (below).
+  If it can't be connected then, you are asked at the start whether to go on without it (the temperature is then
+  `NaN`, and a measurement that sets the fridge stops before anything moves) or quit.
 - With `read_fridge = True` in main.py it is also connected for every queue, when it can be (never required:
   if it can't, the queue runs without it). Each run's metadata then gets `fridge_T_mc_start` (the mixing chamber
   when the run started) and `decs_version`.
@@ -152,6 +153,48 @@ check it with `python proteox_check.py`).
   ends (decs_visa is stopped at the end).
 - One reading a second, in the background, for the whole queue. If the connection drops, it reconnects by itself
   (within limits: `docs/design_proteox.md`); in the meantime the temperature is `NaN`.
+
+### Setting the fridge
+
+Two controls, like `V_g` or `field_z` (examples: `examples/temperature.py`):
+
+| Control | What | Unit |
+|---|---|---|
+| `T_mc` | the mixing chamber **setpoint**: DECS holds it with its own PID loop and the heater | K |
+| `P_mc` | a fixed mixing chamber **heater power** (no loop) | W |
+
+```python
+Sweep(name="iv_at_100mK", axes=[Axis(control="V_sd", values=lin(-1e-3, 1e-3, 101))],
+      hold={"V_g": 2.85, "T_mc": 0.1}, end={"V_g": 2.85, "T_mc": "off"})
+
+Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1, 0.2, 0.5]),
+                                    Axis(control="V_g", values=lin(2.8, 2.9, 201))],
+      hold={"V_sd": 5e-6}, end={"V_g": 2.8, "T_mc": 0.02}, plot_x="V_g", lockin="dIdV")
+```
+
+- **Held, or the outer axis** (or the only axis): each step takes minutes. Not both `T_mc` and `P_mc` in one
+  measurement.
+- **`end` is required**: a value, or `"off"` (the heater off). It is applied only if the measurement
+  **completes**. After a stop (an error, Ctrl+C, a question answered "a"), the heater is **left as it is**: DECS
+  keeps holding the last setpoint or power, which is safe for the fridge. The log says so.
+- **Limits**, checked before anything moves (with the end value): `device_limits["T_mc"]` in main.py (default 0
+  to 1.5 K) and **never above 1.5 K**, whatever is written there: above it the fridge's state has to be changed
+  by hand first. `P_mc` needs `device_limits["P_mc"]` (no default).
+- **Order:** the first value is set, and waited for, before the gate or the bias move.
+- **Waiting.** After each new `T_mc`, the measurement waits until every reading stays within the tolerance of the
+  setpoint (2 %, or 0.5 mK, whichever is larger) for 5 minutes in a row (only readings taken after the setpoint
+  was sent count). If that hasn't happened within an hour: a question, `temperature_not_stable`: **w** wait
+  another hour, **g** go on anyway, **a** stop this measurement (the safe answer; unattended, you can choose
+  another in advance in `unattended_answers`). After each new `P_mc`: a fixed 5 minutes. Then the axis's `pause`,
+  if it has one. All of these are main.py's `temperature_settle`; one measurement can change them:
+  `temperature_settle={"stable_for": 60}`.
+- **Saved:** the setpoint as `T_mc_setpoint` (or the power as `P_mc`), and the measured `T_mc` at every point
+  (a `Temperature("T_mc")` is added if the measurement doesn't list one). The metadata has each step's wait
+  (`T_mc_steps`), how many went on unstable, the settings and the end value.
+- **The time estimate** counts the stability waits only: reaching each temperature takes longer (cooling more
+  than warming), and isn't known in advance.
+- Before the first use on the fridge: decs_visa must use its command list for this DECS version
+  (lab_pc_environment.md, step 5); `proteox_check.py` says whether setting is allowed.
 
 ## Lock-in settings per measurement
 
@@ -180,8 +223,9 @@ converted to a differential conductance using the excitation amplitude at the de
 Set `unattended = True` in main.py. Two things change once the queue has started.
 
 **No question waits for the keyboard.** Each gets its **safe** answer, and this is logged. For the questions
-that can come up during a run (a gate found outside its limits, an auxout in demodulator mode), the safe answer
-is "abort": that measurement stops before anything has moved, and the queue goes on with the next. While
+that can come up during a run (a gate found outside its limits, an auxout in demodulator mode, a temperature
+that isn't stable in time), the safe answer is "abort": that measurement stops (the first two before anything
+has moved), and the queue goes on with the next. While
 setting up, **you** can choose other answers in advance with `unattended_answers`, e.g.
 `{"gate_outside_limits": "r"}` (ramp a gate that is outside its limits to the nearest limit, only ever with the
 bias at 0). They are checked before anything starts and shown on the confirmation screen; the code never picks
@@ -197,6 +241,7 @@ always. Then:
 | it stopped before anything moved, or its cleanup completed every step (bias at 0 V and off, the AWG output off, the gate at its end value) | goes on with the next measurement |
 | its cleanup did **not** complete (something may not be in its safe state) | stops: the rest are skipped; check the instruments by hand |
 | it was a field sweep that had started (the magnet is left HOLDING where it got to) | stops: the rest are skipped |
+| it had set the fridge (`T_mc`, `P_mc`): the heater is left as it is, which is safe | goes on (if the rest was left safe) |
 | Ctrl+C | stops: the rest are skipped |
 
 The summary at the end, and the log file, say which measurements stopped and why. (Attended, the default, any

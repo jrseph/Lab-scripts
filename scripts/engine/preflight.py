@@ -18,8 +18,10 @@ For each measurement it reports:
     change of pulse;
   - with a time axis: its events' values against the same limits, and warnings when points come faster than
     the lock-in settles or than the fridge is read;
+  - setting the fridge (T_mc, P_mc): every value and the end value within the limits (device_limits, and never
+    above 1.5 K), and the stability settings (temperature_settle);
   - the number of points, and how long it should take, with where the time goes (settling, ramps, magnet,
-    waiting along a time axis);
+    waiting along a time axis, the fridge's stability waits);
   - which instruments it needs (only those its controls and acquisitions use).
 
 It uses the SAME checks and limits as the engine (it builds the same parameters, on a stand-in with no
@@ -29,7 +31,8 @@ outside its limits, a bias output already on): those can't be known in advance.
 
 DURATIONS are the waits and ramps the code makes (settling times, ramp steps x pauses, magnet ramps at the
 configured rate, pauses). Talking to the instruments adds a little per point on top, so the real time
-is somewhat longer. Each measurement is assumed to start from where the one before ended (the first: the
+is somewhat longer. For the fridge only the stability waits are counted (stable_for, or power_wait, per step):
+the time to reach each temperature isn't known in advance, so a temperature step takes longer than shown. Each measurement is assumed to start from where the one before ended (the first: the
 gate and field at the `start` values, default 0, and the bias at 0 V, off).
 """
 
@@ -48,6 +51,7 @@ from engine.sweep import TIME, Sweep
 from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
 from measurements.instrument_helpers.mips import make_field_parameter
 from measurements.instrument_helpers.outputs import MFLIOutputs
+from measurements.instrument_helpers.temperature import CHECK_EVERY_S, limit_problems, resolve_settle
 from pulses.for_awg import AwgPlan, plan_pulse
 from pulses.settings import is_pulse_setting, setting_of
 from pulses.swept import SweptPulse, plan_swept_pulse
@@ -99,11 +103,13 @@ def _dc_ramp_seconds(current: float, target: float, increment: float, pause: flo
 
 def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps: dict,
               device_limits: dict | None = None, start: dict | None = None,
-              pulses: dict | None = None, awg_lines: dict | None = None) -> Preflight:
+              pulses: dict | None = None, awg_lines: dict | None = None,
+              temperature_settle: dict | None = None) -> Preflight:
     """
     Check one measurement without touching any instrument (see the module docstring).
     start: where the gate and field are when it begins, e.g. {"V_g": 2.8, "field_z": 0.0} (default 0).
-    pulses, awg_lines: as in main.py (only needed if the measurement has a pulse).
+    pulses, awg_lines, temperature_settle: as in main.py (only needed if the measurement has a pulse, or sets the
+    fridge).
     """
     start = {"V_g": 0.0, "field_z": 0.0, **(start or {})}
     uses_field = sweep.sweeps_field()
@@ -114,11 +120,19 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     inner, outer = sweep.axes[-1], (sweep.axes[0] if len(sweep.axes) == 2 else None)
     report.points = len(inner.points()) * (len(outer.points()) if outer else 1)
     report.warnings += _time_warnings(sweep, config)
+    fridge_settle = None
+    if sweep.fridge_control() is not None:
+        control = sweep.fridge_control()
+        report.problems += limit_problems(control, sweep.values_of(control), sweep.end[control], device_limits)
+        try:
+            fridge_settle = resolve_settle(temperature_settle, sweep.temperature_settle)
+        except ValueError as e:
+            report.problems.append(str(e))
 
     if not uses_mfli:                # e.g. only the fridge's temperature: nothing about the lock-in to check
         report.problems += _magnet_problems(sweep, config) if uses_field else []
         if not report.problems:
-            report.seconds = _estimate(sweep, None, wiring, config, 0.0, start)
+            report.seconds = _estimate(sweep, None, wiring, config, 0.0, start, fridge_settle=fridge_settle)
         return report
 
     if config.mfli is None:
@@ -186,7 +200,8 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     if report.problems:          # no duration for a measurement that can't run as written
         return report
 
-    report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse, report.swept)
+    report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse, report.swept,
+                               fridge_settle=fridge_settle)
     return report
 
 
@@ -298,12 +313,22 @@ def _pulse_plan(name: str, pulses: dict | None, awg_lines: dict | None, report: 
 
 
 def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config: UserConfig, settling: float,
-              start: dict, pulse: AwgPlan | None = None, swept: SweptPulse | None = None) -> dict:
+              start: dict, pulse: AwgPlan | None = None, swept: SweptPulse | None = None,
+              fridge_settle: dict | None = None) -> dict:
     """Walk through the run in the engine's order (engine/sweep.py), adding up its waits. outputs None: the
-    measurement doesn't use the MFLI's outputs."""
+    measurement doesn't use the MFLI's outputs. fridge_settle: the stability settings, if it sets the fridge."""
     t = {"settling": 0.0, "voltage ramps": 0.0, "magnet ramps": 0.0, "magnet pauses": 0.0}
     if sweep.time_axis() is not None:
         t["waiting"] = 0.0                         # along a time axis: until each point's time
+    fridge_control = sweep.fridge_control()
+    fridge_wait = 0.0
+    if fridge_control is not None:
+        assert fridge_settle is not None
+        t["fridge"] = 0.0                          # the stability waits only (see the module docstring)
+        pause = next((axis.pause for axis in sweep.axes if axis.control == fridge_control), 0.0)
+        # T_mc: the first reading after the setpoint counts from the next check, then stable_for; P_mc: power_wait
+        fridge_wait = pause + (fridge_settle["stable_for"] + CHECK_EVERY_S if fridge_control == "T_mc"
+                               else fridge_settle["power_wait"])
     if pulse is not None:
         t["AWG"] = pulse.seconds_to_start          # upload, and the tee settling after the output is switched on
     divider = wiring.divider("V_sd") if outputs is not None else 1.0
@@ -328,12 +353,17 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
             assert outputs is not None
             t["voltage ramps"] += _dc_ramp_seconds(now["V_sd"] * divider, value * divider,
                                                    outputs.bias_increment * divider, outputs.bias_pause)
+        elif control == fridge_control:     # a new value (the same one again: no wait)
+            if now.get(control) != value:
+                t["fridge"] += fridge_wait
         else:                       # the magnet: at the configured rate, then the settle pause
             assert rate is not None
             t["magnet ramps"] += abs(value - now["field_z"]) / rate + FIELD_SETTLE_S
         now[control] = value
 
     inner, outer = sweep.axes[-1], (sweep.axes[0] if len(sweep.axes) == 2 else None)
+    if fridge_control is not None:                         # the fridge first, before anything else moves
+        set_control(fridge_control, sweep.values_of(fridge_control)[0])
     if outer is not None and outer.control == "field_z":
         set_control("field_z", outer.points()[0])
         t["magnet pauses"] += outer.first_wait
@@ -375,11 +405,12 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
 
 def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig | list[UserConfig],
                     voltage_steps: dict, device_limits: dict | None = None, start: dict | None = None,
-                    pulses: dict | None = None, awg_lines: dict | None = None) -> list[Preflight]:
+                    pulses: dict | None = None, awg_lines: dict | None = None,
+                    temperature_settle: dict | None = None) -> list[Preflight]:
     """
     Check every measurement of a queue; each starts from where the one before ended.
     config: the same for all, or one per measurement (each with its own lock-in settings).
-    pulses, awg_lines: as in main.py.
+    pulses, awg_lines, temperature_settle: as in main.py.
     """
     configs = config if isinstance(config, list) else [config] * len(sweeps)
     if len(configs) != len(sweeps):
@@ -387,7 +418,8 @@ def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig |
     reports, where = [], dict(start or {})
     for sweep, cfg in zip(sweeps, configs):
         report = preflight(sweep, wiring=wiring, config=cfg, voltage_steps=voltage_steps,
-                           device_limits=device_limits, start=where, pulses=pulses, awg_lines=awg_lines)
+                           device_limits=device_limits, start=where, pulses=pulses, awg_lines=awg_lines,
+                           temperature_settle=temperature_settle)
         reports.append(report)
         where = dict(report.ends_at)
     return reports
@@ -405,7 +437,7 @@ def format_preflight(reports: list[Preflight]) -> str:
             parts = [f"{name} {duration_text(seconds)}" for name, seconds in (
                          ("settling", s["settling"]), ("voltage ramps", s["voltage ramps"]),
                          ("magnet", s["magnet ramps"] + s["magnet pauses"]), ("waiting", s.get("waiting", 0.0)),
-                         ("AWG", s.get("AWG", 0.0)))
+                         ("AWG", s.get("AWG", 0.0)), ("fridge stable", s.get("fridge", 0.0)))
                      if seconds >= 0.5]
             detail = f"  ({', '.join(parts)})" if parts else ""
         duration = (f"about {duration_text(report.total_seconds)}" if report.seconds
@@ -418,6 +450,15 @@ def format_preflight(reports: list[Preflight]) -> str:
                                                                "as they are)"))
         if report.sweep.events:
             lines.append("     events: " + "; ".join(e.describe() for e in sorted(report.sweep.events, key=lambda e: e.time)))
+        control = report.sweep.fridge_control()
+        if control is not None:
+            values = report.sweep.values_of(control)
+            unit = "K" if control == "T_mc" else "W"
+            end = report.sweep.end[control]
+            lines.append(f"     sets the fridge: {control} " + (f"{values[0]:g}" if len(values) == 1 else
+                                                               f"{values[0]:g} to {values[-1]:g} ({len(values)} steps)")
+                         + f" {unit}, then " + ("the heater off" if end == "off" else f"{end:g} {unit}")
+                         + " if it completes (the time to reach each temperature isn't counted above)")
         for problem in report.problems:
             lines.append(f"     PROBLEM: {problem}")
         for warning in report.warnings:

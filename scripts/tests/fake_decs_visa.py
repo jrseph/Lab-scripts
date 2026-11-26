@@ -19,6 +19,10 @@ Faults (for get_ commands; *IDN? is always answered, unless the claim was refuse
     "hang"       no reply, and nothing answered again: the port closes but the "process" stays alive (decs_visa
                  when its socket thread has died)
 claim="refused": the first command gets "SHUTDOWN" and the server stops, as when decs_visa couldn't take control.
+
+Setting: "set_MC_T:<K>" changes what get_MC_T_SP answers, "set_MC_H:<W>" get_MC_H, "set_MC_H_OFF:0" makes get_MC_H 0
+(unless ignore_sets: then nothing changes). Each is answered with the value. set_faults: what the next set_ commands
+get, in order ("shutdown", "silent", "drop", as above).
 """
 
 import os
@@ -31,6 +35,7 @@ IDN = "QD - Oxford, DECS, decs-test, 1.7.2.9015"
 ERROR_REPLY = "Unable to match data record type: 1050"
 UNKNOWN_REPLY = "uri not returned from command_dictionary"     # decs_visa's reply to a command it doesn't know
 REFUSED_LOG = "DECS system is under control: GUI_Controller_1"
+SETS = {"set_MC_T": "get_MC_T_SP", "set_MC_H": "get_MC_H", "set_MC_H_OFF": "get_MC_H"}   # what each set_ changes
 
 
 def free_port() -> int:
@@ -41,10 +46,13 @@ def free_port() -> int:
 
 class FakeDecsVisa:
     def __init__(self, port: int = 0, values=None, idn: str = IDN, claim: str = "ok", late_s: float = 0.5,
-                 log_path=None):
+                 log_path=None, persist=None):
         self.port, self.idn, self.claim, self.late_s = port, idn, claim, late_s
         self.values = dict(values or {"get_MC_T": "0.0112"})
+        self.persist = persist          # a dict that also gets what is set (DECS keeps a setpoint when decs_visa restarts)
         self.faults: list = []          # for the next get_ commands, in order
+        self.set_faults: list = []      # for the next set_ commands, in order
+        self.ignore_sets = False        # True: set_ commands are answered but change nothing
         self.commands: list = []        # every command received
         self.connections = 0
         self.listening = False
@@ -146,11 +154,25 @@ class FakeDecsVisa:
         if "IDN" in command:
             self._send(conn, self.idn)
             return "go on"
+        if command.startswith("set_"):
+            fault = self.set_faults.pop(0) if self.set_faults else None
+            name, _, value = command.partition(":")
+            if fault is None:
+                if name in SETS and not self.ignore_sets:
+                    self.values[SETS[name]] = "0.0" if name == "set_MC_H_OFF" else value
+                    if self.persist is not None:
+                        self.persist[SETS[name]] = self.values[SETS[name]]
+                self._send(conn, value if name in SETS else UNKNOWN_REPLY)
+                return "go on"
+            return self._fault(conn, fault)
         fault = self.faults.pop(0) if self.faults and command.startswith("get_") else None
         reply = self.values.get(command, UNKNOWN_REPLY)
         if fault is None:
             self._send(conn, reply)
             return "go on"
+        return self._fault(conn, fault)
+
+    def _fault(self, conn, fault: str) -> str:
         if fault == "error":
             self._send(conn, ERROR_REPLY)
             return "go on"
@@ -208,9 +230,11 @@ class FakeServer:
     """
 
     def __init__(self, values=None, faults=None, faults_every_start=None, claims=None, running: bool = False,
-                 ours: bool = False):
+                 ours: bool = False, command_list=None, idn: str = IDN):
         self.host, self.port = "127.0.0.1", free_port()
         self.values = dict(values or {"get_MC_T": "0.0112"})
+        self.idn = idn
+        self._command_list = command_list      # what DecsVisaServer.command_list() would find (None: not known)
         self.faults = [list(f) for f in (faults or [])]
         self.faults_every_start = list(faults_every_start or [])
         self.claims = list(claims or [])
@@ -224,11 +248,15 @@ class FakeServer:
 
     def _new(self) -> None:
         claim = self.claims.pop(0) if self.claims else "ok"
-        self.fake = FakeDecsVisa(port=self.port, values=self.values, claim=claim).start()
+        self.fake = FakeDecsVisa(port=self.port, values=self.values, idn=self.idn, claim=claim,
+                                 persist=self.values).start()
         self.fake.faults += (self.faults.pop(0) if self.faults else []) + list(self.faults_every_start)
 
     def check(self) -> list:
         return []
+
+    def command_list(self):
+        return self._command_list
 
     def port_open(self, timeout: float = 0.5) -> bool:
         return self.fake is not None and self.fake.listening

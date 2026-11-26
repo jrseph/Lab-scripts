@@ -1,11 +1,14 @@
 """
 The fridge (Proteox) for a run of main.py: connected once at the start, then read in the background once a
-second for the whole queue. Read-only: nothing here can change the fridge.
+second for the whole queue.
 
     fridge = connect_fridge(station)     # a Fridge, or None if it can't be connected (logged; never an error)
     fridge.fresh("T_mc")                 # (K, unix time) of the latest reading, or None if none in the last 30 s
     fridge.metadata()                    # added to every run's metadata: fridge_T_mc_start, decs_version
     fridge.status()                      # one line for the confirmation screen
+    fridge.set_problem()                 # why setting would be refused (None: it can be set)
+    fridge.set("T_mc", 0.1)              # the setpoint (or "P_mc", W); read back. Only the temperature control
+    fridge.heater_off()                  #   (measurements/instrument_helpers/temperature.py) calls these
     fridge.close()                       # at the end (stops decs_visa if this code started it)
 
 The connection is the "proteox" entry of config/station_config.yaml (instruments/proteox.py). While it is
@@ -38,6 +41,15 @@ class Fridge:
         reading = f"T_mc {found[0] * 1e3:.4g} mK" if found is not None else "no reading yet"
         return (f"connected (DECS {self.proteox.decs_version}), {reading}; read once a second, and in each run's "
                 f"metadata")
+
+    def set_problem(self) -> Optional[str]:
+        return self.proteox.set_problem()
+
+    def set(self, name: str, value: float) -> float:
+        return self.proteox.set(name, value)
+
+    def heater_off(self) -> None:
+        self.proteox.heater_off()
 
     def close(self) -> None:
         try:

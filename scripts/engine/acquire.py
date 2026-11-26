@@ -43,6 +43,8 @@ from qcodes import Parameter
 from instruments.proteox import READINGS
 from measurements.instrument_helpers.mfli import MFLIReadout
 
+TEMPERATURES = ("T_mc",)      # the temperatures the background reader reads (core/fridge.py)
+
 
 # ======================================================================
 #     The lock-in's demodulator
@@ -99,8 +101,8 @@ class Temperature(BaseModel):
     @field_validator("reading")
     @classmethod
     def _known(cls, reading: str) -> str:
-        if reading not in READINGS:
-            raise ValueError(f"Temperature({reading!r}): the fridge readings are: {', '.join(READINGS)}.")
+        if reading not in TEMPERATURES:
+            raise ValueError(f"Temperature({reading!r}): the fridge readings are: {', '.join(TEMPERATURES)}.")
         return reading
 
     def describe(self) -> str:

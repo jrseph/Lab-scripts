@@ -34,12 +34,12 @@ def check(module_name: str):
                               config=[UserConfig(mfli=s.config, mips=magnet_settings(main.magnet_setup))
                                       for s in settings],
                               voltage_steps=main.voltage_steps, device_limits=main.device_limits,
-                              pulses=main.pulses, awg_lines=main.awg_lines)
+                              pulses=main.pulses, awg_lines=main.awg_lines, temperature_settle=main.temperature_settle)
     return sweeps, reports
 
 
 def test_there_are_examples_of_each_kind():
-    assert FILES == ["against_time", "basic_sweeps", "magnet", "maps", "pulses"], FILES
+    assert FILES == ["against_time", "basic_sweeps", "magnet", "maps", "pulses", "temperature"], FILES
 
 
 def test_every_example_passes_the_pre_flight_check():
@@ -57,6 +57,10 @@ def test_the_examples_use_what_they_say():
     assert all("awg" in r.instruments for r in pulses) and [r.swept is not None for r in pulses][-2:] == [True, True]
     _, timed = check("against_time")
     assert [sorted(r.instruments) for r in timed] == [["proteox"], ["mfli", "proteox"], ["mfli", "proteox"], ["mfli"]]
+    sweeps, fridge = check("temperature")
+    assert [s.fridge_control() for s in sweeps] == ["T_mc", "T_mc", "T_mc", "P_mc"]
+    assert [sorted(r.instruments) for r in fridge] == [["mfli", "proteox"]] * 3 + [["proteox"]]
+    assert all(r.seconds.get("fridge", 0) > 0 for r in fridge), "each counts its stability waits"
 
 
 if __name__ == "__main__":

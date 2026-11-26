@@ -196,7 +196,7 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
 1. **An open-ended time axis** (until stopped): not now.
 2. **Events at given times along a time axis: needed.** The first use: heating the chip locally (Joule heating),
    to see the heating on-chip before the mixing chamber thermometer registers it. So "the bias to 50 uV at
-   t = 30 s" on the device, and later a Proteox heater step (`P_mc`, after the DECS update). A sketch:
+   t = 30 s" on the device, and later a Proteox heater step (`P_mc`). A sketch:
 
    ```python
    Sweep(name="joule_heating", axes=[Axis(control="time", every=0.2, duration=600)],
@@ -210,7 +210,8 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
    step is in the data, and each event's actual start and end times go in the metadata.
 
    Built as sketched: `V_sd` and `V_g`, with time as the only axis; the control must be in `hold`; an event due
-   at the time of a point happens just before that point is read. `P_mc` follows the DECS update.
+   at the time of a point happens just before that point is read. `P_mc` (and `T_mc`) exist as controls since
+   2026-11-26 (held, or as an axis: design_proteox.md); as events, not yet: once setting has worked on the fridge.
 3. **`T_mc_time`**: only on a time axis (where a reading's own time matters next to the point's); otherwise left
    out.
 4. **Names:** say that it is demodulator data, since the lock-in also has aux inputs, scopes and so on:

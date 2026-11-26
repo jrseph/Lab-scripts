@@ -27,9 +27,14 @@ THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is t
     wiring_rewired           type 'rewired' once the cables match                                       safe: "" (stops)
     aux_to_manual            an auxout in demodulator mode would jump when switched to manual: s / a    safe: a
     switch_heater_off        the magnet looks persistent: continue anyway? y / n                        safe: n
-    fridge_unavailable       a measurement acquires the fridge's temperature, but the Proteox can't be
-                             connected: g go on without it (NaN) / q quit                               safe: q
+    fridge_unavailable       a measurement uses the fridge (its temperature, or setting it), but the Proteox
+                             can't be connected: g go on without it / q quit                            safe: q
+    temperature_not_stable   the mixing chamber isn't stable at its setpoint within the timeout:
+                             w wait another timeout / g go on anyway / a stop this measurement          safe: a
     make_safe_confirm        make_safe.py: make these outputs safe now? y / n                           safe: n
+    fridge_set_confirm       proteox_set_check.py: send this setting to the fridge? y / n               safe: n
+    fridge_set_leave         proteox_set_check.py, at the end: s setpoint as before / o heater off /
+                             l leave as it is                                                           safe: l
     start_queue              the confirmation screen: Enter starts the queue / q quits                  safe: q
 """
 
@@ -46,6 +51,7 @@ from core.safety import UserAbort
 DURING_A_RUN = {
     "gate_outside_limits": ("r", "m", "a"),
     "aux_to_manual": ("s", "a"),
+    "temperature_not_stable": ("w", "g", "a"),
 }
 
 

@@ -1,11 +1,13 @@
 # Design: the Proteox (temperatures, and temperature as a control)
 
-Status (2026-11-23): **the connection is built, read-only and tested** (`scripts/instruments/proteox.py`, checked
-against a simulated decs_visa: `tests/test_proteox.py`), and so are **the fridge in every run's metadata and the
-temperature as an acquisition** (sections 1 and 2 below; `scripts/core/fridge.py`, `scripts/engine/acquire.py`).
-None of it has been tried on the fridge yet: [lab_test_plan_round3.md](lab_test_plan_round3.md), starting with
-`python proteox_check.py`. Sections 3 and 4 are still plans. Setting it up on the lab PC:
-[lab_pc_environment.md](lab_pc_environment.md).
+Status (2026-11-26): **the connection is built and tested** (`scripts/instruments/proteox.py`, checked against a
+simulated decs_visa: `tests/test_proteox.py`), and so are **the fridge in every run's metadata, the temperature
+as an acquisition** (sections 1 and 2 below; `scripts/core/fridge.py`, `scripts/engine/acquire.py`) and **the
+temperature as a control** (section 4; `scripts/measurements/instrument_helpers/temperature.py`,
+`tests/test_temperature_control.py`). Reading works on the fridge (`proteox_check.py`, 2026-11-26: DECS
+0.5.1.1312 on decs-5579d1, through the Proteox's LAN). Setting hasn't been tried on it yet: `python
+proteox_set_check.py`, then [lab_test_plan_round3.md](lab_test_plan_round3.md) part T. Section 3 is still a plan.
+Setting it up on the lab PC: [lab_pc_environment.md](lab_pc_environment.md).
 
 ## The goal
 
@@ -58,10 +60,16 @@ driven through DECS.)
 - **The background reader** (`BackgroundReader`) reads once a second in a thread of its own and keeps the
   latest value with its time. A measurement takes the latest value at each point, so it never waits for DECS. A
   reading older than 30 s counts as none.
-- **Nothing in it can change the fridge**: it only sends `*IDN?`, `get_MC_T` and `SHUTDOWN`.
-- **Its DECS version:** the Proteox's DECS is at 0.x, older than any version decs_visa's command list covers (1.4
-  and below; 1.7). Reading the mixing chamber is the same command in both. **The DECS update comes before
-  anything sets the fridge.**
+- **What it sends:** reading, only `*IDN?`, `get_...` and `SHUTDOWN`. Setting (`set("T_mc", K)`, `set("P_mc", W)`,
+  `heater_off()`) sends `set_MC_T:<K>`, `set_MC_H:<W>` or `set_MC_H_OFF:0`, then reads the setpoint or the power
+  back, and fails (`FridgeNotSet`) if it doesn't match. A setting is sent again after a timeout or a dropped
+  connection, but not after DECS refuses it (decs_visa then answers `SHUTDOWN`): so a refused setting can't use up
+  the reconnections, and readings go on. The class checks no limits: the temperature control does.
+- **Its DECS version:** 0.5.1. decs_visa has a command list for DECS 1.4 and below and one for 1.7; it imports
+  the 1.7 one by default. Reading the mixing chamber is the same in both, setting is not, and DECS's own
+  diagnostics show this fridge has the older names (`...DRI_MIX_CL.setpoint`, `...DRI_MIX_H.power`). So
+  decs_visa's `command_parser.py` is changed to import the older list (lab_pc_environment.md), and the class
+  refuses to set anything if the import doesn't match the DECS version (it reads that file).
 
 ## Using it in measurements
 
@@ -109,9 +117,11 @@ Sweep(..., condition={"T_mc": within_percent(10)})     # within 10 % of that
   can't be ruled out); main.py can say to go on instead.
 - Every pause is logged (when, the temperature, how long); their number and total time go in the metadata.
 
-### 4. Temperature as a control
+### 4. Temperature as a control (built, 2026-11-26)
 
-`T_mc`, in kelvin: the mixing chamber setpoint, which DECS holds with its heater. Only after the DECS update.
+`T_mc`, in kelvin: the mixing chamber setpoint, which DECS holds with its heater (its own PID loop). `P_mc`, in
+W: a fixed heater power instead. As built (the details: `instrument_helpers/temperature.py`, and
+running_measurements.md, "Setting the fridge"):
 
 ```python
 Sweep(name="iv_at_100mK", axes=[Axis(control="V_sd", values=lin(-1e-3, 1e-3, 201))],
@@ -124,19 +134,28 @@ Sweep(name="gate_trace_vs_T",
 ```
 
 - **From base to 1.5 K only.** Above that the fridge's state has to be changed by hand in the lab, so a setpoint
-  above 1.5 K is refused (a separate high-temperature setting could come later, used only after that change).
-  The highest setpoint and heater power are in `device_limits`, checked before anything starts.
-- **Outer axis or `hold` only** (each step takes minutes); **`end` is required**: a temperature, or `"off"`.
-- **The setpoint and the measured temperature are both saved.**
-- **"Stable"** means within a tolerance of the setpoint (e.g. 2 %, or 0.5 mK, whichever is larger) for a time
-  (e.g. 5 minutes), with a timeout (e.g. 1 hour): then a question (go on / skip this step / stop), whose safe
-  answer stops. The settings are in main.py, changeable per measurement.
+  above 1.5 K is refused, whatever `device_limits` says (a separate high-temperature setting could come later,
+  used only after that change). The setpoint limits (default 0 to 1.5 K) and the heater power limits (no
+  default: required for `P_mc`) are in `device_limits`, checked before anything starts, with the end value.
+- **The outer axis, the only axis, or `hold`** (each step takes minutes); **`end` is required**: a value, or
+  `"off"` (the heater off). `T_mc` and `P_mc` can't both be used in one measurement.
+- **The first value comes first**: set, and stable, before the gate or the bias move.
+- **The setpoint and the measured temperature are both saved**: `T_mc_setpoint` (or `P_mc`) as the control, and
+  `T_mc` at every point (a `Temperature("T_mc")` acquisition is added if it isn't listed).
+- **"Stable"** means every reading within a tolerance of the setpoint (2 %, or 0.5 mK, whichever is larger) for
+  5 minutes in a row, counting only readings taken after the setpoint was sent; a missing reading starts the
+  count again. After a timeout (1 hour): a question, w wait another timeout / g go on anyway / a stop this
+  measurement, whose safe answer stops (unattended, you can choose in advance). The settings are main.py's
+  `temperature_settle`, changeable per measurement. How long each step took goes in the metadata (`T_mc_steps`).
+  (Skipping one step and going on to the next, as first planned, isn't built: g or a cover it for now.)
+- **`P_mc`**: no target, so a fixed wait (`power_wait`, 5 minutes) after each change.
 - **On a stop, an error or Ctrl+C**, the bias and the gate are made safe as now, and **the heater is left as it
-  is** (safe). make_safe.py doesn't touch the fridge.
-- **The time estimate** counts each step's stability wait (a guess: cooling is slower than warming).
-- **Heater power as a control too** (`P_mc`, W), for a fixed power rather than a temperature: a small addition
-  once `T_mc` works. With a time axis, it would give a heater step and the relaxation in one dataset
-  (design_acquisitions.md, question 2).
+  is** (safe: DECS keeps holding it). The end value is only applied if the run completes. make_safe.py doesn't
+  touch the fridge. Unattended, the queue goes on after such a stop (if everything else was left safe).
+- **The time estimate** counts each step's stability wait only, and says that reaching each temperature isn't
+  counted.
+- **Not built yet:** setting the fridge in an event on a time axis (a heater step and the relaxation in one
+  dataset, design_acquisitions.md, question 2): one more event control, once setting works on the fridge.
 
 `T_mc` is in the **slow** safety class of design.md ("magnet or temperature"), like `field_z`.
 
@@ -145,18 +164,20 @@ Sweep(name="gate_trace_vs_T",
 | Step | What | Status |
 |---|---|---|
 | 1 | The instrument class, read-only: connecting, supervising decs_visa, retries and reconnects, the background reader; `proteox_check.py`; tests against a simulated decs_visa | **done**, offline |
-| 2 | Set-up on the lab PC: decs_visa's folder and `.env`, DECS in remote mode; `python proteox_check.py` | yours ([lab_test_plan_round3.md](lab_test_plan_round3.md)) |
+| 2 | Set-up on the lab PC: decs_visa's folder and `.env`, DECS in remote mode; `python proteox_check.py` | **done** (2026-11-26) |
 | 3 | The fridge in every run's metadata | **built**, offline; to try in the lab (round 3) |
 | 4 | The acquisition interface (design_acquisitions.md), then `Temperature` and the time axis | **built**, offline; to try in the lab (round 3) |
 | 5 | The temperature condition | after 4 |
-| 6 | The DECS update; then `T_mc` (and `P_mc`) as controls | after the update |
+| 6 | `T_mc` and `P_mc` as controls, with decs_visa's command list for DECS 1.4 and below | **built**, offline; `proteox_set_check.py`, then round 3 part T |
 | 7 | Docs, and a lab test plan for all of it | with each step |
 
 Steps 1 to 5 only read: nothing they do can change the fridge.
 
-## Decisions (2026-11-22)
+## Decisions (2026-11-22; 1 changed on 2026-11-26)
 
-1. The DECS update comes before any control. The current decs_visa (and its command list for DECS 1.7) is used.
+1. ~~The DECS update comes before any control.~~ Setting is needed now, so it is built for DECS 0.5.1, with
+   decs_visa's command list for 1.4 and below (DECS's diagnostics show those names on this fridge). Checked by
+   hand first (`proteox_set_check.py`).
 2. decs_visa runs on the lab PC, reaching DECS over the local Ethernet.
 3. The mixing chamber only, for now.
 4. Control from base to 1.5 K; the change of state for 1.5 to 30 K stays a manual step in the lab.

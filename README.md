@@ -1,8 +1,8 @@
 # Transport measurements in the dilution fridge
 
 QCoDeS scripts for electrical transport measurements (SETs, quantum dots) with a Zurich Instruments MFLI
-lock-in, a Mercury iPS magnet supply, a Tektronix AWG5204 for gate pulses, and (read-only, so far) the Proteox
-dilution fridge. QMUL, 2026.
+lock-in, a Mercury iPS magnet supply, a Tektronix AWG5204 for gate pulses, and the Proteox dilution fridge (its
+mixing chamber temperature, read and set). QMUL, 2026.
 
 You write what to measure in one file, `scripts/main.py`, as a queue of short descriptions. One engine runs
 them, checking everything before any instrument moves and returning the instruments to a safe state however
@@ -12,7 +12,8 @@ a run ends.
 
 1. Open `scripts/main.py` and edit the sections at the top: DATA, WIRING, SETUP, LOCK-IN SETTINGS, PULSES
    (only if you use the AWG) and the QUEUE. Everything is set in this file; there are no start-up prompts.
-2. In the conda environment (`qcodes-plottr-env` on the lab PC), from the `scripts` folder: `python main.py`
+2. In the conda environment (`qcodes-2026` on the lab PC, since November 2026), from the `scripts` folder:
+   `python main.py`
 3. Check the confirmation screen, then press Enter to start (or type `q` to quit).
 
 `scripts/config/station_config.yaml` holds each instrument's address; it should only need changing rarely.
@@ -32,7 +33,7 @@ and `requirements.txt`.
 | [docs/lab_test_plan_round2.md](docs/lab_test_plan_round2.md) | The previous checklist (two items still to do: A7, E2) |
 | [docs/design.md](docs/design.md) | How the code is designed, the decisions taken, and what is planned |
 | [docs/design_acquisitions.md](docs/design_acquisitions.md) | Choosing what is measured (`acquire=`), time as an axis, events (built), and what comes next |
-| [docs/design_proteox.md](docs/design_proteox.md) | The fridge's temperature in measurements (built), as a condition and as a control (planned) |
+| [docs/design_proteox.md](docs/design_proteox.md) | The fridge's temperature in measurements and as a control (built), and as a condition (planned) |
 | [docs/design_time_resolved.md](docs/design_time_resolved.md) | Plan: time-resolved acquisition (single-shot readout) |
 
 The details of each module are in its docstring (the text at the top of each `.py` file).
@@ -46,12 +47,14 @@ scripts/
     preview_pulse.py      see a pulse before using it
     awg_check.py          bench check of the AWG with a scope
     proteox_check.py      check the connection to the Proteox (read-only)
+    proteox_set_check.py  try setting the mixing chamber once, by hand
     examples/             measurements to copy into the queue (all checked by the tests)
     config/               the wiring model and presets, the settings, instrument addresses
     core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up, the fridge
     engine/               the sweep engine, what is acquired, the pre-flight check, the confirmation screen, the queue
     measurements/
-      instrument_helpers/   the MFLI outputs and readout, the magnet, the re-cabling check (used by the engine)
+      instrument_helpers/   the MFLI outputs and readout, the magnet, the fridge's temperature control, the
+                            re-cabling check (used by the engine)
     instruments/          project drivers (the AWG5204, the Proteox)
     pulses/               AWG pulses: shapes, the line and its compensation, playing them, the preview
     reference/            reference tables (MFLI filter settling, SR570 bandwidth)

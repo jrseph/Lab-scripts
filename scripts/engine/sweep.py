@@ -20,6 +20,7 @@ CONTROLS (the things a description can sweep or hold), so far:
     "V_sd"   source-drain bias, in volts AT THE DEVICE (the divider from the wiring is applied)
     "V_g"    gate voltage, in volts at the gate's output
     "field_z"   magnetic field (z), in tesla. Only as the OUTER axis of a two-axis sweep, see THE MAGNET below
+    "T_mc"   the mixing chamber's setpoint, in K; "P_mc" its heater power, in W. See THE FRIDGE below
     "time"   time, in s: an axis only, see TIME below
     "pulse.<setting>"   a setting of the measurement's pulse, see PULSES below
 Which outputs V_sd and V_g are comes from the wiring in main.py (see instrument_helpers/outputs.py).
@@ -80,6 +81,26 @@ THE MAGNET. A sweep against field has "field_z" as its outer axis:
     - The field only ramps to its end value if the run COMPLETES. On Ctrl+C or any error the magnet is set
       to HOLD where it is, and you decide what to do next. That final ramp can itself be stopped with Ctrl+C.
 
+THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own PID loop) or a fixed heater power
+("P_mc", W), held or as the outer axis (or the only one); the details are in instrument_helpers/temperature.py:
+
+    Sweep(name="iv_at_100mK", axes=[Axis(control="V_sd", values=lin(-1e-3, 1e-3, 201))],
+          hold={"V_g": 2.85, "T_mc": 0.1}, end={"V_g": 2.85, "T_mc": "off"})
+    Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1]),
+                                        Axis(control="V_g", values=lin(2.8, 2.9, 501))],
+          hold={"V_sd": 5e-6}, end={"V_g": 2.8, "T_mc": 0.02})
+
+    - Every value (and the end value) is checked first: T_mc within device_limits["T_mc"] (default 0 to 1.5 K)
+      and never above 1.5 K; P_mc within device_limits["P_mc"], which must be set.
+    - After each new T_mc, the engine waits until the temperature is stable there (main.py's
+      temperature_settle; a measurement can change it: temperature_settle={"stable_for": 60}); after each new
+      P_mc, power_wait s. Then the axis's pause, if any. A question if it isn't stable within the timeout.
+    - end is required: a value, or "off" (the heater off). It is only applied if the run COMPLETES: after a stop,
+      the heater is left as it is (DECS keeps holding it: safe).
+    - The setpoint (or power) is saved as T_mc_setpoint (or P_mc), and the measured T_mc at every point (a
+      Temperature("T_mc") acquisition is added if the measurement doesn't list one).
+    - The first value is set (and waited for) before anything else moves, with the bias still off.
+
 PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, whatever is swept:
 
     Sweep(name="IV_pulsed", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
@@ -108,14 +129,14 @@ Order of events in a run (the gate is always 'outside' the bias, and a pulse is 
        the gate limits; the gate isn't already outside them; every field value is within the magnet's
        limits; (with a pulse: everything the pre-flight checks, and the AWG output is off). Nothing has
        moved yet.
-    2. (pulse uploaded, output still off) -> (field to its first value, then first_wait) -> gate to its first
-       value (+ the DC shift) -> (AWG running, its output on, 10 tau for the tee to settle) -> bias output
-       on at 0 V -> bias to its first value
+    2. (pulse uploaded, output still off) -> (the fridge to its first value, and stable) -> (field to its first
+       value, then first_wait) -> gate to its first value (+ the DC shift) -> (AWG running, its output on, 10 tau
+       for the tee to settle) -> bias output on at 0 V -> bias to its first value
     3. the sweep: set, wait the settling time (4x before the first point of each line), read, save
        (along a time axis: wait for each point's time, then read, save; events in between)
     4. always: (hold the magnet, if the run didn't complete) -> bias to 0 -> bias output off -> (AWG output
-       off, AWG stopped) -> gate to its end value (only once the AWG output is known to be off) -> (field
-       to its end value, if the run completed)
+       off, AWG stopped) -> gate to its end value (only once the AWG output is known to be off) -> (if the run
+       completed: the fridge to its end value, then the field to its end value)
     (A measurement that doesn't use the MFLI skips everything about the gate, pulse and bias.)
 """
 
@@ -137,8 +158,10 @@ from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_m
                            config_metadata, optional_station_metadata)
 from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
-from engine.acquire import Acquisition, Demod, DemodReading
+from engine.acquire import Acquisition, Demod, DemodReading, Temperature
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
+from measurements.instrument_helpers.temperature import (COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE,
+                                                         OFF, TemperatureControl, limit_problems, resolve_settle)
 from measurements.instrument_helpers.outputs import MFLIOutputs
 from pulses.for_awg import plan_pulse
 from pulses.player import PulsePlayer
@@ -147,11 +170,18 @@ from pulses.swept import plan_swept_pulse
 
 TIME = "time"
 # The controls a description can use, with the words used for each in progress bars and messages
-CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field", TIME: "time"}
-UNITS = {"V_sd": "V", "V_g": "V", "field_z": "T", TIME: "s"}
-SHORT = {"V_sd": "V_sd", "V_g": "V_g", "field_z": "B", TIME: "t"}   # as written in dataset names
+CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field", TIME: "time",
+            "T_mc": "mixing chamber temperature", "P_mc": "mixing chamber heater power"}
+UNITS = {"V_sd": "V", "V_g": "V", "field_z": "T", TIME: "s", "T_mc": "K", "P_mc": "W"}
+SHORT = {"V_sd": "V_sd", "V_g": "V_g", "field_z": "B", TIME: "t", "T_mc": "T_mc", "P_mc": "P_mc"}   # in dataset names
 ALWAYS_NEEDED = ("V_sd", "V_g")          # every sweep that uses the MFLI must say what these do
 EVENT_CONTROLS = ("V_sd", "V_g")         # what an event (At) can change
+FRIDGE_CONTROLS = tuple(FRIDGE)          # T_mc, P_mc (instrument_helpers/temperature.py)
+
+
+def _column(control: str) -> str:
+    """A control's name in the data and the metadata (T_mc -> T_mc_setpoint: T_mc is the measured temperature)."""
+    return FRIDGE_COLUMNS.get(control) or column_of(control)
 
 
 # ======================================================================
@@ -165,7 +195,7 @@ class Axis(BaseModel):
     values: list[float] | np.ndarray = Field(default_factory=list)   # e.g. lin(...); always stored as a list of floats
     hysteretic: bool = False   # True: sweep there and back (the values, then the same values reversed)
     zigzag: bool = False       # True (inner axis of two only): every other line is swept backwards
-    pause: float = Field(default=0.0, ge=0)        # s (field axis only): wait after every step
+    pause: float = Field(default=0.0, ge=0)        # s (field, T_mc or P_mc axis only): wait after every step
     first_wait: float = Field(default=0.0, ge=0)   # s (field axis only): extra wait after the ramp to the first value
     every: float | None = Field(default=None, gt=0)      # s (time axis only): from one point to the next
     duration: float | None = Field(default=None, ge=0)   # s (time axis only): from the first point to the last
@@ -230,7 +260,8 @@ class Sweep(BaseModel):
     name: str                     # stored as measurement_type, and starts the dataset's name
     axes: list[Axis]              # the swept controls: one, or two as [outer, inner]
     hold: dict[str, float] = {}   # control -> value held during the sweep
-    end: dict[str, float] = {}    # control -> value it is left at afterwards (the bias always ends at 0, off)
+    end: dict[str, float | str] = {}   # control -> value it is left at afterwards (the bias always ends at 0, off;
+                                       # T_mc or P_mc can also end "off": the heater off)
     plot_x: str | None = None     # two axes: the control plottr shows on x (registered last). Default: the inner axis
     lockin: str | dict | None = None   # in a queue: lock-in settings for this measurement (see config/settings.py);
                                        # left out = the same as the measurement before
@@ -238,6 +269,8 @@ class Sweep(BaseModel):
                                   # (left out: the AWG output is off). See PULSES above.
     acquire: list[Acquisition] | None = None   # what is read at each point (engine/acquire.py). Left out: [Demod()]
     events: list[At] = []         # time as the only axis: controls changed at given times. See TIME above.
+    temperature_settle: dict | None = None   # with T_mc or P_mc: changes to main.py's temperature_settle for THIS
+                                             # measurement, e.g. {"stable_for": 60}. See THE FRIDGE above.
 
     @model_validator(mode="after")
     def _check(self) -> "Sweep":
@@ -298,8 +331,11 @@ class Sweep(BaseModel):
             raise ValueError("Say where the field should be left afterwards: end={..., 'field_z': ...}." if "field_z" in swept
                              else "end gives a value for field_z, but the field isn't swept.")
         for axis in self.axes:
-            if axis.control != "field_z" and (axis.pause or axis.first_wait):
-                raise ValueError(f"pause and first_wait are for the field axis, not for {axis.control}.")
+            if axis.control != "field_z" and axis.first_wait:
+                raise ValueError(f"first_wait is for the field axis, not for {axis.control}.")
+            if axis.control not in ("field_z", *FRIDGE_CONTROLS) and axis.pause:
+                raise ValueError(f"pause is for a field, T_mc or P_mc axis, not for {axis.control}.")
+        self._check_fridge(swept)
         if "V_sd" in self.end:
             raise ValueError("The bias always ends at 0 V with its output off, so it can't be given in end.")
         if "V_g" not in self.end and uses_mfli:
@@ -307,6 +343,35 @@ class Sweep(BaseModel):
         if self.pulse is not None and not self.pulse.strip():
             raise ValueError("pulse is empty: give the name of a pulse in main.py's `pulses`, or leave it out.")
         return self
+
+    def _check_fridge(self, swept: list) -> None:
+        """T_mc or P_mc (not both): held, or the outer (or only) axis; with an end value (a number, or "off")."""
+        for control, value in self.end.items():
+            if isinstance(value, str) and not (control in FRIDGE_CONTROLS and value == OFF):
+                raise ValueError(f"end['{control}'] = {value!r}: give a number"
+                                 + (f", or '{OFF}' (the heater off)." if control in FRIDGE_CONTROLS else "."))
+        used = [control for control in FRIDGE_CONTROLS if control in swept or control in self.hold]
+        if len(used) > 1:
+            raise ValueError("T_mc and P_mc can't both be used: either a setpoint (T_mc, held by DECS's loop) or a "
+                             "fixed heater power (P_mc).")
+        for control in FRIDGE_CONTROLS:
+            if control in swept and self.axes[0].control != control:
+                raise ValueError(f"{control} can only be the OUTER axis of two (or the only axis): each step takes "
+                                 f"minutes. E.g. axes=[Axis(control='{control}', ...), Axis(...)].")
+            if control in used and control not in self.end:
+                raise ValueError(f"Say where the fridge is left afterwards: end={{..., '{control}': ...}}, a value "
+                                 f"or '{OFF}' (the heater off).")
+            if control in self.end and control not in used:
+                raise ValueError(f"end gives a value for {control}, but this measurement doesn't set it.")
+        if self.temperature_settle is not None:
+            if not used:
+                raise ValueError("temperature_settle is for a measurement that sets T_mc or P_mc.")
+            resolve_settle(self.temperature_settle)
+
+    def fridge_control(self) -> str | None:
+        """"T_mc" or "P_mc" if this measurement sets the fridge, else None."""
+        return next((control for control in FRIDGE_CONTROLS
+                     if control in self.hold or any(axis.control == control for axis in self.axes)), None)
 
     def _check_events(self, swept: list) -> None:
         if not self.events:
@@ -324,8 +389,12 @@ class Sweep(BaseModel):
                                      f"(its value before the first event), e.g. hold={{'{control}': 0.0}}.")
 
     def acquisitions(self) -> list:
-        """What is read at each point, in order (left out: [Demod()])."""
-        return list(self.acquire) if self.acquire is not None else [Demod()]
+        """What is read at each point, in order (left out: [Demod()]). A measurement that sets the fridge also
+        reads its temperature (Temperature("T_mc") is added if it isn't listed)."""
+        chosen = list(self.acquire) if self.acquire is not None else [Demod()]
+        if self.fridge_control() is not None and Temperature("T_mc") not in chosen:
+            chosen.append(Temperature("T_mc"))
+        return chosen
 
     def uses_mfli(self) -> bool:
         """Whether this measurement uses the MFLI: its outputs (V_sd, V_g, a pulse on the gate) or its demodulator.
@@ -411,14 +480,16 @@ def run_sweep(station, exp, sweep: Sweep, *,
               wiring: Wiring,
               pulses: dict | None = None,
               awg_lines: dict | None = None,
-              fridge=None):
+              fridge=None,
+              temperature_settle: dict | None = None):
     """
     Run one Sweep (see the module docstring).
 
-    voltage_steps, device_limits, extra_metadata, config, wiring, pulses, awg_lines: as in main.py, the same
-    for every measurement (pulses and awg_lines are only needed if the sweep has a pulse).
-    fridge: the Proteox's background reader (core/fridge.py), or None if it isn't connected: its temperature goes
-    in the metadata, and Temperature(...) reads it.
+    voltage_steps, device_limits, extra_metadata, config, wiring, pulses, awg_lines, temperature_settle: as in
+    main.py, the same for every measurement (pulses and awg_lines are only needed if the sweep has a pulse,
+    temperature_settle if it sets T_mc or P_mc).
+    fridge: the Proteox (core/fridge.py's Fridge), or None if it isn't connected: its temperature goes in the
+    metadata, Temperature(...) reads it, and T_mc or P_mc set it.
     """
     uses_mfli = sweep.uses_mfli()
     if uses_mfli:
@@ -518,6 +589,28 @@ def run_sweep(station, exp, sweep: Sweep, *,
             if shifts:      # it changes with the pulse: saved at every point
                 shift_column = Parameter(name="auxout_shift", label="Auxout shift (the pulse's DC shift)", unit="V")
 
+    # --- The fridge (T_mc or P_mc): every value within the limits, and the fridge connected and settable, BEFORE
+    #     anything moves ---
+    temperature = None
+    fridge_control = sweep.fridge_control()
+    if fridge_control is not None:
+        unit, what = FRIDGE[fridge_control]
+        problems = limit_problems(fridge_control, sweep.values_of(fridge_control), sweep.end[fridge_control],
+                                  device_limits)
+        if problems:
+            raise ValueError("\n".join(problems) + "\nNothing has been moved.")
+        if fridge is None:
+            raise RuntimeError(f"{sweep.name} sets the {what} ({fridge_control}), but the fridge (Proteox) isn't "
+                               f"connected. Nothing has been moved.")
+        problem = fridge.set_problem()
+        if problem is not None:
+            raise RuntimeError(f"{sweep.name} can't set the fridge: {problem}\nNothing has been moved.")
+        pause = next((axis.pause for axis in sweep.axes if axis.control == fridge_control), 0.0)
+        temperature = TemperatureControl(fridge, fridge_control,
+                                         resolve_settle(temperature_settle, sweep.temperature_settle), pause=pause)
+        controls[fridge_control] = Parameter(name=FRIDGE_COLUMNS[fridge_control], label=what.capitalize(), unit=unit,
+                                             set_cmd=temperature.go_to)
+
     if outputs is not None:
         outputs.check_gate_before_start([*sweep.values_of("V_g"), end_gate_value])
 
@@ -555,9 +648,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
     if outer is None:
         how_swept = {"hysteretic": inner.hysteretic}
     else:
-        how_swept = {f"{column_of(outer.control)}_hysteretic": outer.hysteretic,
-                     f"{column_of(inner.control)}_hysteretic": inner.hysteretic,
-                     f"{column_of(inner.control)}_zigzag": inner.zigzag}
+        how_swept = {f"{_column(outer.control)}_hysteretic": outer.hysteretic,
+                     f"{_column(inner.control)}_hysteretic": inner.hysteretic,
+                     f"{_column(inner.control)}_zigzag": inner.zigzag}
     if outer is not None and uses_field:
         how_swept.update({"field_z_end": float(sweep.end["field_z"]), "field_pause": float(outer.pause),
                           "extra_initial_wait_s": float(outer.first_wait)})
@@ -574,11 +667,12 @@ def run_sweep(station, exp, sweep: Sweep, *,
         added["events"] = "; ".join(event.describe() for event in sorted(sweep.events, key=lambda e: e.time))
     full_metadata = {
         "measurement_type": sweep.name,
-        **{control: float(value) for control, value in sweep.hold.items()},
+        **{_column(control): float(value) for control, value in sweep.hold.items()},
         **{key: value for axis in sweep.axes
-           for key, value in sweep_metadata(column_of(axis.control), axis.points()).items()},   # e.g. V_g_min, V_g_max, V_g_points
+           for key, value in sweep_metadata(_column(axis.control), axis.points()).items()},   # e.g. V_g_min, V_g_max, V_g_points
         **how_swept,
         **gate_and_ramps,
+        **(temperature.metadata(sweep.end[fridge_control]) if temperature is not None else {}),
         **{key: value for reading in readings for key, value in reading.metadata().items()},
         **(outputs.metadata() if outputs is not None else {}),    # wiring, dividers, output amplitude
         **optional_station_metadata(station),    # e.g. field_at_start (the field BEFORE any ramp), if the iPS is connected
@@ -616,7 +710,14 @@ def run_sweep(station, exp, sweep: Sweep, *,
         if outputs is not None:
             outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
 
-        # The magnet first: ramp to the first field value, then let the fridge recover if asked to
+        # The fridge first (the bias still off): its first value, then wait until it is stable there
+        if temperature is not None:
+            first = float(sweep.values_of(fridge_control)[0])
+            logging.info(f"Fridge: {FRIDGE[fridge_control][1]} to {first:g} {FRIDGE[fridge_control][0]}, before "
+                         f"anything else moves")
+            controls[fridge_control](first)
+
+        # The magnet: ramp to the first field value, then let the fridge recover if asked to
         if outer is not None and uses_field:
             logging.info(f"Field to {outer.points()[0]:g} T" + (f", then waiting {outer.first_wait:g} s" if outer.first_wait else ""))
             controls["field_z"](outer.points()[0])
@@ -724,7 +825,14 @@ def run_sweep(station, exp, sweep: Sweep, *,
             cleanup_steps += outputs.safe_exit_steps(
                 end_gate_value, before_gate=[("Switch AWG output off and stop the AWG", player.switch_off)],
                 gate_needs=player.require_off)
-        # 3. With a magnet, if the run COMPLETED: only now ramp the field to its end value. This can take
+        # 3. The fridge, if the run COMPLETED: to its end value (no wait), or the heater off. After a stop it is
+        #    left as it is (DECS keeps holding the last setpoint or power: safe for the fridge).
+        fridge_end = sweep.end.get(fridge_control) if temperature is not None else None
+        if temperature is not None and completed:
+            cleanup_steps.append(("Mixing chamber heater off" if fridge_end == OFF else
+                                  f"Fridge to its end value ({fridge_control} = {fridge_end:g} "
+                                  f"{FRIDGE[fridge_control][0]})", lambda: temperature.finish(fridge_end)))
+        # 4. With a magnet, if the run COMPLETED: only now ramp the field to its end value. This can take
         #    minutes, so it is the one interruptible step: Ctrl+C here holds the magnet wherever it has got to.
         if grpz is not None and completed:
             end_field = sweep.end["field_z"]
@@ -736,11 +844,18 @@ def run_sweep(station, exp, sweep: Sweep, *,
         if grpz is not None and not completed:
             logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "
                             "Ramp it manually when you are ready.")
+        if temperature is not None and not completed and temperature.sent_any:
+            logging.warning(f"Run did not complete: the mixing chamber heater has been left as it is (the "
+                            f"{FRIDGE[fridge_control][1]} last sent stays: DECS keeps holding it). Change it in the "
+                            f"DECS GUI, or with the next measurement, when you are ready.")
         if not not_done:      # (anything not done has just been reported as an ERROR by run_cleanup)
             if outputs is not None:
                 state = f"Bias at 0 V and off, {'AWG output off, ' if player is not None else ''}gate at {end_gate_value:g} V"
             else:
                 state = "The bias and gate weren't used (left as they were)"
+            if temperature is not None and completed:
+                state += (", mixing chamber heater off" if fridge_end == OFF else
+                          f", {fridge_control} at {fridge_end:g} {FRIDGE[fridge_control][0]}")
             if grpz is not None and completed:
                 state += f", field at {sweep.end['field_z']:g} T"
             if completed:
@@ -751,6 +866,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
                 logging.info(f"Stopped before any data was taken. {state}.")
         # What is only known at the end (e.g. fridge readings missing, the time axis's start): after the cleanup
         end_metadata = _end_metadata(readings, time_axis, clock, DROPOUTS[dropouts_before:])
+        if temperature is not None:
+            end_metadata.update(temperature.end_metadata())
         if dataset is not None and end_metadata:
             try:
                 add_metadata(dataset, end_metadata)

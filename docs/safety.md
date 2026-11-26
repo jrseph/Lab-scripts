@@ -32,13 +32,17 @@ These are built into every measurement; none of them needs setting up.
   ([running_measurements.md](running_measurements.md#a-lost-connection)).
 - **A measurement that doesn't use the MFLI** (e.g. only the fridge's temperature) leaves the bias and the gate
   exactly as they are, and never touches the MFLI.
-- **Reading the fridge never changes it:** the Proteox code only reads, and an acquisition never moves an
-  output.
+- **Reading the fridge never changes it:** an acquisition never moves an output. Only a measurement with `T_mc`
+  or `P_mc` sets the fridge (the mixing chamber setpoint or heater power), and each setting is read back.
+- **The fridge after a stop:** the heater is **left as it is** (DECS keeps holding the last setpoint or power,
+  which is safe for the fridge); its end value is applied only if the measurement completes. make_safe.py
+  doesn't touch the fridge. Unattended, the queue goes on after such a stop, if everything else was left safe.
 
 ## Before anything moves
 
 - Every value a queue will visit is checked against its limits first (`device_limits`, the output ranges, the
-  magnet limit, the AWG's range), and nothing runs until every problem is fixed.
+  magnet limit, the AWG's range, the mixing chamber's setpoint and heater power: never a setpoint above 1.5 K),
+  and nothing runs until every problem is fixed.
 - A gate already outside its limits when a measurement starts must be dealt with first: ramp it to the
   nearest limit (only with the bias at 0), fix it by hand, or abort.
 - If the WIRING has changed since it was last confirmed on this PC, the outputs involved are made safe before

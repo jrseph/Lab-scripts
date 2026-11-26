@@ -8,11 +8,13 @@ docs/lab_pc_environment.md. What it does:
   0. Checks decs_visa's set-up (its folder, its Python, its .env), before starting anything.
   1. Connects: starts decs_visa if it isn't running, which takes control of the fridge in DECS (DECS must be in
      remote mode, with no other user holding control), and reads *IDN? (the DECS version).
-  2. Reads the mixing chamber temperature a few times, one second apart.
+  2. Reads the mixing chamber temperature a few times, one second apart; then its setpoint and heater power
+     once each, and says whether setting would be allowed (decs_visa's command list against the DECS version).
   3. Reads it in the background for 10 s (--background), as a measurement would: one reading a second.
   4. Disconnects. If it started decs_visa, it stops it, so the DECS GUI can take control back (--keep: leave it
      running, e.g. to run this again straight away).
 Send back the summary at the end, and decs_visa's log (decs_visa.log in its folder) if anything failed.
+Setting the fridge is tried separately, by hand: python proteox_set_check.py.
 """
 
 import argparse
@@ -79,6 +81,16 @@ def main() -> int:
         shown = ", ".join("failed" if v is None else f"{v * 1e3:.4g} mK" for v in values)
         logging.info(f"T_mc: {shown}")
         report.append(f"T_mc, {args.readings} readings 1 s apart: {shown}")
+        for name, scale, unit in (("T_mc_setpoint", 1e3, "mK"), ("P_mc", 1e6, "uW")):
+            try:
+                found = f"{fridge.read(name) * scale:.4g} {unit}"
+            except FridgeUnavailable as e:
+                found = f"failed ({e})"
+            logging.info(f"{name}: {found}")
+            report.append(f"{name}: {found}")
+        problem = fridge.set_problem()
+        report.append("setting: allowed (try it with python proteox_set_check.py)" if problem is None
+                      else f"setting: REFUSED: {problem}")
 
         # 3. In the background, as a measurement would
         seen, checks = [], max(1, int(round(args.background)))

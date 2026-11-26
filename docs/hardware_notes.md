@@ -34,9 +34,16 @@ Reached through decs_visa, a small server from Oxford Instruments on the lab PC 
 - decs_visa ends its DECS session on **any** error from DECS (it answers `SHUTDOWN` and exits): that is the
   "booted out" seen before. `instruments/proteox.py` restarts it and repeats the reading, within limits.
 - DECS must be in **remote** mode, with no other user (the GUI's controller included) holding control.
-- DECS is at version 0.x, older than decs_visa's command lists (1.4 and below; 1.7). Reading the mixing
-  chamber is the same command in both; anything that sets the fridge waits for the DECS update.
-- Not yet tried on the fridge: `python proteox_check.py` (read-only) is the first check.
+- DECS is at version **0.5.1.1312** (host `decs-5579d1`). decs_visa must use its command list for DECS 1.4 and
+  below (`Proteox_cmd_uri_v0`) to set anything: a one-line change in its `command_parser.py`
+  (lab_pc_environment.md). DECS's diagnostics show the older command names on this fridge.
+- **The network:** the lab PC reaches DECS through a USB-Ethernet adapter cabled to the Proteox's **LAN** port
+  (`ws://192.168.1.254:8080/ws`; the adapter gets its address automatically). The WAN port (`eth0`) has no IPv4
+  address on a direct cable and doesn't serve DECS over IPv6: it would need Oxford Instruments to give it a
+  fixed address. Keep the Proteox off the instrument switch: on its network the MFLI and AWG take addresses from
+  it (`192.168.1.x`) and drop their `169.254.x.x` ones.
+- `python proteox_check.py` (read-only) works (2026-11-26: connected in 3.7 s, 5 of 5 readings, 10 of 10 in the
+  background). Setting is built but not yet tried on the fridge: `python proteox_set_check.py`.
 
 ### The Tektronix AWG5204
 
@@ -94,10 +101,10 @@ details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gat
 - Round 2: A7 (`aux_dc_add` with the sigout on), E2 (`dc_shift`); optionally E3, E4; a small-amplitude pulse in
   AWG mode on the bench.
 - Round 3 ([lab_test_plan_round3.md](lab_test_plan_round3.md)): this version on the lab PC, the Proteox
-  (`python proteox_check.py`, read-only), and what is new since round 2: unattended queues that go on after a
-  measurement stops, the time axis and events, the fridge's temperature in measurements, and riding out a lost
-  connection (R8, R9: whether zhinst's connection to the MFLI recovers within the same run is the one thing that
-  couldn't be checked offline).
+  (`python proteox_check.py`, read-only: done), and what is new since round 2: unattended queues that go on after
+  a measurement stops, the time axis and events, the fridge's temperature in measurements, setting the mixing
+  chamber (part T), and riding out a lost connection (R8, R9: whether zhinst's connection to the MFLI recovers
+  within the same run is the one thing that couldn't be checked offline).
 
 (`main_classic.py` and the original scripts in `measurements/` were removed on 2026-11-23: the MFLI side of the
 engine is trusted. What they did is recorded in `scripts/tests/recordings/`, and the engine is still compared

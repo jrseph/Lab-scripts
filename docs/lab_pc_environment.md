@@ -104,7 +104,7 @@ port. `instruments/proteox.py` starts it when needed and stops it at the end. To
    | `WAMP_USER` | `API_Controller_1` (decs_visa's suggestion: the DECS GUI then shows that remote control is on) |
    | `WAMP_USER_SECRET` | that user's password on the Proteox |
    | `WAMP_REALM` | `ucss` |
-   | `WAMP_ROUTER_URL` | `ws://<the Proteox's IP address>:8080/ws` (the DECS GUI: System tab, About) |
+   | `WAMP_ROUTER_URL` | `ws://192.168.1.254:8080/ws`: the Proteox's address on its own network (its LAN), see "The network" below |
    | `BIND_SERVER_TO_INTERFACE` | `localhost` (only this PC can connect: keep it so) |
    | `SERVER_PORT` | `33576` (the same as `port` in `config/station_config.yaml`) |
 
@@ -112,12 +112,27 @@ port. `instruments/proteox.py` starts it when needed and stops it at the end. To
 3. **`config/station_config.yaml`**: set `decs_visa_folder` in the `proteox` entry to that `src` folder.
 4. **DECS**: in **remote** mode, with no other user holding control (the DECS GUI's own controller included).
    Switching from local to remote needs the Admin_Controller login (the QCoDeS driver's notes).
-5. **Check it**, from the `scripts` folder: `python proteox_check.py`. It is read-only: it starts decs_visa,
-   reads the mixing chamber temperature a few times and in the background, stops decs_visa, and prints a
-   summary. If it fails, the summary says why, and decs_visa's own log (`decs_visa.log` in its `src` folder)
-   has the details.
-6. **Then, in main.py**, `read_fridge = True` puts the mixing chamber temperature in every run's metadata, and
-   `Temperature("T_mc")` can be acquired (docs/running_measurements.md, "The fridge").
+5. **Its command list, for setting the fridge.** This Proteox's DECS is at 0.5.1, which needs decs_visa's list
+   for DECS 1.4 and below; decs_visa uses its 1.7 list by default. In decs_visa's
+   `src\decs_visa_tools\command_parser.py`, change the line
+   ```
+   from .command_dictionary import Proteox_cmd_uri as cmd_uri
+   ```
+   to
+   ```
+   from .command_dictionary import Proteox_cmd_uri_v0 as cmd_uri
+   ```
+   Reading works with either; with the wrong one, the code refuses to set anything and says so. (After a DECS
+   update to 1.7 or later, change it back.)
+6. **Check it**, from the `scripts` folder: `python proteox_check.py`. It is read-only: it starts decs_visa,
+   reads the mixing chamber temperature a few times (and its setpoint and heater power once) and in the
+   background, stops decs_visa, and prints a summary, including whether setting is allowed. If it fails, the
+   summary says why, and decs_visa's own log (`decs_visa.log` in its `src` folder) has the details.
+7. **Setting, once by hand**, with the DECS GUI in view: `python proteox_set_check.py --setpoint 0.05`. It shows
+   the setpoint and heater as they are, asks before sending, reads back, shows T_mc for 5 minutes, then asks
+   what to leave (the setpoint as before, the heater off, or as it is).
+8. **Then, in main.py**, `read_fridge = True` puts the mixing chamber temperature in every run's metadata,
+   `Temperature("T_mc")` can be acquired, and T_mc or P_mc set (docs/running_measurements.md, "The fridge").
 
 decs_visa's own messages, and what they mean (from its README):
 
@@ -130,11 +145,28 @@ decs_visa's own messages, and what they mean (from its README):
 | `Unable to bind socket server` | something else is using the port (another decs_visa?) |
 | `Ready to process WAMP RPCs` | working |
 
-**The DECS version.** The Proteox's DECS is at 0.x, older than any version decs_visa's command list covers (1.4
-and below, and 1.7). Reading the mixing chamber uses the same command in both, so it should work now (the code
-logs a warning about the version). Setting temperatures waits for the DECS update; after it, check that
-decs_visa's command list (`src\decs_visa_tools\command_dictionary.py`, the one `command_parser.py` imports)
-matches the new version.
+**The DECS version.** The Proteox's DECS is at 0.5.1 (`decs-5579d1`, checked 2026-11-26). decs_visa has a
+command list for "1.4 and below" (`Proteox_cmd_uri_v0`) and one for 1.7 (`Proteox_cmd_uri`), in
+`src\decs_visa_tools\command_dictionary.py`; `command_parser.py` imports one of them (step 5). Reading the mixing
+chamber is the same command in both. Setting differs (1.4 and below: `...DRI_MIX_CL.setpoint` and
+`...DRI_MIX_H.power`; 1.7: `set_setpoint` and `set_power`), and DECS's diagnostics list the older names on this
+fridge. `instruments/proteox.py` checks the import against the DECS version before setting anything.
+
+**The network.** The Proteox has two Ethernet ports: its LAN (its own network, `enp1s0`, `192.168.1.254`, which
+hands out addresses) and its WAN (`eth0`). The WAN has no IPv4 address on a direct cable (it waits for one from
+a network that hands them out, and doesn't fall back to one of its own), and doesn't serve DECS over IPv6, so it
+can't be used without Oxford Instruments setting a fixed address on it. So the lab PC reaches DECS through a
+**USB-Ethernet adapter, cabled to the Proteox's LAN port**, left on automatic addressing (it gets
+`192.168.1.x`). Keep the Proteox off the instrument switch: on its network the MFLI and AWG take addresses
+from it and leave their `169.254.x.x` ones, and the code can no longer find them.
+
+**plottr on the lab PC.** If `plottr-inspectr` gives "Fatal error in launcher: Unable to create process using
+...python.exe", its launcher still points at the laptop's environment (pip's launchers have the full path of
+python.exe written into them: the laptop's `...\envs\qcodes-2026\python.exe`). Run `Scripts\conda-unpack.exe`
+if it wasn't run; if the error stays, start it with
+`python -c "from plottr.apps.inspectr import script; script()"` instead (the same for `monitr` and
+`autoplot`), or reinstall plottr on the lab PC to make new launchers (e.g. `pip install --no-deps
+--force-reinstall plottr-0.15.0-py3-none-any.whl`, with the wheel copied from the laptop).
 
 If decs_visa ever needs its own environment (e.g. a qcodes update that conflicts with autobahn 24.4.2): create
 one with Python 3.12, `pip install -r requirements.txt` in decs_visa's folder, and set `python` in the `proteox`
