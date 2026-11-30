@@ -121,6 +121,7 @@ SETTINGS = {
     "P_mc": Setting("set_MC_H", "P_mc", "W", "Mixing chamber heater power", 1e-12),
 }
 HEATER_OFF = "set_MC_H_OFF:0"     # the heater's output off, at 0 W
+SLOW_REPLY_S = 5.0                # a reply slower than this is noted in the log file
 READBACK_RELATIVE = 1e-3
 
 # decs_visa's command lists (its command_dictionary.py), by DECS version
@@ -417,7 +418,10 @@ class Proteox(Instrument):
     decs_visa_folder, python, env_file:  where decs_visa is, to start it when needed (see DecsVisaServer). Without
                                          decs_visa_folder, a decs_visa started by hand is used, and never restarted.
     host, port:          where decs_visa listens (its .env: BIND_SERVER_TO_INTERFACE, SERVER_PORT)
-    timeout:             s to wait for a reply
+    timeout:             s to wait for a reply. Long (60 s) on purpose: DECS sometimes takes over 10 s to answer
+                         (seen on the lab PC, 2026-11-30), and a connection given up while a command is pending
+                         can stop decs_visa's socket thread, so it has to be restarted. Measurements never wait for
+                         a reply (they use the background reader's latest reading), so waiting costs nothing.
     start_timeout:       s to wait for decs_visa to start and take control of the fridge
     retries, retry_wait: attempts per reading, and s between them
     reconnects, reconnect_window: at most this many reconnections within this many s (then: unavailable)
@@ -428,7 +432,7 @@ class Proteox(Instrument):
     """
 
     def __init__(self, name: str, *, decs_visa_folder=None, python=None, env_file=None, host: str = LOCALHOST,
-                 port: int = PORT, timeout: float = 10.0, start_timeout: float = 60.0, retries: int = 3,
+                 port: int = PORT, timeout: float = 60.0, start_timeout: float = 60.0, retries: int = 3,
                  retry_wait: float = 2.0, reconnects: int = 3, reconnect_window: float = 600.0,
                  connect_timeout: float = 2.0, exit_wait: float = 3.0, server=None, **kwargs):
         super().__init__(name, **kwargs)
@@ -448,6 +452,8 @@ class Proteox(Instrument):
         self._reported: set = set()               # kinds of problem already logged as a WARNING since the last success
         self._idn = {"vendor": None, "model": None, "serial": None, "firmware": None}
         self._now, self._sleep = time.monotonic, time.sleep      # (replaced in the tests)
+        self._closing = False                     # set by close(): no new command, retry or reconnection after it
+        self.reply_times: deque = deque(maxlen=100_000)   # s each answered command took (reply_summary())
 
         for reading_name, reading in READINGS.items():
             # snapshot_get=False: a snapshot (e.g. QCoDeS's at the start of every dataset) never asks DECS
@@ -529,6 +535,8 @@ class Proteox(Instrument):
             for attempt in range(1, attempts + 1):
                 if attempt > 1:
                     self._sleep(self.retry_wait)
+                if self._closing:
+                    raise FridgeUnavailable("The connection to the Proteox is closing: nothing more is sent.")
                 sent = False                              # (whether this attempt got as far as sending the command)
                 try:
                     if self._link is None:
@@ -537,7 +545,12 @@ class Proteox(Instrument):
                         self._reconnect(problems[-1] if problems else "not connected",
                                         lost.kind if lost is not None else "closed")
                     sent = True
+                    asked = time.monotonic()
                     reply = self._link.query(command, self.timeout)
+                    took = time.monotonic() - asked
+                    self.reply_times.append(took)
+                    if took > SLOW_REPLY_S:
+                        logging.debug(f"Proteox: {command} answered after {took:.1f} s")
                 except _Lost as e:
                     self._drop_link()
                     problems.append(str(e))
@@ -736,9 +749,29 @@ class Proteox(Instrument):
         except Exception:
             pass
 
+    def reply_summary(self) -> Optional[str]:
+        """How long DECS took to answer, e.g. "1234 replies: median 0.3 s, 95 % within 4.1 s, slowest 18.2 s, 12 over
+        5 s" (None if nothing was answered)."""
+        times = sorted(self.reply_times)
+        if not times:
+            return None
+        slow = sum(t > SLOW_REPLY_S for t in times)
+        return (f"{len(times)} replies: median {times[len(times) // 2]:.2g} s, 95 % within "
+                f"{times[min(len(times) - 1, int(0.95 * len(times)))]:.2g} s, slowest {times[-1]:.3g} s, "
+                f"{slow} over {SLOW_REPLY_S:g} s")
+
     def close(self, keep_decs_visa: bool = False) -> None:
         """Disconnect; stop decs_visa if this code started it (unless keep_decs_visa: then it keeps control of the
-        fridge, and the next run of this code uses it, and stops it)."""
+        fridge, and the next run of this code uses it, and stops it). A command already waiting for its reply (e.g.
+        the background reader's) is let finish, but not retried, and nothing is reconnected."""
+        self._closing = True
+        if not self._lock.acquire(blocking=False):
+            logging.info(f"Waiting for the fridge reading in progress to finish (at most {self.timeout:g} s)...")
+        else:
+            self._lock.release()
+        summary = self.reply_summary()
+        if summary is not None:
+            logging.info(f"Proteox: {summary}")
         with self._lock:
             try:
                 if not keep_decs_visa:
@@ -818,11 +851,9 @@ class BackgroundReader:
             for name in self.names:
                 try:
                     value = self.fridge.read(name)
-                except FridgeUnavailable as e:
-                    self._lost(name, str(e))
-                    continue
-                except Exception as e:                       # never let the thread die silently
-                    self._lost(name, f"{type(e).__name__}: {e}")
+                except Exception as e:                       # (never let the thread die silently)
+                    if not self._stop.is_set():              # (a reading cut short by stopping isn't a lost fridge)
+                        self._lost(name, str(e) if isinstance(e, FridgeUnavailable) else f"{type(e).__name__}: {e}")
                     continue
                 with self._lock:
                     self._latest[name] = (value, time.time(), time.monotonic())

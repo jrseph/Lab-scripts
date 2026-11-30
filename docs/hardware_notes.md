@@ -44,6 +44,12 @@ Reached through decs_visa, a small server from Oxford Instruments on the lab PC 
   it (`192.168.1.x`) and drop their `169.254.x.x` ones.
 - `python proteox_check.py` (read-only) works (2026-11-26: connected in 3.7 s, 5 of 5 readings, 10 of 10 in the
   background). Setting is built but not yet tried on the fridge: `python proteox_set_check.py`.
+- **DECS is sometimes slow to answer** (round 3, 2026-11-30): during longer runs some readings took over 10 s.
+  The code then gave up, which stopped decs_visa's socket thread, so decs_visa was restarted, again and again,
+  until the reconnection limit made the readings unavailable for ~7 minutes; `T_mc_time` showed gaps of up to
+  ~20 s. The thermometer itself is read at about 1 Hz on the instrument, but the DECS GUI updates more slowly.
+  Since then the code waits up to 60 s for a reply, and logs how long the replies take (a summary at the end:
+  "Proteox: N replies: median ..., slowest ..."). To be confirmed with the next runs' logs.
 
 ### The Tektronix AWG5204
 

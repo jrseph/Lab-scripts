@@ -225,6 +225,46 @@ def test_the_quick_read_and_try_read_never_wait_or_raise():
         f.close()
 
 
+def test_a_slow_reply_is_waited_for_and_timed():
+    import inspect
+    assert inspect.signature(Proteox.__init__).parameters["timeout"].default == 60.0, "DECS can take over 10 s"
+    server = FakeServer()
+    f = fridge(server, timeout=2.0)
+    try:
+        server.fake.late_s = 0.5
+        server.fake.faults += ["late"]                       # the reply comes after 0.5 s: within the timeout
+        assert f.T_mc() == 0.999 and server.starts == 1, "waited for, not restarted"
+        f.T_mc()
+        summary = f.reply_summary()
+        assert summary.startswith("2 replies: median") and "slowest 0.5" in summary, summary
+    finally:
+        f.close()
+
+
+def test_closing_lets_a_reading_in_progress_end_without_retrying_or_reconnecting():
+    import threading
+    server = FakeServer()
+    f = fridge(server, timeout=0.5)
+    outcome = []
+
+    def read():
+        try:
+            outcome.append(f.T_mc())
+        except FridgeUnavailable as e:
+            outcome.append(str(e))
+    server.fake.faults += ["silent"]                         # this reading never gets its reply
+    reader = threading.Thread(target=read)
+    with logged() as log:
+        reader.start()
+        assert wait_for(lambda: server.fake.commands[-1:] == ["get_MC_T"])
+        f.close()
+        reader.join(3.0)
+    assert outcome and "closing" in outcome[0], outcome
+    assert server.starts == 1 and server.fake.commands.count("*IDN?") == 1, "no reconnection while closing"
+    assert any("Waiting for the fridge reading in progress" in m for m in log.messages(logging.INFO))
+    assert not any("reconnecting" in m for m in log.messages(logging.WARNING))
+
+
 # ---------------------------------------------------------------- the background reader
 
 def test_the_background_reader_keeps_the_latest_and_survives_losing_the_fridge():

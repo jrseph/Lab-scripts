@@ -50,7 +50,7 @@ driven through DECS.)
   | What happens | What the code does |
   |---|---|
   | a reply that isn't a valid number (error text, NaN, 0 or below) | repeats the command, up to 3 times, 2 s apart |
-  | no reply within 10 s | drops the connection (never reused, so a late reply can't be taken for the next answer) and connects again |
+  | no reply within 60 s (10 s until 2026-11-30: DECS sometimes takes longer, and each give-up then cost a decs_visa restart) | drops the connection (never reused, so a late reply can't be taken for the next answer) and connects again |
   | `SHUTDOWN`, or the connection closed | waits for decs_visa to exit, starts it again, waits for it to take control, repeats the command |
   | decs_visa running but no longer answering | stops it (if this code started it) and starts it again |
   | more than 3 reconnections in 10 minutes | **unavailable**: reads fail at once until a reconnection is allowed again |
