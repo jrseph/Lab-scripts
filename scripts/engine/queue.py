@@ -17,7 +17,7 @@ WHEN A MEASUREMENT STOPS (an error, e.g. an instrument that stops answering, or 
     safe: it hadn't moved anything yet, or its cleanup completed every step (bias at 0 V and off, the AWG output
     off, the gate at its end value). The whole queue stops instead if
       - its cleanup did not complete (something may not be in its safe state: check by hand), or
-      - it sweeps the field and had started (the magnet is left HOLDING where it got to).
+      - it sweeps or holds the field and had started (the magnet is left HOLDING where it got to).
     A measurement that sets the fridge (T_mc, P_mc) leaves the heater as it is when it stops: DECS keeps holding
     it, which is safe, so the queue goes on (the next measurement records the fridge's temperature if it reads
     it, and sets its own if it has one).
@@ -128,7 +128,7 @@ def _make_safe_again(station, sweep, config, wiring, voltage_steps, device_limit
         for name in lost:
             reconnector.reconnect(name)
         steps = []
-        if sweep.sweeps_field():
+        if sweep.uses_field():
             steps.append(("Hold magnet at its current field", lambda: hold_field(station.mips.GRPZ)))
         if sweep.uses_mfli():
             outputs = MFLIOutputs(station.mfli, wiring, config.mfli, voltage_steps, device_limits)
@@ -165,9 +165,9 @@ def _goes_on(error: BaseException, sweep, unattended: bool, number: int, total: 
         logging.error(f"Measurement {number} stopped, and its cleanup did NOT complete: stopping the queue (the "
                       f"rest are skipped). Check the instruments by hand.")
         return False
-    if sweep.sweeps_field() and safety.moved():
-        logging.error(f"Measurement {number} stopped during a field sweep: the magnet is HOLDING where it got to, so "
-                      f"the queue stops (the rest are skipped).")
+    if sweep.uses_field() and safety.moved():
+        logging.error(f"Measurement {number} stopped while using the magnet: it is HOLDING where it got to, so the "
+                      f"queue stops (the rest are skipped).")
         return False
     if number < total:
         logging.warning(f"Measurement {number} stopped ({type(error).__name__}: {error}). Everything was left safe, "

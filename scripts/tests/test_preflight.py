@@ -61,14 +61,25 @@ FIELD_SWEEP = Sweep(name="gtf", axes=[Axis(control="field_z", values=[0.0, 2e-3,
                                       Axis(control="V_g", values=G)], hold={"V_sd": 2e-3}, end={"V_g": 0.1, "field_z": 1e-3})
 
 
+LAST = {}      # the last simulated station (for checks on what it did)
+
+
 def simulate(sweep, wiring_name="standard", freq=79.0, config=None):
-    """Run the sweep through the engine on simulated instruments. Returns (outcome, engine waits, magnet clock)."""
+    """Run the sweep through the engine on simulated instruments. Returns (outcome, engine waits, magnet clock).
+    Each magnet ramp is also put in the MFLI's events, as ("mips: ramp", target), so the order can be checked."""
     wiring, routing = WIRINGS[wiring_name]
     cfg = config or fixed_config(freq)
     station = qc.Station()
     station.mfli = FakeMFLI(cfg.mfli, **routing)
     station.mfli.sigouts[0]._add = wiring.V_sd.kind == "aux_add"
     station.mips = FakeMiPS(FakeGRPZ())
+    grpz, ramp = station.mips.GRPZ, station.mips.GRPZ.ramp_to_target
+
+    def recorded_ramp():
+        station.mfli.events.append(("mips: ramp", grpz._target))
+        return ramp()
+    grpz.ramp_to_target = recorded_ramp
+    LAST["station"] = station
     NoSleep.total, clock.t = 0.0, 0.0
     with keyboard():
         try:
@@ -105,6 +116,36 @@ def test_estimate_for_a_field_sweep():
     ramps = 1 + 3 + 1        # to the first field, one per line, back to the end field
     assert 0 <= magnet_clock - s["magnet ramps"] <= 0.6 * ramps, f"magnet: estimate {s['magnet ramps']:.1f} s, simulated {magnet_clock:.1f} s"
     assert s["magnet pauses"] == 30 + 3 * 7
+
+
+HELD_FIELD = Sweep(name="iv_at_B", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 5))],
+                   hold={"V_g": 0.3, "field_z": 5e-3}, end={"V_g": 0.1, "field_z": 1e-3})
+FIELD_ONLY = Sweep(name="vs_B", axes=[Axis(control="field_z", values=[0.0, 2e-3, 5e-3], pause=7, first_wait=30)],
+                   hold={"V_sd": 2e-3, "V_g": 0.3}, end={"V_g": 0.1, "field_z": 0.0})
+
+
+def test_a_held_field_and_the_field_as_the_only_axis():
+    from qcodes.dataset import load_by_id
+    for sweep, pauses, ramps in ((HELD_FIELD, 0, 1 + 1), (FIELD_ONLY, 30 + 3 * 7, 1 + 3 + 1)):
+        report = preflight(sweep, wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+        outcome, waited, magnet_clock = simulate(sweep)
+        s = report.seconds
+        assert outcome == "completed" and report.ok and report.instruments == {"mfli", "mips"}, (outcome, report.problems)
+        assert abs(s["settling"] + s["voltage ramps"] + s["magnet pauses"] - waited) < 1e-9, (sweep.name, s, waited)
+        assert 0 <= magnet_clock - s["magnet ramps"] <= 0.6 * ramps, (sweep.name, magnet_clock, s["magnet ramps"])
+        assert s["magnet pauses"] == pauses
+        events = LAST["station"].mfli.events
+        moved = [i for i, e in enumerate(events) if e[0].endswith(".offset") or e[0].endswith(".on")]
+        ramp_at = [i for i, e in enumerate(events) if e[0] == "mips: ramp"]
+        assert ramp_at[0] < moved[0], f"{sweep.name}: the field first, before the gate or bias move"
+        assert events[ramp_at[-1]][1] == sweep.end["field_z"] and ramp_at[-1] > moved[-1], "the end ramp comes last"
+    held = load_by_id(EXP.data_sets()[-2].run_id)            # (HELD_FIELD ran first)
+    assert held.metadata["field_z"] == 5e-3 and held.metadata["field_z_end"] == 1e-3
+    assert abs(held.metadata["field_z_measured"] - 5e-3) < 1e-6 and "Field_measured" not in held.get_parameter_data()
+    only = load_by_id(EXP.last_data_set().run_id)
+    assert list(np.round(only.get_parameter_data()["Field_measured"]["Field_measured"], 6)) == [0.0, 2e-3, 5e-3], \
+        "the field as read back, at each point"
+    assert only.metadata["field_pause"] == 7 and only.metadata["extra_initial_wait_s"] == 30
 
 
 def test_it_refuses_exactly_what_the_engine_refuses():

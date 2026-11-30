@@ -21,6 +21,8 @@ timeout s, the question "temperature_not_stable" (core/ask.py): w keep waiting (
 P_mc has no target to be stable at: each change is followed by power_wait s.
 After either, the axis's pause (Axis(..., pause=...)), if it has one.
 Setting the value already set (and waited for) returns at once.
+With T_mc held and the field swept, the engine also waits for T_mc to be stable again after every field step
+(wait_again): a field ramp heats the mixing chamber (eddy currents).
 
 AFTER A STOP (an error, Ctrl+C, a question answered 'a'), the heater is LEFT AS IT IS: DECS keeps holding the last
 setpoint (or power), which is safe for the fridge. Only a run that completes goes to its end value.
@@ -133,6 +135,16 @@ class TemperatureControl:
             time.sleep(self.pause)
         self.current = value
         self.steps.append(f"{value:g} {self.unit}: {how}")
+
+    def wait_again(self, why: str) -> None:
+        """After something that heats the mixing chamber (a field step: eddy currents), with T_mc held: wait until it
+        is stable at the setpoint again, by the same rules (only readings from now on count); nothing is sent. With
+        P_mc (no target to be stable at), nothing: the axis's pause is the wait."""
+        if self.control != "T_mc" or self.current is None:
+            return
+        target = self.current
+        how = self._wait_until_stable(target, time.time())
+        self.steps.append(f"{target:g} K again after {why}: {how}")
 
     def _wait_until_stable(self, target: float, sent_at: float) -> str:
         s = self.settle

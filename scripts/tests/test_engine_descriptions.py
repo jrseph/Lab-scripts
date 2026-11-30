@@ -102,10 +102,16 @@ def test_field_mistakes_are_refused_with_a_reason():
     field, gate = Axis(control="field_z", values=[0, 0.1]), Axis(control="V_g", values=[0.2, 0.3])
     ends = {"V_g": 0.0, "field_z": 0.0}
     _refused(lambda: Sweep(name="x", axes=[gate, field], hold={"V_sd": 0}, end=ends), "only be the OUTER axis")
-    _refused(lambda: Sweep(name="x", axes=[field], hold={"V_sd": 0, "V_g": 0}, end=ends), "only be the OUTER axis")
     _refused(lambda: Sweep(name="x", axes=[field, gate], hold={"V_sd": 0}, end={"V_g": 0.0}), "where the field should be left")
-    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end=ends), "the field isn't swept")
-    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "field_z": 0.1}, end={"V_g": 0.0}), "Holding the field isn't supported yet")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end=ends), "the field is neither swept nor held")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "field_z": 0.1}, end={"V_g": 0.0}),
+             "where the field should be left")
+    # held, or the only axis: allowed (since 2026-11-30)
+    held = Sweep(name="x", axes=[gate], hold={"V_sd": 0, "field_z": 0.1}, end=ends)
+    only = Sweep(name="x", axes=[field], hold={"V_sd": 0, "V_g": 0}, end=ends)
+    assert held.uses_field() and held.field_axis() is None and "mips" in held.instruments()
+    assert only.uses_field() and only.field_axis() is only.axes[0]
+    assert held.dataset_name() == "x | V_sd = 0 V, B = 0.1 V".replace("0.1 V", "0.1 T")
     _refused(lambda: Sweep(name="x", axes=[field, Axis(control="V_g", values=[0, 1], pause=2)], hold={"V_sd": 0}, end=ends),
              "pause is for a field, T_mc or P_mc axis, not for V_g")
     _refused(lambda: Sweep(name="x", axes=[field, Axis(control="V_g", values=[0, 1], first_wait=2)], hold={"V_sd": 0},

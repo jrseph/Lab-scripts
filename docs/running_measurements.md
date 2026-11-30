@@ -48,7 +48,8 @@ Sweep(name="gate_trace",
 |---|---|
 | `V_sd` | source-drain bias, in volts **at the device** (the divider is applied for you) |
 | `V_g` | gate voltage, in volts at the gate's auxout |
-| `field_z` | magnetic field (z), in tesla: only as the **outer** axis of a two-axis sweep |
+| `field_z` | magnetic field (z), in tesla: held, or the **outer** axis (or the only one). It comes **first**: ramped before anything else moves, the fridge included. `end` is required; it is only applied if the run completes (otherwise the magnet is held where it is) |
+| `T_mc`, `P_mc` | the mixing chamber's setpoint (K) or heater power (W): held, or the outer (or only) axis (see [Setting the fridge](#setting-the-fridge)) |
 | `pulse.<setting>` | a setting of the measurement's pulse, e.g. `pulse.high` (see [pulses.md](pulses.md)) |
 | `time` | time, in s: an axis only, `Axis(control="time", every=1.0, duration=600)` (see [Against time](#against-time)) |
 
@@ -62,7 +63,7 @@ Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section.
 | `plot_x="V_g"` | which control plottr shows on the x axis (two axes; default: the inner one) |
 | `hysteretic=True` | on an axis: sweep there and back |
 | `zigzag=True` | on the inner axis: every other line backwards (faster; hysteresis shows as stripes) |
-| `pause`, `first_wait` | on the field axis: seconds to wait after every field step / after the first ramp |
+| `pause`, `first_wait` | on the field axis: seconds to wait after every field step / after the first ramp (`pause` also on a `T_mc` or `P_mc` axis). With `T_mc` held, every field step is also followed by a wait until the temperature is stable again (a ramp heats the mixing chamber) |
 | `pulse="square"` | play a pulse from `pulses` on the gate during this measurement (see [pulses.md](pulses.md)) |
 | `acquire=[...]` | what is read at each point (see [What is acquired](#what-is-acquired)); left out: the lock-in, as always |
 | `events=[At(30.0, set={"V_sd": 50e-6})]` | on a time axis: change a held control at a given time (see [Against time](#against-time)) |
@@ -74,7 +75,8 @@ Examples of every kind of measurement, to copy into the queue, are in `scripts/e
 |---|---|
 | `basic_sweeps.py` | IV sweeps (also there and back), gate traces, a DC current measurement |
 | `maps.py` | charge stability (also zigzag), a current map then a dI/dV map, a loop over excitation amplitudes |
-| `magnet.py` | gate traces and IV sweeps against field |
+| `magnet.py` | gate traces and IV sweeps against field, an IV at a held field, the signal against field, gate traces against field at 100 mK, a loop of maps at several held fields |
+| `temperature.py` | setting the mixing chamber: an IV at 100 mK, gate traces against temperature, a fixed heater power |
 | `pulses.py` | a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and map, sweeping a pulse's height or frequency |
 | `against_time.py` | the fridge's temperature against time, the current against time, a bias step at a given time (Joule heating), a gate trace every 10 minutes |
 
@@ -181,7 +183,9 @@ Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1
 - **Limits**, checked before anything moves (with the end value): `device_limits["T_mc"]` in main.py (default 0
   to 1.5 K) and **never above 1.5 K**, whatever is written there: above it the fridge's state has to be changed
   by hand first. `P_mc` needs `device_limits["P_mc"]` (no default).
-- **Order:** the first value is set, and waited for, before the gate or the bias move.
+- **Order:** the first value is set, and waited for, after the field (if the measurement uses the magnet) and
+  before the gate or the bias move. With the field swept, the temperature is waited for again after every
+  field step (a ramp heats the mixing chamber).
 - **Waiting.** After each new `T_mc`, the measurement waits until every reading stays within the tolerance of the
   setpoint (2 %, or 0.5 mK, whichever is larger) for 1 minute in a row (only readings taken after the setpoint
   was sent count). If that hasn't happened within an hour: a question, `temperature_not_stable`: **w** wait
@@ -241,7 +245,7 @@ always. Then:
 |---|---|
 | it stopped before anything moved, or its cleanup completed every step (bias at 0 V and off, the AWG output off, the gate at its end value) | goes on with the next measurement |
 | its cleanup did **not** complete (something may not be in its safe state) | stops: the rest are skipped; check the instruments by hand |
-| it was a field sweep that had started (the magnet is left HOLDING where it got to) | stops: the rest are skipped |
+| it swept or held the field and had started (the magnet is left HOLDING where it got to) | stops: the rest are skipped |
 | it had set the fridge (`T_mc`, `P_mc`): the heater is left as it is, which is safe | goes on (if the rest was left safe) |
 | Ctrl+C | stops: the rest are skipped |
 

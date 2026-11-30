@@ -24,7 +24,8 @@ These are built into every measurement; none of them needs setting up.
   - Attended (the default), the rest of the queue is skipped.
   - Unattended, the queue goes on with the next measurement, but only if the one that stopped left everything
     safe: it hadn't moved anything yet, or its cleanup completed every step. If the cleanup didn't complete, or
-    a field sweep had started (the magnet is left holding), the rest of the queue is skipped.
+    a measurement that sweeps or holds the field had started (the magnet is left holding), the rest of the
+    queue is skipped.
 - **An instrument that stops answering** (MFLI, AWG, iPS): each command is tried again for up to 3 minutes, so a
   short drop doesn't stop anything. After that the measurement stops; the instrument is connected again and the
   outputs are made safe on the new connection, in the same order as always. If it can't be reached, the queue

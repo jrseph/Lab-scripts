@@ -42,6 +42,8 @@ from engine.preflight import format_preflight, preflight  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
 from fake_decs_visa import FakeServer  # noqa: E402
 from fake_mfli import FakeMFLI  # noqa: E402
+from fake_mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
+import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
 from instruments.proteox import (COMMAND_LIST_NEW, COMMAND_LIST_OLD, DecsVisaServer, FridgeNotSet,  # noqa: E402
                                  Proteox, command_list_for)
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
@@ -49,6 +51,7 @@ import measurements.instrument_helpers.temperature as temp_mod  # noqa: E402
 from measurements.instrument_helpers.temperature import limit_problems, resolve_settle  # noqa: E402
 
 no_waiting(eng, mfli_mod, temp_mod)
+mips_mod.time = clock               # the magnet's ramps on a clock of their own
 EXP = temporary_experiment("temperature_control")
 STEPS = {"gate_increment": 0.05, "gate_pause": 0.05, "bias_increment": 1e-3, "bias_pause": 0.02}
 STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
@@ -67,11 +70,13 @@ class ControlFridge:
         self.approach = approach or (lambda target, since: target)
         self.problem = problem
         self.target, self.set_at, self.sent, self.mfli = 0.012, None, [], None
+        self.grpz, self.field_at_set = None, []        # the simulated magnet, and its field at each set
 
     def set_problem(self):
         return self.problem
 
     def set(self, name, value):
+        self.field_at_set.append(None if self.grpz is None else self.grpz.field())
         self.sent.append((name, value, self._moved()))
         if name == "T_mc":
             self.target, self.set_at = value, NoSleep.time()
@@ -94,10 +99,14 @@ class ControlFridge:
 
 def simulate(sweep, fridge=None, settle=QUICK, limits=FRIDGE_LIMITS, answers=(), unattended=None):
     """Run a sweep on simulated instruments. Returns (outcome, engine's waits in s, dataset or None, the MFLI).
-    answers: typed at the keyboard; unattended: a dict of answers set in advance (then nobody is at the keyboard)."""
+    answers: typed at the keyboard; unattended: a dict of answers set in advance (then nobody is at the keyboard).
+    A simulated iPS too (its ramps on their own clock); fridge.grpz is set to it."""
     cfg = fixed_config()
     station = qc.Station()
     station.mfli = lockin = FakeMFLI(cfg.mfli)
+    station.mips = FakeMiPS(FakeGRPZ())
+    if fridge is not None:
+        fridge.grpz = station.mips.GRPZ
     if fridge is not None:
         fridge.mfli = lockin
     NoSleep.total = 0.0
@@ -294,6 +303,34 @@ def test_the_end_value_and_a_run_that_stops():
     assert [s[:2] for s in fridge.sent] == [("T_mc", 0.02), ("T_mc", 0.05)], "no end value after a stop"
     assert not mfli.sigouts[0]._on and mfli.auxouts[0]._offset == 0.2, "the bias and gate made safe as always"
     assert "T_mc_end" in ds.metadata and ds.metadata["T_mc_steps"].count("stable") == 2
+
+
+def test_with_the_field_the_field_comes_first_and_the_temperature_settles_after_each_field_step():
+    # held field and held temperature: the field ramps first, then the setpoint is sent
+    both = Sweep(name="iv", axes=[Axis(control="V_sd", values=[0.0, 1e-3])],
+                 hold={"V_g": 0.3, "T_mc": 0.1, "field_z": 2e-3}, end={"V_g": 0.3, "T_mc": "off", "field_z": 0.0})
+    fridge = ControlFridge()
+    outcome, waited, ds, _ = simulate(both, fridge)
+    assert outcome == "completed", outcome
+    assert abs(fridge.field_at_set[0] - 2e-3) < 1e-9, "the setpoint is sent once the field is there"
+    report = report_for(both)
+    s = report.seconds
+    assert abs(s["settling"] + s["voltage ramps"] + s["magnet pauses"] + s["fridge"] - waited) < 1e-9, (s, waited)
+    # a field sweep with T_mc held: stable again after every field step that changes the field
+    sweep = Sweep(name="gt_vs_B", axes=[Axis(control="field_z", values=[1e-3, 2e-3, 2e-3, 3e-3], pause=4),
+                                        Axis(control="V_g", values=[0.2, 0.3])],
+                  hold={"V_sd": 1e-3, "T_mc": 0.05}, end={"V_g": 0.2, "field_z": 0.0, "T_mc": "off"})
+    fridge = ControlFridge()
+    outcome, waited, ds, _ = simulate(sweep, fridge)
+    assert outcome == "completed", outcome
+    assert abs(fridge.field_at_set[0] - 1e-3) < 1e-9, "the first field before the fridge"
+    steps = [step.split(":")[0] for step in ds.metadata["T_mc_steps"].split("; ")]
+    assert steps == ["0.05 K", "0.05 K again after the field step to 0.002 T",
+                     "0.05 K again after the field step to 0.003 T"], \
+        f"after each field step that changes it (not the first, nor the repeated 2 mT): {steps}"
+    s = report_for(sweep).seconds
+    assert s["fridge"] == 3 * 11.0 and s["magnet pauses"] == 4 * 4
+    assert abs(s["settling"] + s["voltage ramps"] + s["magnet pauses"] + s["fridge"] - waited) < 1e-9, (s, waited)
 
 
 def test_no_fridge_or_one_that_cannot_be_set_stops_before_anything_moves():

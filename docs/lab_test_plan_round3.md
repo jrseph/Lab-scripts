@@ -232,6 +232,15 @@ reconnects: send me the summary and `decs_visa.log`.
       T_mc to be stable. Expected: "the mixing chamber heater has been left as it is"; the GUI still shows the
       setpoint at 80 mK (the code did NOT turn it off); nothing else had moved. Then set it back by hand
       (`python proteox_set_check.py --setpoint ...`, then **o** or **s**, or in the GUI once the run has ended).
+- [ ] **T5b. A held field (added 2026-11-30).** `iv_at_1T` from `examples/magnet.py` with a small field (e.g.
+      `"field_z": 0.05`, `end={"V_g": ..., "field_z": 0.0}`; the switch heater on, as for any field sweep). Expected:
+      "Field to 0.05 T" before the gate and bias move; the IV; then the ramp back to 0. The metadata has `field_z`
+      0.05 and `field_z_measured` close to it. Ctrl+C during the IV: the magnet HOLDS where it is (no ramp back).
+- [ ] **T5c. The field swept with the temperature held.** `gate_trace_vs_field_at_100mK` from `examples/magnet.py`
+      with a few small fields (e.g. `lin(0.0, 0.1, 3)`), `"T_mc": 0.05` and `temperature_settle={"stable_for": 60}`.
+      Expected: the first field ramps BEFORE the setpoint is sent; after each field step, "waiting until T_mc stays
+      within ..." again; `T_mc_steps` lists "again after the field step to ... T" for each step. How long did T_mc
+      take to recover after a step? ______
 - [ ] **T6. Optional: not stable in time.** T3 with `temperature_settle={"stable_for": 60, "timeout": 120,
       "tolerance_percent": 0.01, "tolerance_K": 1e-6}` (a tolerance it can't meet). Expected, after 2 minutes: the
       question "hasn't been stable at 50 mK ...", w / g / a. Type **g**: the IV runs; the metadata has

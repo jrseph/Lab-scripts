@@ -19,7 +19,7 @@ data and metadata, and returns the outputs to a safe state however the run ends 
 CONTROLS (the things a description can sweep or hold), so far:
     "V_sd"   source-drain bias, in volts AT THE DEVICE (the divider from the wiring is applied)
     "V_g"    gate voltage, in volts at the gate's output
-    "field_z"   magnetic field (z), in tesla. Only as the OUTER axis of a two-axis sweep, see THE MAGNET below
+    "field_z"   magnetic field (z), in tesla: held, or the outer axis (or the only one), see THE MAGNET below
     "T_mc"   the mixing chamber's setpoint, in K; "P_mc" its heater power, in W. See THE FRIDGE below
     "time"   time, in s: an axis only, see TIME below
     "pulse.<setting>"   a setting of the measurement's pulse, see PULSES below
@@ -63,7 +63,7 @@ ONE OR TWO AXES. With two, the first axis is the OUTER (slow) one and the second
                   first value between lines. Faster, but any hysteresis shows up as stripes.
     hysteretic=True   sweep an axis there and back.
 
-THE MAGNET. A sweep against field has "field_z" as its outer axis:
+THE MAGNET. "field_z" held, or as the outer axis (or the only one):
 
     gate_trace_vs_field = Sweep(
         name="gate_trace_vs_field",
@@ -73,13 +73,20 @@ THE MAGNET. A sweep against field has "field_z" as its outer axis:
         end={"V_g": 0.4, "field_z": 0.0},
         plot_x="V_g",
     )
+    Sweep(name="iv_at_1T", axes=[Axis(control="V_sd", values=lin(-1e-3, 1e-3, 201))],
+          hold={"V_g": 0.5, "field_z": 1.0}, end={"V_g": 0.5, "field_z": 0.0})          # a held field
 
     pause        seconds to wait after every field step (e.g. for the fridge to recover from the heating)
     first_wait   extra seconds to wait after the ramp to the FIRST field value, before anything else moves
+    - The field comes FIRST: ramped to its first (or held) value before anything else moves, the fridge included.
     - Every field step goes through instrument_helpers/mips.py: limit check, ramp, wait for the iPS to
-      report HOLD, field check. The field read back at each step is saved as "Field_measured".
-    - The field only ramps to its end value if the run COMPLETES. On Ctrl+C or any error the magnet is set
-      to HOLD where it is, and you decide what to do next. That final ramp can itself be stopped with Ctrl+C.
+      report HOLD, field check. The field read back at each step is saved as "Field_measured" (a held field:
+      field_z_measured in the metadata).
+    - With T_mc held, the engine waits for the mixing chamber to be stable again after every field step (a
+      ramp heats it), after the pause.
+    - end is required. The field only ramps to its end value if the run COMPLETES. On Ctrl+C or any error the
+      magnet is set to HOLD where it is, and you decide what to do next. That final ramp can itself be stopped
+      with Ctrl+C.
 
 THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own PID loop) or a fixed heater power
 ("P_mc", W), held or as the outer axis (or the only one); the details are in instrument_helpers/temperature.py:
@@ -99,7 +106,7 @@ THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own
       the heater is left as it is (DECS keeps holding it: safe).
     - The setpoint (or power) is saved as T_mc_setpoint (or P_mc), and the measured T_mc at every point (a
       Temperature("T_mc") acquisition is added if the measurement doesn't list one).
-    - The first value is set (and waited for) before anything else moves, with the bias still off.
+    - The first value is set (and waited for) after the field (if any) and before the gate and bias move.
 
 PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, whatever is swept:
 
@@ -129,9 +136,9 @@ Order of events in a run (the gate is always 'outside' the bias, and a pulse is 
        the gate limits; the gate isn't already outside them; every field value is within the magnet's
        limits; (with a pulse: everything the pre-flight checks, and the AWG output is off). Nothing has
        moved yet.
-    2. (pulse uploaded, output still off) -> (the fridge to its first value, and stable) -> (field to its first
-       value, then first_wait) -> gate to its first value (+ the DC shift) -> (AWG running, its output on, 10 tau
-       for the tee to settle) -> bias output on at 0 V -> bias to its first value
+    2. (pulse uploaded, output still off) -> (field to its first or held value, then first_wait) -> (the fridge
+       to its first value, and stable) -> gate to its first value (+ the DC shift) -> (AWG running, its output
+       on, 10 tau for the tee to settle) -> bias output on at 0 V -> bias to its first value
     3. the sweep: set, wait the settling time (4x before the first point of each line), read, save
        (along a time axis: wait for each point's time, then read, save; events in between)
     4. always: (hold the magnet, if the run didn't complete) -> bias to 0 -> bias output off -> (AWG output
@@ -321,15 +328,14 @@ class Sweep(BaseModel):
                 raise ValueError(f"{control} appears more than once: a control is either swept (one axis) or held.")
         self._check_events(swept)
         # The magnet: only as the outer axis of two, and it must be told where to end
-        if "field_z" in self.hold:
-            raise ValueError("Holding the field isn't supported yet: field_z can only be the outer axis of a "
-                             "two-axis sweep. (For a fixed field, set it on the iPS and note it in extra_metadata.)")
-        if "field_z" in swept and not (len(self.axes) == 2 and self.axes[0].control == "field_z"):
-            raise ValueError("field_z can only be the OUTER axis of a two-axis sweep: axes=[Axis(control='field_z', ...), "
-                             "Axis(...)].")
-        if ("field_z" in swept) != ("field_z" in self.end):
-            raise ValueError("Say where the field should be left afterwards: end={..., 'field_z': ...}." if "field_z" in swept
-                             else "end gives a value for field_z, but the field isn't swept.")
+        # The magnet: held, or the outer axis (or the only one); it must be told where to end
+        if "field_z" in swept and self.axes[0].control != "field_z":
+            raise ValueError("field_z can only be the OUTER axis of two (or the only axis): axes=[Axis(control='field_z', "
+                             "...), Axis(...)]. (Or hold it: hold={'field_z': ...}.)")
+        uses_field = "field_z" in swept or "field_z" in self.hold
+        if uses_field != ("field_z" in self.end):
+            raise ValueError("Say where the field should be left afterwards: end={..., 'field_z': ...}." if uses_field
+                             else "end gives a value for field_z, but the field is neither swept nor held.")
         for axis in self.axes:
             if axis.control != "field_z" and axis.first_wait:
                 raise ValueError(f"first_wait is for the field axis, not for {axis.control}.")
@@ -404,8 +410,12 @@ class Sweep(BaseModel):
         return (bool(named & {"V_sd", "V_g"}) or self.pulse is not None
                 or any(isinstance(a, Demod) for a in self.acquisitions()))
 
-    def sweeps_field(self) -> bool:
-        return any(axis.control == "field_z" for axis in self.axes)
+    def uses_field(self) -> bool:
+        """Whether this measurement moves the magnet: the field swept or held."""
+        return "field_z" in self.hold or self.field_axis() is not None
+
+    def field_axis(self) -> Axis | None:
+        return next((axis for axis in self.axes if axis.control == "field_z"), None)
 
     def time_axis(self) -> Axis | None:
         return next((axis for axis in self.axes if axis.control == TIME), None)
@@ -414,7 +424,7 @@ class Sweep(BaseModel):
         """What must be connected for this measurement."""
         needed = {"mfli"} if self.uses_mfli() else set()
         needed |= {name for acquisition in self.acquisitions() for name in acquisition.instruments}
-        if self.sweeps_field():
+        if self.uses_field():
             needed.add("mips")
         if self.pulse is not None:
             needed.add("awg")
@@ -500,13 +510,15 @@ def run_sweep(station, exp, sweep: Sweep, *,
     end_gate_value = sweep.end.get("V_g")                     # (None: the measurement doesn't use the MFLI)
     time_axis = sweep.time_axis()
 
-    uses_field = outer is not None and outer.control == "field_z"
+    uses_field = sweep.uses_field()                           # the field swept or held
+    field_axis = sweep.field_axis()                           # the field swept (the outer axis, or the only one)
 
     meas = Measurement(exp=exp, station=station, name=sweep.dataset_name())
     controls = {}
 
     # --- The magnet (z only, via the iPS's GRPZ supply; see instrument_helpers/mips.py) ---
     grpz = field_measured = None
+    field_read = {}                                           # a held field, as read back once there (metadata)
     if uses_field:
         assert config.mips is not None, "MiPS configuration is required in the UserConfig for this measurement."
         grpz = station.mips.GRPZ
@@ -514,8 +526,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
         # Check the whole field sweep (and the end value) is within the limits BEFORE anything moves
         for field in (np.min(sweep.values_of("field_z")), np.max(sweep.values_of("field_z")), sweep.end["field_z"]):
             controls["field_z"].validate(float(field))
-        # Field as read back from the iPS once it is holding at each step (one value per field step)
-        field_measured = Parameter(name="Field_measured", label="Measured field (z)", unit="T")
+        if field_axis is not None:
+            # Field as read back from the iPS once it is holding at each step (one value per field step)
+            field_measured = Parameter(name="Field_measured", label="Measured field (z)", unit="T")
 
     # --- Bias (device volts, range-checked) and gate (within the device limits), from the wiring ---
     outputs = None
@@ -651,9 +664,11 @@ def run_sweep(station, exp, sweep: Sweep, *,
         how_swept = {f"{_column(outer.control)}_hysteretic": outer.hysteretic,
                      f"{_column(inner.control)}_hysteretic": inner.hysteretic,
                      f"{_column(inner.control)}_zigzag": inner.zigzag}
-    if outer is not None and uses_field:
-        how_swept.update({"field_z_end": float(sweep.end["field_z"]), "field_pause": float(outer.pause),
-                          "extra_initial_wait_s": float(outer.first_wait)})
+    if uses_field:
+        how_swept["field_z_end"] = float(sweep.end["field_z"])
+        if field_axis is not None:
+            how_swept.update({"field_pause": float(field_axis.pause),
+                              "extra_initial_wait_s": float(field_axis.first_wait)})
     gate_and_ramps = {}
     if outputs is not None:
         gate_and_ramps = {"V_g_end": float(end_gate_value), "V_g_limit_low": outputs.V_g.limits[0],
@@ -710,19 +725,34 @@ def run_sweep(station, exp, sweep: Sweep, *,
         if outputs is not None:
             outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
 
-        # The fridge first (the bias still off): its first value, then wait until it is stable there
+        # The magnet first: ramp to its first (or held) value, then first_wait if asked for
+        field_now = {"value": None}                       # the field the magnet was last ramped to
+        if uses_field:
+            first_field = float(sweep.values_of("field_z")[0])
+            wait = field_axis.first_wait if field_axis is not None else 0.0
+            logging.info(f"Field to {first_field:g} T" + (f", then waiting {wait:g} s" if wait else ""))
+            controls["field_z"](first_field)
+            field_now["value"] = first_field
+            if field_axis is None:                        # held: its value as read back, for the metadata
+                field_read["field_z_measured"] = float(grpz.field())
+            if wait:
+                time.sleep(wait)
+
+        # Then the fridge (the bias still off): its first value, then wait until it is stable there (after the
+        # field's ramp, so that the ramp's heating has passed too)
         if temperature is not None:
             first = float(sweep.values_of(fridge_control)[0])
             logging.info(f"Fridge: {FRIDGE[fridge_control][1]} to {first:g} {FRIDGE[fridge_control][0]}, before "
-                         f"anything else moves")
+                         f"the gate and bias move")
             controls[fridge_control](first)
 
-        # The magnet: ramp to the first field value, then let the fridge recover if asked to
-        if outer is not None and uses_field:
-            logging.info(f"Field to {outer.points()[0]:g} T" + (f", then waiting {outer.first_wait:g} s" if outer.first_wait else ""))
-            controls["field_z"](outer.points()[0])
-            if outer.first_wait:
-                time.sleep(outer.first_wait)
+        def after_field_step(value: float) -> None:
+            """A field axis: the pause, then (T_mc held) wait for the mixing chamber to be stable again, if the field
+            really changed (a ramp heats it)."""
+            time.sleep(field_axis.pause)          # extra pause, e.g. for the fridge to recover from the heating
+            if temperature is not None and value != field_now["value"]:
+                temperature.wait_again(f"the field step to {value:g} T")
+            field_now["value"] = value
 
         # The gate is always 'outside' the bias: gate first, then (the pulse on, the tee settled) the bias on
         # (at 0 V DC) and up
@@ -769,8 +799,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
                         outer_value = _wait_for(outer_origin, outer_value, outer.every, clock)
                     else:
                         set_outer(outer_value)           # (the field: limit check, ramp, wait for HOLD, field check)
-                    if outer is not None and grpz is not None and field_measured is not None:
-                        time.sleep(outer.pause)      # extra pause, e.g. for the fridge to recover from the heating
+                    if outer is field_axis and grpz is not None and field_measured is not None:
+                        after_field_step(outer_value)
                         datasaver.add_result((set_outer, outer_value), (field_measured, grpz.field()))
                     if inner.zigzag and line_number % 2 == 1:
                         line = line[::-1]            # every other line backwards: no fly-back between lines
@@ -794,6 +824,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
                         value = _wait_for(origin, value, inner.every, clock)
                     else:
                         set_inner(value)
+                        if inner is field_axis:          # the field as the only axis
+                            after_field_step(value)
                         # An extra conservative wait before the first point of a line, the standard settling time after that
                         time.sleep(settling_time * 4 if i == 0 else settling_time)
                     # Each acquisition, in the order written (by default one demod sample -> I or dI/dV, X, Y, R, phase)
@@ -804,6 +836,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
                         setpoints.append((shift_column, gate_now["shift"]))
                     values = [pair for reading in readings for pair in reading.read()]
                     values += [(column, held[control]) for control, column in event_columns.items()]
+                    if inner is field_axis and field_measured is not None:
+                        values.append((field_measured, grpz.field()))
                     datasaver.add_result(*setpoints, *values)
                     points_saved += 1
 
@@ -868,6 +902,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         end_metadata = _end_metadata(readings, time_axis, clock, DROPOUTS[dropouts_before:])
         if temperature is not None:
             end_metadata.update(temperature.end_metadata())
+        end_metadata.update(field_read)
         if dataset is not None and end_metadata:
             try:
                 add_metadata(dataset, end_metadata)

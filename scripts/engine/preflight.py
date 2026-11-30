@@ -113,7 +113,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     fridge).
     """
     start = {"V_g": 0.0, "field_z": 0.0, **(start or {})}
-    uses_field = sweep.sweeps_field()
+    uses_field = sweep.uses_field()
     uses_mfli = sweep.uses_mfli()
     report = Preflight(sweep=sweep, instruments=sweep.instruments(),
                        starts_from={"V_g": start["V_g"], **({"field_z": start["field_z"]} if uses_field else {})})
@@ -364,11 +364,23 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
         now[control] = value
 
     inner, outer = sweep.axes[-1], (sweep.axes[0] if len(sweep.axes) == 2 else None)
-    if fridge_control is not None:                         # the fridge first, before anything else moves
+    field_axis = sweep.field_axis()
+    # With T_mc held and the field swept: after every field step that changes the field, a new stability wait
+    rewait = (fridge_settle["stable_for"] + CHECK_EVERY_S) if fridge_control == "T_mc" and field_axis is not None else 0.0
+
+    def field_step(value: float) -> None:
+        """A step of the field axis, as the engine makes it: ramp, pause, (T_mc held) stable again."""
+        changed = float(value) != now["field_z"]
+        set_control("field_z", value)
+        t["magnet pauses"] += field_axis.pause
+        if changed and rewait:
+            t["fridge"] += rewait
+
+    if sweep.uses_field():                                 # the field first, before anything else moves
+        set_control("field_z", sweep.values_of("field_z")[0])
+        t["magnet pauses"] += field_axis.first_wait if field_axis is not None else 0.0
+    if fridge_control is not None:                         # then the fridge, before the gate and bias
         set_control(fridge_control, sweep.values_of(fridge_control)[0])
-    if outer is not None and outer.control == "field_z":
-        set_control("field_z", outer.points()[0])
-        t["magnet pauses"] += outer.first_wait
     if outputs is not None:
         set_control("V_g", sweep.values_of("V_g")[0])      # gate first (the bias is still off)
         set_control("V_sd", sweep.values_of("V_sd")[0])    # then the bias on and up
@@ -381,10 +393,10 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
                 elapsed = sum(t.values())
                 first_line_at = elapsed if first_line_at is None else first_line_at
                 t["waiting"] += max(0.0, first_line_at + outer_value - elapsed)
+            elif outer is field_axis:
+                field_step(outer_value)
             else:
                 set_control(outer.control, outer_value)
-            if outer.control == "field_z":
-                t["magnet pauses"] += outer.pause
             if inner.zigzag and line_number % 2 == 1:
                 line = line[::-1]
         if inner.control == TIME:          # the usual settling once, then each point at its time
@@ -394,13 +406,16 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
                 now.update({control: float(value) for control, value in event.set.items()})
             continue
         for i, value in enumerate(line):
-            set_control(inner.control, value)
+            if inner is field_axis:        # the field as the only axis
+                field_step(value)
+            else:
+                set_control(inner.control, value)
             t["settling"] += settling * 4 if i == 0 else settling
 
     if outputs is not None:
         set_control("V_sd", 0.0)                            # cleanup: bias to 0 and off,
         set_control("V_g", sweep.end["V_g"])                # then the gate to its end value,
-    if outer is not None and outer.control == "field_z":
+    if sweep.uses_field():
         set_control("field_z", sweep.end["field_z"])    # then the field to its end value
     return t
 

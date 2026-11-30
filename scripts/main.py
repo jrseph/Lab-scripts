@@ -219,7 +219,7 @@ queue = [
 # In examples/ (each one is checked by the tests, so it is valid as written):
 #   examples/basic_sweeps.py   IV sweeps (also there and back), gate traces, a DC current measurement
 #   examples/maps.py           charge stability (also zigzag), a current map then a dI/dV map, a loop over amplitudes
-#   examples/magnet.py         gate traces and IV sweeps against field
+#   examples/magnet.py         against field (also with the temperature held), at a held field, a loop over fields
 #   examples/pulses.py         a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and
 #                              map, sweeping a pulse's height or frequency
 #   examples/against_time.py   against time: the fridge's temperature, the current, a bias step at a given time
