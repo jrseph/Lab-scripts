@@ -25,7 +25,7 @@ THE SAMPLE RATE IS FIXED AT 2.5 GSa/s
   channel amplitude back and refuses to go on if either isn't what the waveform was made for.
 
 MODE SWITCHES ARE SLOW
-  Switching between AWG and function generator mode can take about a minute, and commands sent meanwhile
+  Switching between AWG and function generator mode can take a couple of minutes, and commands sent meanwhile
   queue behind it (and time out). set_mode() only switches if needed, then waits for the AWG to finish.
   Deleting a waveform from the list STOPS the AWG (WLISt:WAVeform:DELete: "If the RUN state of the AWG is
   ON, the state is turned OFF"), so replacing a waveform while a pulse plays means starting it again
@@ -56,7 +56,8 @@ MIN_VPP = 0.025      # V peak-to-peak: the DC High BW output's smallest channel 
 MIN_SAMPLES = 2400   # the smallest waveform the AWG accepts (the driver refuses shorter ones)
 RESOLUTION = 14      # bits: 14 leaves room for 2 markers per channel (16 bits would leave none)
 SAMPLE_RATE = 2.5e9  # Sa/s: this AWG's sample rate, which can't be changed (see the module docstring)
-MODE_SWITCH_TIMEOUT = 180.0  # s allowed for a switch between AWG and function generator mode (seen: ~1 minute)
+MODE_SWITCH_TIMEOUT = 300.0  # s allowed for a switch between AWG and function generator mode (seen: up to a couple
+                             # of minutes, lab 2026-11-30; conservative, so a queue that alternates modes never times out)
 UPLOAD_TIMEOUT = 300.0      # s allowed for sending and loading one waveform (usually seconds; slower near a mode switch)
 RUNNING = ("Running", "Waiting for trigger")    # the run states (AWGControl:RSTate?) in which it is playing
 
@@ -135,13 +136,14 @@ class AWG5204(TektronixAWG70000Base):
 
 def set_mode(awg, mode: str, timeout: float = MODE_SWITCH_TIMEOUT) -> None:
     """
-    Put the AWG in "AWG" or "FGEN" mode. Nothing is sent if it is already there. A switch can take about a
-    minute: this waits (*OPC?, up to `timeout` s) until the AWG has finished, then checks the mode it reports.
+    Put the AWG in "AWG" or "FGEN" mode. Nothing is sent if it is already there. A switch can take a couple of
+    minutes: this waits (*OPC?, up to `timeout` s) until the AWG has finished, then checks the mode it reports.
     """
     if str(awg.mode()).strip().upper() == mode:
         return
     label = "function generator" if mode == "FGEN" else "AWG"
-    logging.info(f"Switching the AWG to {label} mode (this can take up to a minute)...")
+    logging.info(f"Switching the AWG to {label} mode (this can take a couple of minutes; waiting up to "
+                 f"{timeout:g} s)...")
     old_timeout = awg.timeout()
     awg.timeout(timeout)
     t0 = time.perf_counter()

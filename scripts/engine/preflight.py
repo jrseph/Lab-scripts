@@ -57,7 +57,8 @@ from pulses.settings import is_pulse_setting, setting_of
 from pulses.swept import SweptPulse, plan_swept_pulse
 
 FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
-FRIDGE_READ_EVERY_S = 1.0   # the background reader's interval (core/fridge.py)
+FRIDGE_READ_EVERY_S = 5.0   # how often a new fridge reading comes: DECS answers about every 5 s, sometimes up to
+                            # ~11 s (lab, 2026-11-30: 60 replies, 95 % within 11 s). The reader asks again at once.
 
 
 class _NoInstrument:
@@ -242,8 +243,9 @@ def _time_warnings(sweep: Sweep, config: UserConfig) -> list[str]:
                         f"(time constant x settle): neighbouring points are not independent. That's fine for a "
                         f"smooth trace; for independent points, make `every` at least {settling:.3g} s.")
     if any(isinstance(a, Temperature) for a in acquisitions) and axis.every < FRIDGE_READ_EVERY_S:
-        warnings.append(f"Time axis: a point every {axis.every:g} s, but the fridge is read once every "
-                        f"{FRIDGE_READ_EVERY_S:g} s: several points in a row will have the same temperature.")
+        warnings.append(f"Time axis: a point every {axis.every:g} s, but DECS gives a new fridge reading only about "
+                        f"every {FRIDGE_READ_EVERY_S:g} s (sometimes 10 s): several points in a row will have the "
+                        f"same temperature.")
     return warnings
 
 

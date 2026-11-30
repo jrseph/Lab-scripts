@@ -14,17 +14,17 @@ from engine.sweep import Axis, Sweep
 # from the heating); first_wait: extra seconds after the ramp to the first field.
 gate_trace_vs_field = Sweep(name="gate_trace_vs_field",
                             axes=[Axis(control="field_z", values=lin(-0.1, 0.1, 401), pause=5, first_wait=0),
-                                  Axis(control="V_g", values=lin(2.8, 2.9, 2001))],
+                                  Axis(control="V_g", values=lin(0.4, 0.6, 2001))],
                             hold={"V_sd": 5e-6},
-                            end={"V_g": 2.8, "field_z": 0.0},
+                            end={"V_g": 0.4, "field_z": 0.0},
                             plot_x="V_g")
 
 # IV sweeps at a few fields, there and back in field (hysteretic on the field axis).
 iv_vs_field = Sweep(name="IV_vs_field",
                     axes=[Axis(control="field_z", values=[0.0, 0.5, 1.0], pause=30, hysteretic=True),
                           Axis(control="V_sd", values=lin(-2e-3, 2e-3, 81))],
-                    hold={"V_g": 2.35},
-                    end={"V_g": 2.35, "field_z": 0.0},
+                    hold={"V_g": 0.5},
+                    end={"V_g": 0.5, "field_z": 0.0},
                     plot_x="V_sd")
 
 EXAMPLES = [gate_trace_vs_field, iv_vs_field]

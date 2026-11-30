@@ -4,7 +4,7 @@ own: instruments/proteox.py.)
 
 1. EVERY COMMAND (protect(), applied as each instrument is connected: core/setup_station.py). A command or reading
    that fails because the instrument isn't answering (a timeout, a dropped connection) is tried again, for up to
-   RETRY_FOR_S (60 s) from the first failure, waiting 1, 2, 5, then 10 s between attempts. If it then works, the
+   RETRY_FOR_S (180 s) from the first failure, waiting 1, 2, 5, then 10 s between attempts. If it then works, the
    measurement simply carries on: the outputs hold their values meanwhile, and the next reading is taken after
    the usual settling. The gap goes in the log, and in the measurement's metadata (instrument_dropouts).
      - VISA instruments (the AWG, the iPS): before each new attempt, the VISA connection is reopened, so a late
@@ -14,7 +14,7 @@ own: instruments/proteox.py.)
    and refusals are never repeated (they aren't connection errors); nor is a waveform upload to the AWG (the
    driver sends the file in one binary transfer of its own): that fails, and the measurement stops.
    If the instrument still isn't answering after RETRY_FOR_S, it is LOST: from then on every command to it fails
-   at once (so a cleanup says quickly what it couldn't do, rather than waiting a minute for every step), until it
+   at once (so a cleanup says quickly what it couldn't do, rather than waiting minutes for every step), until it
    is connected again (2).
 
 2. BETWEEN MEASUREMENTS (the queue, engine/queue.py, with a Reconnector):
@@ -32,7 +32,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable, Optional
 
-RETRY_FOR_S = 60.0               # how long to keep trying a command before the instrument counts as lost
+RETRY_FOR_S = 180.0              # how long to keep trying a command before the instrument counts as lost (60 s until
+                                 # 2026-11-30: the user prefers to ride out longer drops; losing one is rare)
 WAITS_S = (1.0, 2.0, 5.0, 10.0)  # between attempts (then 10 s each)
 
 # zhinst errors that are about what was asked, not about the connection: never repeated

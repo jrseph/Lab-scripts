@@ -5,9 +5,9 @@ The sweep engine: run a measurement from a short DESCRIPTION instead of a script
 
     gate_trace = Sweep(
         name="gate_trace",
-        axes=[Axis(control="V_g", values=lin(2.8, 2.9, 201))],   # what is swept
+        axes=[Axis(control="V_g", values=lin(0.4, 0.6, 201))],   # what is swept
         hold={"V_sd": 5e-6},                                   # what is held fixed during the sweep
-        end={"V_g": 2.8},                                      # where the gate is left afterwards
+        end={"V_g": 0.4},                                      # where the gate is left afterwards
     )
     run_sweep(station, exp, gate_trace, voltage_steps=voltage_steps, device_limits=device_limits,
               extra_metadata=extra_metadata, config=config, wiring=active_wiring)
@@ -51,7 +51,7 @@ ONE OR TWO AXES. With two, the first axis is the OUTER (slow) one and the second
 
     charge_stability = Sweep(
         name="charge_stability",
-        axes=[Axis(control="V_g", values=lin(2.8, 2.9, 201)),             # outer: one step per line
+        axes=[Axis(control="V_g", values=lin(0.4, 0.6, 201)),             # outer: one step per line
               Axis(control="V_sd", values=lin(-1e-3, 1e-3, 21))],         # inner: swept at every gate value
         end={"V_g": 0.0},
         plot_x="V_g",                                                  # the control plottr shows on the x axis
@@ -68,9 +68,9 @@ THE MAGNET. A sweep against field has "field_z" as its outer axis:
     gate_trace_vs_field = Sweep(
         name="gate_trace_vs_field",
         axes=[Axis(control="field_z", values=lin(-0.1, 0.1, 41), pause=5, first_wait=0),   # outer
-              Axis(control="V_g", values=lin(2.8, 2.9, 201))],                             # inner
+              Axis(control="V_g", values=lin(0.4, 0.6, 201))],                             # inner
         hold={"V_sd": 5e-6},
-        end={"V_g": 2.8, "field_z": 0.0},
+        end={"V_g": 0.4, "field_z": 0.0},
         plot_x="V_g",
     )
 
@@ -85,10 +85,10 @@ THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own
 ("P_mc", W), held or as the outer axis (or the only one); the details are in instrument_helpers/temperature.py:
 
     Sweep(name="iv_at_100mK", axes=[Axis(control="V_sd", values=lin(-1e-3, 1e-3, 201))],
-          hold={"V_g": 2.85, "T_mc": 0.1}, end={"V_g": 2.85, "T_mc": "off"})
+          hold={"V_g": 0.5, "T_mc": 0.1}, end={"V_g": 0.5, "T_mc": "off"})
     Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1]),
-                                        Axis(control="V_g", values=lin(2.8, 2.9, 501))],
-          hold={"V_sd": 5e-6}, end={"V_g": 2.8, "T_mc": 0.02})
+                                        Axis(control="V_g", values=lin(0.4, 0.6, 501))],
+          hold={"V_sd": 5e-6}, end={"V_g": 0.4, "T_mc": 0.02})
 
     - Every value (and the end value) is checked first: T_mc within device_limits["T_mc"] (default 0 to 1.5 K)
       and never above 1.5 K; P_mc within device_limits["P_mc"], which must be set.
@@ -104,7 +104,7 @@ THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own
 PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, whatever is swept:
 
     Sweep(name="IV_pulsed", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
-          hold={"V_g": 2.35}, end={"V_g": 2.35}, pulse="square")
+          hold={"V_g": 0.5}, end={"V_g": 0.5}, pulse="square")
 
     - The pulse plays only during that measurement: one without `pulse` has the AWG output off.
     - The channel is the one awg_lines in main.py connects to the gate.
@@ -436,7 +436,7 @@ class Sweep(BaseModel):
 
     def dataset_name(self) -> str:
         """e.g. "gate_trace | V_sd = 5e-06 V", or with two axes
-        "charge_stability | V_g = 2.8 to 2.9 V, V_sd = -0.001 to 0.001 V", and ", pulse square" if it has one.
+        "charge_stability | V_g = 0.4 to 0.6 V, V_sd = -0.001 to 0.001 V", and ", pulse square" if it has one.
         A time axis shows its range too ("t = 0 to 1800 s")."""
         def span(axis):
             values = axis.points() if axis.control == TIME else axis.values

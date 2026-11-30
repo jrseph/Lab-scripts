@@ -8,7 +8,7 @@ Every example here passes the pre-flight check with main.py's settings (tests/te
 from core.utils import lin
 from engine.sweep import Axis, Sweep
 
-GATE = lin(2.80, 2.90, 201)
+GATE = lin(0.4, 0.6, 201)
 BIAS = lin(-1.2e-3, 0.8e-3, 21)
 
 # Charge stability: for each gate value (outer), sweep the bias (inner). plot_x: the control plottr shows on

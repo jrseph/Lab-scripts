@@ -25,17 +25,17 @@ from engine.sweep import Axis, Sweep
 # the end.
 iv_at_100mK = Sweep(name="iv_at_100mK",
                     axes=[Axis(control="V_sd", values=lin(-1e-3, 1e-3, 101))],
-                    hold={"V_g": 2.85, "T_mc": 0.1},
-                    end={"V_g": 2.85, "T_mc": "off"})
+                    hold={"V_g": 0.5, "T_mc": 0.1},
+                    end={"V_g": 0.5, "T_mc": "off"})
 
 # A gate trace at each of five temperatures (T_mc as the OUTER axis), ending at the first one. Here each step
 # must be stable for 2 minutes rather than main.py's 1 minute (temperature_settle, changed for this measurement
 # only), then 30 s more (pause), e.g. for the chip to follow the thermometer.
 gate_trace_vs_T = Sweep(name="gate_trace_vs_T",
                         axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1, 0.2, 0.5], pause=30),
-                              Axis(control="V_g", values=lin(2.8, 2.9, 201))],
+                              Axis(control="V_g", values=lin(0.4, 0.6, 201))],
                         hold={"V_sd": 5e-6},
-                        end={"V_g": 2.8, "T_mc": 0.02},
+                        end={"V_g": 0.4, "T_mc": 0.02},
                         plot_x="V_g",
                         lockin="dIdV",
                         temperature_settle={"stable_for": 120})
@@ -44,8 +44,8 @@ gate_trace_vs_T = Sweep(name="gate_trace_vs_T",
 # the only axis).
 signal_vs_T = Sweep(name="signal_vs_T",
                     axes=[Axis(control="T_mc", values=[0.02, 0.04, 0.06, 0.08, 0.1])],
-                    hold={"V_g": 2.85, "V_sd": 5e-6},
-                    end={"V_g": 2.85, "T_mc": "off"},
+                    hold={"V_g": 0.5, "V_sd": 5e-6},
+                    end={"V_g": 0.5, "T_mc": "off"},
                     lockin="dIdV")
 
 # The heater at fixed powers, recording only the temperature: the MFLI isn't used at all. Each power is held

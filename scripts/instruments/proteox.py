@@ -428,14 +428,21 @@ class Proteox(Instrument):
     connect_timeout:     s to wait for decs_visa to accept a connection (Windows takes about 1 s to report a closed port)
     exit_wait:           s to let a decs_visa started here exit by itself before it is stopped (it exits in well under
                          a second after ending its session)
+    readback_wait, readback_every, readback_for, set_attempts:  after a setting, read it back first after
+                         readback_wait s, then every readback_every s for up to readback_for s; then send it again,
+                         set_attempts times in all (DECS takes a few seconds to show a new setpoint: lab, 2026-11-30)
     server:              (for the tests) a stand-in for DecsVisaServer
     """
 
     def __init__(self, name: str, *, decs_visa_folder=None, python=None, env_file=None, host: str = LOCALHOST,
                  port: int = PORT, timeout: float = 60.0, start_timeout: float = 60.0, retries: int = 3,
                  retry_wait: float = 2.0, reconnects: int = 3, reconnect_window: float = 600.0,
-                 connect_timeout: float = 2.0, exit_wait: float = 3.0, server=None, **kwargs):
+                 connect_timeout: float = 2.0, exit_wait: float = 3.0, readback_wait: float = 1.0,
+                 readback_every: float = 2.0, readback_for: float = 30.0, set_attempts: int = 3, server=None,
+                 **kwargs):
         super().__init__(name, **kwargs)
+        self.readback_wait, self.readback_every = float(readback_wait), float(readback_every)
+        self.readback_for, self.set_attempts = float(readback_for), int(set_attempts)
         self.host, self.port = host, int(port)
         self.timeout, self.start_timeout, self.exit_wait = float(timeout), float(start_timeout), float(exit_wait)
         self.connect_timeout = float(connect_timeout)
@@ -578,8 +585,9 @@ class Proteox(Instrument):
 
     def set(self, name: str, value: float) -> float:
         """
-        Set the mixing chamber's setpoint ("T_mc", K) or its heater power ("P_mc", W), then read it back. Returns
-        the value read back. FridgeNotSet: refused (set_problem()), DECS refused it, or it read back differently;
+        Set the mixing chamber's setpoint ("T_mc", K) or its heater power ("P_mc", W), then read it back (patiently:
+        _send_and_check). Returns the value read back. FridgeNotSet: refused (set_problem()), DECS refused it, or it
+        still read back differently after set_attempts sends;
         FridgeUnavailable: decs_visa couldn't be reached. NO limits are checked here (see the module docstring).
         """
         setting = SETTINGS[name]
@@ -596,18 +604,33 @@ class Proteox(Instrument):
 
     def _send_and_check(self, command: str, readback: str, expected: float, tolerance: float, unit: str,
                         done: str) -> float:
-        with self._lock:
-            problem = self.set_problem()
-            if problem is not None:
-                raise FridgeNotSet(f"Not sent ({command}): {problem}")
+        """Send a setting, then read it back until it matches: DECS takes a while to show a new value (it answers
+        about every 5 s). First after readback_wait s, then every readback_every s for up to readback_for s; if it
+        still doesn't match, the setting is sent again, set_attempts times in all. (The connection isn't held
+        while waiting, so the background readings go on.) A setting DECS refuses is not sent again."""
+        problem = self.set_problem()
+        if problem is not None:
+            raise FridgeNotSet(f"Not sent ({command}): {problem}")
+        got = None
+        for attempt in range(1, self.set_attempts + 1):
             self._exchange(command, lambda reply: reply, success=lambda reply: f"{command} sent",
                            failure=f"{command} couldn't be sent to the Proteox", refused_on_shutdown=True)
-            got = self.read(readback)
-            if abs(got - expected) > tolerance:
-                raise FridgeNotSet(f"Sent {command}, but {readback} reads back as {got:g} {unit}, not {expected:g} "
-                                   f"{unit}.")
-        logging.info(f"Proteox: {done} ({readback} reads back {got:g} {unit})")
-        return got
+            deadline = self._now() + self.readback_for
+            self._sleep(self.readback_wait)
+            while True:
+                got = self.read(readback)
+                if abs(got - expected) <= tolerance:
+                    logging.info(f"Proteox: {done} ({readback} reads back {got:g} {unit}"
+                                 + (f"; sent {attempt} times)" if attempt > 1 else ")"))
+                    return got
+                if self._now() >= deadline:
+                    break
+                self._sleep(self.readback_every)
+            if attempt < self.set_attempts:
+                logging.warning(f"Proteox: {readback} still reads back as {got:g} {unit} (not {expected:g}) "
+                                f"{self.readback_for:g} s after {command}: sending it again")
+        raise FridgeNotSet(f"Sent {command} {self.set_attempts} times, but {readback} still reads back as {got:g} "
+                           f"{unit}, not {expected:g} {unit}.")
 
     def try_read(self, name: str, **kwargs) -> Optional[float]:
         """Like read, but None instead of FridgeUnavailable (the reason is logged)."""

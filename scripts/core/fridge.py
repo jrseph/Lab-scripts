@@ -1,6 +1,6 @@
 """
-The fridge (Proteox) for a run of main.py: connected once at the start, then read in the background once a
-second for the whole queue.
+The fridge (Proteox) for a run of main.py: connected once at the start, then read in the background for the
+whole queue (asked again as soon as each reading comes: DECS gives a new one about every 5 s, sometimes ~10 s).
 
     fridge = connect_fridge(station)     # a Fridge, or None if it can't be connected (logged; never an error)
     fridge.fresh("T_mc")                 # (K, unix time) of the latest reading, or None if none in the last 30 s
@@ -39,8 +39,8 @@ class Fridge:
     def status(self) -> str:
         found = self.fresh("T_mc")
         reading = f"T_mc {found[0] * 1e3:.4g} mK" if found is not None else "no reading yet"
-        return (f"connected (DECS {self.proteox.decs_version}), {reading}; read once a second, and in each run's "
-                f"metadata")
+        return (f"connected (DECS {self.proteox.decs_version}), {reading}; read in the background (a new reading about "
+                f"every 5 s), and in each run's metadata")
 
     def set_problem(self) -> Optional[str]:
         return self.proteox.set_problem()

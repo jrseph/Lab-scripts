@@ -125,7 +125,8 @@ def test_the_confirmation_screen():
     table = format_settings(queue_names, s)
     rows = table.splitlines()
     print("   " + table.replace("\n", "\n   "))
-    assert "DC*" in rows[1] and "[preset current]" in rows[1], rows[1]
+    assert "DC " in rows[1] and "*" not in rows[1] and "[preset current]" in rows[1], \
+        "the first has no measurement before it: nothing marked (lab, 2026-11-30)"
     assert "79 Hz*" in rows[2] and "99%" in rows[2], rows[2]
     assert "10 uV*" in rows[3] and "79 Hz " in rows[3], "only the amplitude changed in the third"
     assert "READY TO START" in text and "PRE-FLIGHT CHECK: 3 measurements" in text and "MAGNET" not in text

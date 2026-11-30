@@ -28,7 +28,7 @@ in advance in `answers` (by question id, see core/ask.py), or else its safe answ
 come up during a run, the safe answer is "abort": that measurement stops before anything has moved, and the
 queue goes on.
 
-A LOST CONNECTION (core/reconnect.py), attended or not: each command is tried again for up to a minute, so a short
+A LOST CONNECTION (core/reconnect.py), attended or not: each command is tried again for up to 3 minutes, so a short
 drop doesn't stop anything. With a `reconnector` (main.py gives one):
   - before each measurement, the instruments it uses must answer; one that doesn't is connected again (if it
     still can't be reached, the measurement stops before anything moves);

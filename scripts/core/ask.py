@@ -27,6 +27,8 @@ THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is t
     wiring_rewired           type 'rewired' once the cables match                                       safe: "" (stops)
     aux_to_manual            an auxout in demodulator mode would jump when switched to manual: s / a    safe: a
     switch_heater_off        the magnet looks persistent: continue anyway? y / n                        safe: n
+    awg_output_on            before the queue: an AWG output on a gate line is on: o switch it off /
+                             q quit                                                                     safe: q
     fridge_unavailable       a measurement uses the fridge (its temperature, or setting it), but the Proteox
                              can't be connected: g go on without it / q quit                            safe: q
     temperature_not_stable   the mixing chamber isn't stable at its setpoint within the timeout:

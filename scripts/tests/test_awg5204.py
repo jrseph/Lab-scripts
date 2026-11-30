@@ -149,7 +149,7 @@ def test_a_wrong_sample_rate_or_amplitude_is_refused():
 def test_a_mode_switch_is_waited_for_and_only_made_when_needed():
     awg = FakeAWG(mode="FGEN")
     upload_waveform(awg, 1, square(0, 0.1))
-    assert awg.log[:3] == [("timeout", 180.0), ("mode", "AWG"), ("*OPC?", None)], awg.log[:3]
+    assert awg.log[:3] == [("timeout", 300.0), ("mode", "AWG"), ("*OPC?", None)], awg.log[:3]
     assert awg.log[3] == ("timeout", 10.0) and awg.mode() == "AWG"
     again = FakeAWG(mode="AWG")
     upload_waveform(again, 1, square(0, 0.1))

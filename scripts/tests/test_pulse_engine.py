@@ -202,6 +202,36 @@ def test_refused_before_anything_moves():
         assert not moved, f"{expected}: something moved: {moved[:3]}"
 
 
+def test_an_awg_output_on_is_caught_before_the_queue_starts():
+    from core.safety import UserAbort
+    from helpers import refused
+    from pulses.player import check_awg_at_start
+    lines = {1: {"gate": "V_g", "tee_tau": 1.1e-3}, 3: {"tee_tau": None}}       # channel 3: not to a gate
+    awg = FakeAWG()
+    awg.submodules["ch1"].on = awg.submodules["ch3"].on = 1
+    station = qc.Station()                                       # the queue doesn't use the AWG: connected to check
+    with keyboard("q") as (prompts, printed):
+        refused(lambda: check_awg_at_start(station, lines, connect=lambda: awg), "AWG output was on", UserAbort)
+    assert any("AWG output ON on channel 1 (V_g)" in line for line in printed) and awg.submodules["ch1"].on == 1
+    with keyboard("o"):
+        check_awg_at_start(station, lines, connect=lambda: awg)
+    assert awg.submodules["ch1"].on == 0 and awg.log[-2:] == [("output off", 1), ("stop", None)]
+    assert awg.submodules["ch3"].on == 1, "a channel that isn't connected to a gate is left alone"
+    with keyboard() as (prompts, _):
+        station.awg = awg                                        # connected already (the queue uses it): all off
+        check_awg_at_start(station, lines, connect=lambda: 1 / 0)
+    assert not prompts, "no question when the gate lines are off"
+
+    def unreachable():
+        raise TimeoutError("VISA timeout")
+    with keyboard() as (prompts, printed):
+        check_awg_at_start(qc.Station(), lines, connect=unreachable)
+    assert not prompts and not [line for line in printed if line.strip()], "unreachable: taken to be off, silently"
+    asked = []
+    check_awg_at_start(qc.Station(), {}, connect=lambda: asked.append(1))
+    assert not asked, "no AWG line to a gate: not even connected"
+
+
 def test_function_generator_and_the_awgs_own_waveform():
     outcome, _, mfli, awg = run(bias_sweep(pulse="sine"))
     log = dict(awg.log)

@@ -6,10 +6,10 @@ Leaving `acquire` out means [Demod()]: the lock-in's demodulator, exactly as bef
                           demod_phase, all from ONE sample. It uses the measurement's lock-in settings (lockin=...),
                           and waits for the filter to settle after anything changes (time constant x settle; 4x
                           before the first point of a line).
-    Temperature("T_mc")   the Proteox's mixing chamber temperature, in K, as read in the background once a second
-                          (core/fridge.py, instruments/proteox.py): a point never waits for the fridge. With a time
-                          axis, also T_mc_time: when that reading was taken, in s on the time axis's clock (so
-                          time - T_mc_time is the reading's age, at most about 1 s).
+    Temperature("T_mc")   the Proteox's mixing chamber temperature, in K, as last read in the background (core/fridge.py,
+                          instruments/proteox.py; DECS gives a new reading about every 5 s, sometimes ~10 s): a point
+                          never waits for the fridge. With a time axis, also T_mc_time: when that reading was taken,
+                          in s on the time axis's clock (so time - T_mc_time is the reading's age, usually under 10 s).
 
     acquire=[Demod(), Temperature("T_mc")]      both, at every point
     acquire_always = [Temperature("T_mc")]      (main.py) added to what every measurement acquires

@@ -25,28 +25,30 @@ from pulses.shapes import FGen, Levels, ThreeLevel, TwoLevel
 
 
 # ============================== DATA ==============================
-database_path = r"C:\Users\<lab user>\Documents\2026_07 graphene quantum dots\fridge round 2\2026_11_03 Temp dependence with voltage divider\meas_MATRIX.db"
+# The QCoDeS database the data goes into (created if it doesn't exist; its folder must exist). SET THIS before the
+# first run, e.g. r"C:\Users\<you>\Documents\<project>\measurements.db". Empty: main.py stops and asks for it.
+# Keep a live database OFF OneDrive (or any synced folder): syncing a database while it is written can corrupt it.
+database_path = r""
 
 # Every run also writes a full log file into a folder next to the database ("<database name>_logs").
 show_debug = False      # True: the full detail on screen too, incl. every instrument command (only for debugging)
 keep_logs_days = 180    # log files older than this are deleted when a run starts (None: keep them all)
 
-wafer_name = "wafer_1"
-chip_name = "CS2_TL_TR"
-device_name = "GQD_V13"
+wafer_name = "wafer1"
+chip_name = "chip1"
+device_name = "A1"
 sample_name = f"{wafer_name}_{chip_name}_{device_name}"
 
 # The most general description of the experiment; each measurement's own name is set in the queue.
-experiment_name = "October_2026_CBT"
+experiment_name = "test_experiment"
 
 extra_metadata = {
     # Fill this in as needed. Recorded AUTOMATICALLY, so don't add them here: sweep ranges and points, end
-    # values, ramp steps, every lock-in setting, the wiring and dividers, and field_at_start (read from the
-    # iPS, ONLY when the measurement uses the magnet).
-    "temperature": "12.5mK",
+    # values, ramp steps, every lock-in setting, the wiring and dividers, field_at_start (read from the iPS,
+    # ONLY when the measurement uses the magnet), and the fridge's temperature (with read_fridge = True).
     "field": None,   # T. Field set by hand on the iPS (e.g. for an IV at constant field): type the number, e.g. 0.5.
                      # Leave None if there's no field: then nothing is stored (an empty cell when filtering).
-    "notes": "Gate excitation: 25kHz, triangle, 100mVpp",
+    "notes": "",     # anything worth knowing later, e.g. "gate excitation: 25 kHz triangle, 100 mVpp"
     "wafer": wafer_name if wafer_name else "unknown",
     "chip": chip_name if chip_name else "unknown",
     "device": device_name if device_name else "unknown",
@@ -139,9 +141,10 @@ lockin = {
     # --- excitation and filter ---
     "frequency": 229.0,            # Hz; 0 = DC (the lock-in then measures the current directly)
     "amplitude": 30e-6,            # V peak AT THE DEVICE (lock-in only; the divider is applied for you)
-    "time_constant": 0.5,          # s. Lock-in: TC >> 1/frequency. DC: the smallest TC giving a stable signal
-    "order": 8,                    # filter order, 1-8
-    "settle": 16,                  # wait per point, in time constants (see above)
+    "time_constant": 0.1,          # s. Lock-in: TC >> 1/frequency. DC: the smallest TC giving a stable signal.
+                                   # (A very noisy signal, slowly: e.g. 0.5 s with order 8, settle 16.)
+    "order": 4,                    # filter order, 1-8
+    "settle": 10,                  # wait per point, in time constants (see above): 99% settled at order 4
     "rate": 2000,                  # Sa/s
     "harmonic": 1,
     "sinc": False,                 # the sinc filter: for lock-in frequencies below ~100 Hz with a short time constant
@@ -168,7 +171,7 @@ lockin = {
 
 lockin_presets = {
     "current": {"frequency": 0, "time_constant": 0.1, "order": 4, "settle": 10},     # DC current: 99% settled
-    "dIdV":    {"frequency": 229.0, "time_constant": 0.5, "order": 8, "settle": 16},  # lock-in dI/dV: 99% settled
+    "dIdV":    {"frequency": 229.0, "time_constant": 0.1, "order": 4, "settle": 10},  # lock-in dI/dV: 99% settled
 }
 
 
@@ -208,8 +211,8 @@ acquire_always = []
 queue = [
     Sweep(name="IV_sweep",
           axes=[Axis(control="V_sd", values=symmetric_sweep(8e-3, 3e-3, 40e-6, 100e-6))],   # +/-8 mV; 40 uV steps within +/-3 mV
-          hold={"V_g": 2.35},
-          end={"V_g": 2.5}),
+          hold={"V_g": 0.5},
+          end={"V_g": 0.5}),
 ]
 
 # ---------------------------------------------------------------- examples to copy into the queue
@@ -247,6 +250,9 @@ if __name__ == "__main__":
     from core import ask
     from core.logs import setup_logging
 
+    if not database_path.strip():
+        print("Set database_path at the top of main.py (where the data goes) before the first run.")
+        sys.exit(1)
     log_file = setup_logging(database_path, show_debug=show_debug, keep_logs_days=keep_logs_days)
     if not queue:
         logging.info("The queue is empty: add measurements to `queue` in main.py.")
@@ -284,6 +290,15 @@ if __name__ == "__main__":
         except (UserAbort, KeyboardInterrupt) as e:
             logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Check the MFLI outputs before touching any cables.")
             sys.exit(1)
+
+    # The AWG: an output already on would pulse its gate in EVERY measurement, so it is checked now, whenever
+    # awg_lines connects it to a gate (even if no measurement uses it; taken to be off if it can't be reached)
+    from pulses.player import check_awg_at_start
+    try:
+        check_awg_at_start(station, awg_lines)
+    except (UserAbort, KeyboardInterrupt) as e:
+        logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Nothing else has been changed.")
+        sys.exit(1)
 
     # The fridge: needed if a measurement acquires its temperature or sets it; otherwise only if read_fridge
     # (never required)
@@ -329,7 +344,7 @@ if __name__ == "__main__":
 
     # 4. Run the queue. Ctrl+C (or, attended, any error): the running measurement makes everything safe, the rest
     #    are skipped. Unattended, the queue goes on after a measurement that stopped, if everything was left safe.
-    #    An instrument that stops answering is tried again for a minute, then connected again (core/reconnect.py).
+    #    An instrument that stops answering is tried again for 3 minutes, then connected again (core/reconnect.py).
     try:
         run_queue(station, exp, queue, settings, wiring=active_wiring, magnet=magnet, voltage_steps=voltage_steps,
                   device_limits=device_limits, extra_metadata=extra_metadata, unattended=unattended,

@@ -13,7 +13,7 @@ LIMITS, checked before anything moves (the engine and the pre-flight check both 
            that the fridge's state has to be changed by hand in the lab first.
     P_mc   within device_limits["P_mc"], which must be set: there is no default for a heater power.
 
-STABLE (T_mc): every reading (once a second, core/fridge.py) within the tolerance of the setpoint
+STABLE (T_mc): every reading (a new one about every 5 s, core/fridge.py) within the tolerance of the setpoint
 (tolerance_percent of it, or tolerance_K, whichever is larger) for stable_for s in a row, counting only readings
 taken after the setpoint was sent. A missing reading starts the count again. If that doesn't happen within
 timeout s, the question "temperature_not_stable" (core/ask.py): w keep waiting (another timeout) / g go on anyway
@@ -35,7 +35,7 @@ from core.utils import duration_text
 
 T_MC_MAX = 1.5                     # K: never above this (see the module docstring)
 T_MC_DEFAULT_LIMITS = (0.0, T_MC_MAX)
-CHECK_EVERY_S = 1.0                # how often the temperature is looked at while waiting (the fridge is read once a second)
+CHECK_EVERY_S = 1.0                # how often the latest reading is looked at while waiting (cheap: no DECS query)
 REPORT_EVERY_S = 300.0             # while waiting, a line in the log this often
 
 CONTROLS = {"T_mc": ("K", "mixing chamber setpoint"), "P_mc": ("W", "mixing chamber heater power")}

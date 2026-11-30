@@ -292,8 +292,8 @@ def test_preflight_warnings_and_the_printed_report():
     report = estimate(fast, config)
     timed = [w for w in report.warnings if w.startswith("Time axis")]
     assert len(timed) == 2 and "not independent" in timed[0] and "same temperature" in timed[1], report.warnings
-    slow = Sweep(name="slow", axes=[Axis(control="time", every=1.0, duration=2)], hold=HELD, end={"V_g": 0.3},
-                 acquire=[Demod(), Temperature()])
+    slow = Sweep(name="slow", axes=[Axis(control="time", every=5.0, duration=10)], hold=HELD, end={"V_g": 0.3},
+                 acquire=[Demod(), Temperature()])           # (DECS gives a reading about every 5 s)
     assert not [w for w in estimate(slow, config).warnings if w.startswith("Time axis")]
     assert report.instruments == {"mfli", "proteox"}
     joule = Sweep(name="joule", axes=[Axis(control="time", every=1.0, duration=10)], hold={"V_g": 0.3, "V_sd": 0.0},

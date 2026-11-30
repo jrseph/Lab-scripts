@@ -22,7 +22,8 @@ claim="refused": the first command gets "SHUTDOWN" and the server stops, as when
 
 Setting: "set_MC_T:<K>" changes what get_MC_T_SP answers, "set_MC_H:<W>" get_MC_H, "set_MC_H_OFF:0" makes get_MC_H 0
 (unless ignore_sets: then nothing changes). Each is answered with the value. set_faults: what the next set_ commands
-get, in order ("shutdown", "silent", "drop", as above).
+get, in order ("shutdown", "silent", "drop", as above). stale_reads: after a set changes a value, this many reads
+of it still give the old one (DECS is slow to show a new setpoint).
 """
 
 import os
@@ -53,6 +54,8 @@ class FakeDecsVisa:
         self.faults: list = []          # for the next get_ commands, in order
         self.set_faults: list = []      # for the next set_ commands, in order
         self.ignore_sets = False        # True: set_ commands are answered but change nothing
+        self.stale_reads = 0            # after a set CHANGES a value, this many reads of it still give the old one
+        self._stale: dict = {}          # (as DECS, which takes a few seconds to show a new setpoint)
         self.commands: list = []        # every command received
         self.connections = 0
         self.listening = False
@@ -159,7 +162,10 @@ class FakeDecsVisa:
             name, _, value = command.partition(":")
             if fault is None:
                 if name in SETS and not self.ignore_sets:
-                    self.values[SETS[name]] = "0.0" if name == "set_MC_H_OFF" else value
+                    key, new = SETS[name], ("0.0" if name == "set_MC_H_OFF" else value)
+                    if self.stale_reads and self.values.get(key) != new:
+                        self._stale[key] = [self.values.get(key), self.stale_reads]
+                    self.values[key] = new
                     if self.persist is not None:
                         self.persist[SETS[name]] = self.values[SETS[name]]
                 self._send(conn, value if name in SETS else UNKNOWN_REPLY)
@@ -167,6 +173,9 @@ class FakeDecsVisa:
             return self._fault(conn, fault)
         fault = self.faults.pop(0) if self.faults and command.startswith("get_") else None
         reply = self.values.get(command, UNKNOWN_REPLY)
+        if command in self._stale and self._stale[command][1] > 0:
+            self._stale[command][1] -= 1
+            reply = self._stale[command][0]
         if fault is None:
             self._send(conn, reply)
             return "go on"

@@ -106,7 +106,7 @@ class Settings:
     """One measurement's lock-in settings, worked out from main.py."""
     values: dict                         # every setting, by its main.py name
     config: MFLIConfig
-    changed: set = field(default_factory=set)    # names that differ from the measurement before
+    changed: set = field(default_factory=set)    # names that differ from the measurement before (none for the first)
     preset: Optional[str] = None
 
 
@@ -143,8 +143,9 @@ def resolve_settings(requests: list, *, lockin: dict, lockin_presets: dict) -> l
         base = {**start, **lockin_presets[preset]} if preset is not None else previous
         values = {**base, **changes}
         config = mfli_settings(values, where)
-        resolved.append(Settings(values=values, config=config, preset=preset,
-                                 changed={name for name in values if values[name] != previous[name]}))
+        # (the first has no measurement before it: nothing is marked, its preset tag says where it comes from)
+        changed = set() if number == 1 else {name for name in values if values[name] != previous[name]}
+        resolved.append(Settings(values=values, config=config, preset=preset, changed=changed))
         previous = values
     return resolved
 

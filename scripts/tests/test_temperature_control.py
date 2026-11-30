@@ -15,13 +15,16 @@ Checked:
     count again); the question when it isn't stable in time (wait on / go on / stop), attended and unattended;
     the end value only if the run completes (after a stop, the heater is left as it is); the data and metadata;
     no fridge, or one that can't be set: stopped before anything moves; the pre-flight time equals the engine's;
-  - the Proteox: set and read back, heater off; a value that doesn't read back; DECS refusing a setting (not sent
-    again, readings go on); a timeout (sent again); decs_visa's command list against the DECS version.
+  - the Proteox: set and read back, heater off; a setting that takes a while to show (read back until it does,
+    then sent again, 3 times in all); DECS refusing a setting (not sent again, readings go on); a timeout (sent
+    again); decs_visa's command list against the DECS version.
 """
 
+import logging
 import math
 import os
 import tempfile
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -313,11 +316,29 @@ def test_the_printed_report():
 
 # ---------------------------------------------------------------- the Proteox: setting through decs_visa
 
+READBACK = dict(readback_wait=0.01, readback_every=0.01, readback_for=0.1)     # (instead of 1 s, 2 s, 30 s)
+
+
 def proteox(server, **changes):
-    return Proteox("proteox", server=server, host=server.host, port=server.port, **(FAST | changes))
+    return Proteox("proteox", server=server, host=server.host, port=server.port, **(FAST | READBACK | changes))
 
 
 VALUES = {"get_MC_T": "0.0112", "get_MC_T_SP": "0.0", "get_MC_H": "0.0"}
+
+
+@contextmanager
+def logged_messages():
+    """Every log message while inside (a list of strings)."""
+    messages, handler, root = [], logging.Handler(logging.DEBUG), logging.getLogger()
+    handler.emit = lambda record: messages.append(record.getMessage())
+    previous = root.level
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG)
+    try:
+        yield messages
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(previous)
 
 
 def test_setting_and_reading_back():
@@ -332,7 +353,37 @@ def test_setting_and_reading_back():
         refused(lambda: f.set("T_mc", -0.1), "not a valid value", FridgeNotSet)
         refused(lambda: f.set("T_mc", math.nan), "not a valid value", FridgeNotSet)
         server.fake.ignore_sets = True
-        refused(lambda: f.set("T_mc", 0.2), "reads back as 0.1 K, not 0.2 K", FridgeNotSet)
+        refused(lambda: f.set("T_mc", 0.2), "Sent set_MC_T:0.2 3 times, but T_mc_setpoint still reads back as 0.1 K, "
+                                            "not 0.2 K", FridgeNotSet)
+        assert server.fake.commands.count("set_MC_T:0.2") == 3, "sent again, 3 times in all"
+    finally:
+        f.close()
+
+
+def test_a_setting_that_takes_a_while_to_show_is_waited_for():
+    import inspect
+    defaults = inspect.signature(Proteox.__init__).parameters
+    assert [defaults[k].default for k in ("readback_wait", "readback_every", "readback_for", "set_attempts")] == \
+        [1.0, 2.0, 30.0, 3], "DECS takes a few seconds to show a new setpoint (lab, 2026-11-30)"
+    server = FakeServer(values=VALUES)
+    f = proteox(server, readback_for=10.0)
+    try:
+        server.fake.stale_reads = 3                     # the first 3 reads still show the old setpoint
+        assert f.set("T_mc", 0.1) == 0.1
+        assert server.fake.commands.count("set_MC_T:0.1") == 1 and server.fake.commands.count("get_MC_T_SP") == 4, \
+            "sent once, read back until it showed"
+    finally:
+        f.close()
+    # slower than one read-back window: sent again (the second send doesn't restart DECS's delay)
+    server = FakeServer(values=VALUES)
+    f = proteox(server, readback_every=0.04, readback_for=0.1)
+    try:
+        server.fake.stale_reads = 5
+        with logged_messages() as messages:
+            assert f.set("T_mc", 0.1) == 0.1
+        assert server.fake.commands.count("set_MC_T:0.1") == 2, server.fake.commands
+        assert any("still reads back as 0 K (not 0.1) 0.1 s after set_MC_T:0.1: sending it again" in m
+                   for m in messages), messages
     finally:
         f.close()
 

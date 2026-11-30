@@ -14,21 +14,21 @@ from engine.sweep import Axis, Sweep
 # Calibrating the line: a square of height dV splits a Coulomb peak into two peaks dV apart in V_g. That
 # measures the pulse AT THE GATE (attenuation and the open end's x2), with no lever arm involved.
 peak_split = Sweep(name="peak_split",
-                   axes=[Axis(control="V_g", values=lin(2.30, 2.40, 401))],
+                   axes=[Axis(control="V_g", values=lin(0.4, 0.6, 401))],
                    hold={"V_sd": 50e-6},
-                   end={"V_g": 2.30},
+                   end={"V_g": 0.4},
                    pulse="square")
 
 # An IV sweep with the pulse on.
 iv_pulsed = Sweep(name="IV_pulsed",
                   axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
-                  hold={"V_g": 2.35},
-                  end={"V_g": 2.35},
+                  hold={"V_g": 0.5},
+                  end={"V_g": 0.5},
                   pulse="square")
 
 # A charge stability map with the pulse on (with a square, the diamonds appear twice, dV apart in V_g).
 charge_stability_pulsed = Sweep(name="charge_stability_pulsed",
-                                axes=[Axis(control="V_g", values=lin(2.80, 2.90, 201)),
+                                axes=[Axis(control="V_g", values=lin(0.4, 0.6, 201)),
                                       Axis(control="V_sd", values=lin(-1.2e-3, 0.8e-3, 21))],
                                 end={"V_g": 0},
                                 plot_x="V_g",
@@ -42,9 +42,9 @@ charge_stability_pulsed = Sweep(name="charge_stability_pulsed",
 # The split against the pulse height (outer), across a Coulomb peak (inner): the peaks move apart linearly.
 split_vs_height = Sweep(name="split_vs_height",
                         axes=[Axis(control="pulse.high", values=lin(0, 10e-3, 11)),
-                              Axis(control="V_g", values=lin(2.30, 2.40, 401))],
+                              Axis(control="V_g", values=lin(0.4, 0.6, 401))],
                         hold={"V_sd": 50e-6},
-                        end={"V_g": 2.30},
+                        end={"V_g": 0.4},
                         pulse="square",
                         plot_x="V_g")
 
@@ -52,9 +52,9 @@ split_vs_height = Sweep(name="split_vs_height",
 # vpp apart wherever the line is as described in awg_lines.
 line_gain = Sweep(name="line_gain",
                   axes=[Axis(control="pulse.frequency", values=log(100e3, 10e6, 9)),
-                        Axis(control="V_g", values=lin(2.30, 2.40, 401))],
+                        Axis(control="V_g", values=lin(0.4, 0.6, 401))],
                   hold={"V_sd": 50e-6},
-                  end={"V_g": 2.30},
+                  end={"V_g": 0.4},
                   pulse="sine",
                   plot_x="V_g")
 

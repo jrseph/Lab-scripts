@@ -7,7 +7,7 @@ Run from the scripts folder:      python tests/test_reconnect.py
 Checked:
   - what counts as a lost connection (timeouts, dropped connections, VISA and zhinst errors), and what doesn't
     (our own checks, zhinst's "no such node");
-  - a command that fails is tried again until it works, within a minute, then the instrument counts as lost and
+  - a command that fails is tried again until it works, within 3 minutes, then the instrument counts as lost and
     every later command fails at once; a VISA connection is reopened before each new attempt (with its timeout
     and line endings kept); every parameter of a QCoDeS instrument (the MFLI's nodes) is covered;
   - between measurements: an instrument that doesn't answer is connected again;
