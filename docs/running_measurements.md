@@ -88,7 +88,7 @@ Each measurement reads, at every point, what is in its `acquire` list (written i
 | Acquisition | What is saved at each point | Instrument |
 |---|---|---|
 | `Demod()` | `I` (DC) or `dIdV` (lock-in), `demod_X`, `demod_Y`, `demod_R`, `demod_phase`, from one sample | MFLI |
-| `Temperature("T_mc")` | `T_mc` (K): the mixing chamber, as last read in the background (once a second); on a time axis also `T_mc_time` | Proteox |
+| `Temperature("T_mc")` | `T_mc` (K): the mixing chamber, as last read in the background (DECS gives a new reading about every 5 s, sometimes ~10 s); on a time axis also `T_mc_time` | Proteox |
 
 Leaving `acquire` out means `[Demod()]`: exactly what every measurement has always saved. So
 `acquire=[Demod(), Temperature("T_mc")]` adds the fridge's temperature to a lock-in measurement, and
@@ -121,7 +121,7 @@ Leaving `acquire` out means `[Demod()]`: exactly what every measurement has alwa
   repeated every `every` seconds, e.g. a gate trace every 10 minutes; if a line takes longer than `every`, the
   next starts straight away).
 - The pre-flight check warns if `every` is shorter than the lock-in's settling (neighbouring points aren't
-  independent) or than the fridge's 1 s readings (they repeat).
+  independent) or than the fridge's readings, which come about every 5 s (they repeat).
 
 **Events**, with time as the only axis, change a held control at a given time:
 
@@ -151,7 +151,8 @@ it with `python proteox_check.py`, read-only, and try setting it once with `pyth
   when the run started) and `decs_version`.
 - While it is connected, decs_visa holds control of DECS, so the DECS GUI can't take control until the queue
   ends (decs_visa is stopped at the end).
-- One reading a second, in the background, for the whole queue. If the connection drops, it reconnects by itself
+- Read in the background for the whole queue: a new reading about every 5 s (sometimes ~10 s: DECS's own pace;
+  the code asks again as soon as each reading comes). If the connection drops, it reconnects by itself
   (within limits: `docs/design_proteox.md`); in the meantime the temperature is `NaN`.
 
 ### Setting the fridge
@@ -252,11 +253,11 @@ error stops the whole queue: you are there to decide what to do next.)
 When the MFLI, the AWG or the iPS stops answering (a timeout, a dropped network connection, a LabOne session gone
 stale), attended or not (`scripts/core/reconnect.py`):
 
-1. **The command is tried again**, for up to a minute (waiting 1, 2, 5, then 10 s between attempts; for the AWG
+1. **The command is tried again**, for up to 3 minutes (waiting 1, 2, 5, then 10 s between attempts; for the AWG
    and the iPS, on a fresh VISA connection each time). If it then works, the measurement simply carries on: the
    outputs held their values meanwhile, no point is lost, and the gap is in the log and in the measurement's
    metadata (`instrument_dropouts`, e.g. "mfli back after 12.3 s (14:02:11)").
-2. **After a minute without an answer**, the instrument counts as lost and the measurement stops. Its cleanup
+2. **After 3 minutes without an answer**, the instrument counts as lost and the measurement stops. Its cleanup
    can't reach that instrument either, so then the instrument is **connected again** (as at the start; the MFLI
    with a new LabOne session) and the outputs are made safe on the new connection, in the usual order (bias to 0
    and off, the AWG output off, the gate to its end value; the magnet held). If that works, everything counts as
@@ -270,6 +271,10 @@ next one uploads its pulse again. The Proteox has its own reconnection (see [The
 
 For overnight runs, set the PC's power plan so it never sleeps, and make sure Windows won't restart for
 updates.
+
+An instrument that comes back with a **different address** (the MFLI did, in round 3: it picks its own
+`169.254.x.x` address) can't be found again: `config/station_config.yaml` still has the old one. Fixed addresses
+on every instrument avoid this (planned).
 
 ## Viewing the data
 

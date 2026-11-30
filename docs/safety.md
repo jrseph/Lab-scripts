@@ -25,7 +25,7 @@ These are built into every measurement; none of them needs setting up.
   - Unattended, the queue goes on with the next measurement, but only if the one that stopped left everything
     safe: it hadn't moved anything yet, or its cleanup completed every step. If the cleanup didn't complete, or
     a field sweep had started (the magnet is left holding), the rest of the queue is skipped.
-- **An instrument that stops answering** (MFLI, AWG, iPS): each command is tried again for up to a minute, so a
+- **An instrument that stops answering** (MFLI, AWG, iPS): each command is tried again for up to 3 minutes, so a
   short drop doesn't stop anything. After that the measurement stops; the instrument is connected again and the
   outputs are made safe on the new connection, in the same order as always. If it can't be reached, the queue
   stops and the log says what to check by hand
@@ -47,6 +47,11 @@ These are built into every measurement; none of them needs setting up.
   nearest limit (only with the bias at 0), fix it by hand, or abort.
 - If the WIRING has changed since it was last confirmed on this PC, the outputs involved are made safe before
   you touch any cable.
+- **An AWG output already on** would pulse its gate during every measurement, including those without a pulse.
+  So before the queue starts, whenever `awg_lines` connects an AWG channel to a gate, those channels are checked
+  (the AWG is connected for this even if no measurement uses it). One that is on: switch it off now, or quit
+  (asked at the keyboard, attended or not). If the AWG can't be reached, it is taken to be off. Each pulsed
+  measurement checks its own channel again before anything moves.
 - Unattended, every question gets its safe answer, unless you chose another answer in advance in
   `unattended_answers`. The code never chooses one itself. For the questions that can come up during a run,
   the safe answer stops that measurement before anything moves, and the queue goes on.

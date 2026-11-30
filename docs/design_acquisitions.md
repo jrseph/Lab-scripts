@@ -58,7 +58,7 @@ The lock-in's settings stay where they are (`lockin`, the presets, `lockin=` per
 | Acquisition | What it saves at each point | Instrument | When |
 |---|---|---|---|
 | `Demod()` | `I` or `dIdV`, `demod_X`, `demod_Y`, `demod_R`, `demod_phase` (today's columns) | MFLI | first: the default, identical to today |
-| `Temperature("T_mc")` | `T_mc` (K), and `T_mc_time` (s): when that reading was taken, from the start of the measurement | Proteox | with the Proteox (it reads once a second, in the background) |
+| `Temperature("T_mc")` | `T_mc` (K), and `T_mc_time` (s): when that reading was taken, from the start of the measurement | Proteox | with the Proteox (read in the background: a new reading about every 5 s, DECS's pace) |
 | `TimeTraces(...)` | a trace per shot, against its own time axis | MFLI | [design_time_resolved.md](design_time_resolved.md) |
 | later: `AuxIn(1)`, `Demod(demod=1)`, a VNA trace, a Keithley | | | each a new class; the engine doesn't change |
 

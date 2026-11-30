@@ -128,7 +128,7 @@ Set `read_fridge = True` in main.py for this part.
 - [ ] **R2. The temperature on its own, against time.** The queue: `heating` from `examples/against_time.py`, with
       `duration=120`. The confirmation screen lists it as "(doesn't use the lock-in)", with "acquires:
       Temperature(T_mc) (the MFLI isn't used: ...)" and "Instruments needed: proteox". In LabOne, **nothing on
-      the MFLI changes**. In plottr: 121 points of `T_mc` against `time`, and `T_mc_time` about 0 to 1 s behind
+      the MFLI changes**. In plottr: 121 points of `T_mc` against `time`, and `T_mc_time` up to ~10 s behind
       `time`. The metadata: `T_mc_missing` 0, `time_points_late` 0 (or very few).
 - [ ] **R3. A bias step at a given time (an event).** `joule_heating` from `examples/against_time.py`, shortened for
       the dummy device: `duration=60`, `events=[At(10.0, set={"V_sd": 1e-3}), At(40.0, set={"V_sd": 0.0})]`. In
@@ -153,12 +153,15 @@ Set `read_fridge = True` in main.py for this part.
       stops it, and 3 is skipped. Switch the AWG output off afterwards (or `python make_safe.py`).
 - [ ] **R8. A short drop of the MFLI's connection.** A queue of two of the quick IVs, the first with ~60 points
       (e.g. `lin(-2e-3, 2e-3, 61)`), attended. Halfway through the first, unplug the MFLI's Ethernet cable for
-      about **10 s**, then plug it back. Expected: "mfli is not answering ... Trying again for up to 60 s", then
+      about **10 s**, then plug it back. Expected: "mfli is not answering ... Trying again for up to 180 s", then
       "mfli is answering again, after ... s"; both measurements complete, no point is missing, and the first
       dataset's metadata has `instrument_dropouts`. If instead the error shows something else (or nothing
       recovers), send me the console text: this is the one thing about reconnecting I couldn't check offline.
+      Result (2026-11-30): the MFLI came back with a NEW address (it picks its own 169.254.x.x), so it couldn't be
+      found again. Repeat R8 and R9 once the instruments have fixed addresses (planned). The retry time is now
+      3 minutes (was 1).
 - [ ] **R9. A longer drop: connected again and made safe.** The same queue, `unattended = True`. Unplug the cable
-      for about **90 s**. Expected: after a minute, "mfli has not answered for 60 s"; the first measurement stops;
+      for about **4 minutes**. Expected: after 3 minutes, "mfli has not answered for 180 s"; the first measurement stops;
       once the cable is back, "Connecting to mfli again...", then "everything is safe now, on the new connection"
       (in LabOne: bias at 0 V and off, the gate at its end value); the second measurement runs. If the cable is
       still out when it tries, the queue stops instead, and the log says to check by hand: also fine (then
@@ -171,7 +174,19 @@ Set `read_fridge = True` in main.py for this part.
       counts the gap. If decs_visa can't take control again within its limits, the rest of the run is NaN but it
       still completes: tell me which happened.
 
-**Result:**
+**Result (2026-11-30):**
+- R1 to R3 work. At first, DECS answering slower than 10 s made the code restart decs_visa again and again
+  (until readings were unavailable for ~7 min), and `T_mc_time` showed gaps of up to ~20 s. Fixed: it now waits
+  up to 60 s for a reply, and closes without restarting. Since then: e.g. "60 replies, median ~5 s, 95 % within
+  11 s, slowest 11.1 s": DECS gives a new reading about every 5 s (the docs and the pre-flight warning now say so).
+- R6, R7 (with the function generator): an AWG output left ON was only caught when the pulsed measurement
+  started; the measurements before it ran with the gate pulsed. Fixed: it is checked before the queue starts,
+  whenever `awg_lines` connects the AWG to a gate (switch it off, or quit). Worth repeating R6.
+- A mode switch (AWG <-> function generator) can take a couple of minutes: it is now allowed 5 minutes.
+- R8: the MFLI came back with a new address, so it couldn't be found again (see R8). Repeat R8 and R9 once the
+  instruments have fixed addresses. The retry time is now 3 minutes.
+- The pre-flight table marked the first measurement's lock-in settings with `*` when it used a preset: fixed
+  (the first row has nothing to compare with).
 
 ---
 
@@ -222,7 +237,11 @@ reconnects: send me the summary and `decs_visa.log`.
       question "hasn't been stable at 50 mK ...", w / g / a. Type **g**: the IV runs; the metadata has
       `T_mc_went_on_unstable` 1.
 
-**Result:**
+**Result (2026-11-30):** a new setpoint failed its read-back: DECS takes a few seconds to show it, and the code
+read it back at once, so the measurement stopped. The temperature loops themselves were tested with repeated
+values (e.g. `[0.03, 0.03, 0.03]`) and worked. Fixed: the read-back now waits 1 s, then tries every 2 s for up to
+30 s, and the setting is sent again (3 times in all) before giving up. **To repeat:** T1, T3, T4, T4b with
+different values.
 
 ---
 

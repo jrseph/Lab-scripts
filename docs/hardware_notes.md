@@ -49,7 +49,9 @@ Reached through decs_visa, a small server from Oxford Instruments on the lab PC 
   until the reconnection limit made the readings unavailable for ~7 minutes; `T_mc_time` showed gaps of up to
   ~20 s. The thermometer itself is read at about 1 Hz on the instrument, but the DECS GUI updates more slowly.
   Since then the code waits up to 60 s for a reply, and logs how long the replies take (a summary at the end:
-  "Proteox: N replies: median ..., slowest ..."). To be confirmed with the next runs' logs.
+  "Proteox: N replies: median ..., slowest ..."). Confirmed: e.g. 60 replies, median ~5 s, 95 % within 11 s,
+  slowest 11.1 s. So a new reading comes about every 5 s, and a new setpoint also takes a few seconds to show
+  (setting reads it back for up to 30 s, and sends it again if needed).
 
 ### The Tektronix AWG5204
 
@@ -66,8 +68,8 @@ Found on the bench (round 2), and handled in `awg5204.py`:
   Clock) won't change it either; the licence list shows "sample rate range 2.5 GSa/s to 5 GSa/s". The code
   reads the sample rate and channel amplitude back before the output goes on. (DDR, under Setup > Channel >
   DAC options, interpolates the output to 5 GSa/s without changing the timing: leave it off.)
-- **Mode switches are slow:** AWG to function generator mode (or back) can take about a minute. The code
-  only switches when needed and waits for it (up to 3 minutes); the AWG's command timeout is 30 s
+- **Mode switches are slow:** AWG to function generator mode (or back) can take a couple of minutes (round 3).
+  The code only switches when needed and waits for it (up to 5 minutes); the AWG's command timeout is 30 s
   (`station_config.yaml`).
 - **Deleting a waveform from the list stops the AWG** (its manual, `WLISt:WAVeform:DELete`, which also says
   "If the channel is on, it will be switched off"). A swept pulse replaces the waveform that isn't playing,
@@ -101,16 +103,20 @@ details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gat
   - Part E, pulses on a cold device: E1, the peak split, as expected (a square of height V splits a Coulomb peak
     by V: the line's attenuation, the open end's ×2 and the bonding are right).
   - Part F (`aux_dc_external`): not needed for now.
+  - Later (round 3, part S): A7 works; small pulses in AWG mode use the 25 mVpp minimum channel amplitude
+    correctly; `dc_shift` on the bench moves the auxout by the pulse's average (2.504 mV for a 0 to 5 mV square;
+    the auxout reads ~60 µV low at any setting, an offset of the output). E3 and E4 data taken, to analyse: the
+    unattenuated lines carry the pulse as intended up to about 1.2 to 1.5 GHz (the AWG's 2.5 GSa/s limit).
+- Round 3 ([lab_test_plan_round3.md](lab_test_plan_round3.md), 2026-11-30): this version and the new environment
+  on the lab PC; the Proteox read (Q) and set; time axes and events; the AWG check; results and the fixes they
+  led to are in the plan.
 
 ## Still to be checked on hardware
 
-- Round 2: A7 (`aux_dc_add` with the sigout on), E2 (`dc_shift`); optionally E3, E4; a small-amplitude pulse in
-  AWG mode on the bench.
-- Round 3 ([lab_test_plan_round3.md](lab_test_plan_round3.md)): this version on the lab PC, the Proteox
-  (`python proteox_check.py`, read-only: done), and what is new since round 2: unattended queues that go on after
-  a measurement stops, the time axis and events, the fridge's temperature in measurements, setting the mixing
-  chamber (part T), and riding out a lost connection (R8, R9: whether zhinst's connection to the MFLI recovers
-  within the same run is the one thing that couldn't be checked offline).
+- Round 2: E2 on a cold device (`dc_shift` moves the pair of peaks by half the pulse height).
+- Round 3: setting the mixing chamber to new values (T1, T3, T4, T4b) with the patient read-back; R6 again (the
+  AWG checked before the queue); R8 and R9 once the instruments have fixed addresses (whether zhinst's
+  connection to the MFLI recovers within the same run is still the one thing not seen).
 
 (`main_classic.py` and the original scripts in `measurements/` were removed on 2026-11-23: the MFLI side of the
 engine is trusted. What they did is recorded in `scripts/tests/recordings/`, and the engine is still compared

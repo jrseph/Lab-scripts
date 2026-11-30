@@ -57,12 +57,15 @@ driven through DECS.)
   | decs_visa can't take control at the start | says why, from decs_visa's own log (not in remote mode, another user holding control, a wrong password) |
 
   The first of each kind of problem is a warning in the log, with DECS's reply; repeats go to the log file only.
-- **The background reader** (`BackgroundReader`) reads once a second in a thread of its own and keeps the
+- **The background reader** (`BackgroundReader`) reads in a thread of its own, asking again at most once a second
+  (in practice each reply takes about 5 s, sometimes ~10 s: DECS's pace, lab 2026-11-30), and keeps the
   latest value with its time. A measurement takes the latest value at each point, so it never waits for DECS. A
   reading older than 30 s counts as none.
 - **What it sends:** reading, only `*IDN?`, `get_...` and `SHUTDOWN`. Setting (`set("T_mc", K)`, `set("P_mc", W)`,
   `heater_off()`) sends `set_MC_T:<K>`, `set_MC_H:<W>` or `set_MC_H_OFF:0`, then reads the setpoint or the power
-  back, and fails (`FridgeNotSet`) if it doesn't match. A setting is sent again after a timeout or a dropped
+  back: DECS takes a few seconds to show a new value (lab, 2026-11-30), so after 1 s, then every 2 s for up to
+  30 s, until it matches; if it still doesn't, the setting is sent again, 3 times in all, and only then does it
+  fail (`FridgeNotSet`). A setting is sent again after a timeout or a dropped
   connection, but not after DECS refuses it (decs_visa then answers `SHUTDOWN`): so a refused setting can't use up
   the reconnections, and readings go on. The class checks no limits: the temperature control does.
 - **Its DECS version:** 0.5.1. decs_visa has a command list for DECS 1.4 and below and one for 1.7; it imports
@@ -185,4 +188,5 @@ Steps 1 to 5 only read: nothing they do can change the fridge.
 5. After a stop, the heater is left as it is.
 6. No fridge logger (DECS keeps its own records). The fridge temperature in the metadata is attempted, never
    required.
-7. One reading a second is enough (including for heating dynamics).
+7. One reading a second is enough (including for heating dynamics). (In practice DECS gives one about every 5 s,
+   lab 2026-11-30.)
