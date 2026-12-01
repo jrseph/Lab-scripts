@@ -34,11 +34,31 @@ features in more detail; this page only lists them.
 
 - **Fixed (static) addresses for all instruments,** then `station_config.yaml` updated and R8/R9 repeated. Keep
   the Proteox on its own network (see [hardware_notes.md](hardware_notes.md)).
-- **Temperature as a condition** (`condition=`: wait for the fridge without setting it):
-  [design_proteox.md](design_proteox.md).
-- **Other Proteox temperatures** (e.g. the still, the cold plate, the pulse-tube stages), not just the mixing
-  chamber: in the metadata and as `Temperature(...)` acquisitions. Needs the decs_visa commands for them.
-- **`T_mc` / `P_mc` as events** on a time axis (`At(...)`; only `V_sd` and `V_g` today).
+- **More from the Proteox** (discussed 2026-12-01; for now, reading and setting `T_mc` / `P_mc` with the
+  stability wait is enough). decs_visa (our version) can also read: the still, cold plate, PT2 and PT1 plates
+  and the pulse tube's own PT1/PT2 sensors, the magnet, the sorb; the still heater power (also settable);
+  the ³He flow, pressures P1 to P6 and the OVC; and it can write to DECS's event log (`PUBLISH`). DECS answers
+  about one reading per 5 s, which limits how much can be read during a run. Ideas, roughly in order:
+  1. **More readings, and a fridge snapshot at the start AND end of every run** (`read_fridge` as a list of
+     channels): the start-to-end change shows how much the whole fridge warmed during a measurement.
+  2. **Any fridge reading as an acquisition** (generalising `Temperature("T_mc")`), each value saved with its
+     read time (with several channels, each updates only every N x 5 s).
+  3. **A fridge log for the whole queue:** one dataset on a time axis with the chosen channels AND our own events
+     (measurement start/end, bias on/off, gate, field and temperature steps, pulse on/off), so device control and
+     fridge heating line up without any work afterwards. Optionally the same events in DECS's event log.
+     For the group studying the energy demands of cryogenics: ask them which quantities and time resolution.
+  4. **Grafana** (on the Proteox's computer) for full-rate data of the whole fridge, e.g. a tool that saves
+     Grafana's data for a run's time window beside the dataset. Not to touch for now.
+  5. **The mixing chamber heater as a calorimeter:** with `T_mc` held by DECS's PID, `P_mc` drops by the extra
+     heat reaching the mixing chamber, so recording it at each point measures the heat load of the bias or of AWG
+     pulses (slow: DECS's pace and the PID's time constant).
+  6. **Temperature as a condition** (`condition=`: wait for the fridge without setting it,
+     [design_proteox.md](design_proteox.md)); **`T_mc` / `P_mc` as events** on a time axis (`At(...)`, e.g. heat
+     steps); a **fridge guard** that stops an unattended queue safely if `T_mc` or the OVC pressure rises.
+  7. **Setting the still heater** (changes the circulation and cooling power): only with strict limits, and
+     only when wanted.
+  - To know first: the lab PC is offline, so its clock drifts from the Proteox's; lining events up to the
+    second needs a clock sync or a measured offset. What P1 to P6 are on this Proteox (the DECS GUI's labels).
 - **Time-resolved acquisition** (single-shot readout; covers MFLI DAQ streaming):
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md).
