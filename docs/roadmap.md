@@ -15,6 +15,10 @@ features in more detail; this page only lists them.
   taken, to analyse.
 - **Round 3 items with no recorded result:** Q2 to Q5, R4, R5, R10, R11, T2, T5, T5b, T5c, T6. Record them in
   [lab_test_plan_round3.md](lab_test_plan_round3.md) or drop them here.
+- **The AWG's output path, set by the code** (since 2026-12-01): if a channel is ever found on another path
+  in AWG mode, the code sends `OUTPut<n>:PATH DCHB` (from the AWG5200 manual; reading the path is checked,
+  setting it hasn't been seen yet). Optional check: set a channel to AC Direct on the front panel, run a
+  pulsed measurement, and see "output path set to DC High BW" in the log.
 - **The magnet's Z rating:** `RATED_FIELD_Z = 8 T` in `config/mips_config.py` is from memory; confirm it against
   the datasheet.
 
@@ -24,8 +28,6 @@ features in more detail; this page only lists them.
   settling, voltage ramps, magnet ramps and pauses, and the minimum stable time at each temperature), not the
   time the fridge takes to reach a new temperature, nor the instruments' communication per point. The
   confirmation screen should say so plainly, so a long estimate is read as a lower bound.
-- **The AWG's output path in AWG mode:** the 0.75 Vpp limit assumes DC High BW, which the code only sets in
-  function-generator mode. Set or check the path when a waveform is assigned.
 - **`sigout.add` unreadable:** if `setup_mfli` can't read it, it sets it anyway without the Aux In check. Refuse
   instead when the sigout is on.
 - **Library internals the code relies on** (work today, may break on an update; the tests catch most of it):

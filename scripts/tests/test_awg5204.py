@@ -146,6 +146,31 @@ def test_a_wrong_sample_rate_or_amplitude_is_refused():
         assert "amplitude is 0.5 Vpp, not the 0.25 Vpp" in str(e), e
 
 
+def test_the_channel_is_put_on_the_dc_high_bw_path():
+    """MAX_VPP / MIN_VPP are for DC High BW: a channel left on another path (e.g. AC Direct) is set to it, before
+    the waveform is assigned; one already on it gets no command; one that won't change stops the upload."""
+    awg = FakeAWG()
+    awg.paths[2] = "ACD"
+    upload_waveform(awg, 2, square(0, 0.1))
+    assert awg.paths[2] == "DCHB"
+    steps = [entry for entry in awg.log if entry[0] in ("write", "setWaveform")]
+    assert steps[0] == ("write", "OUTPut2:PATH DCHB") and steps[-1][0] == "setWaveform", steps
+
+    already = FakeAWG()
+    upload_waveform(already, 1, square(0, 0.1))
+    assert not [c for s, c in already.log if s == "write" and ":PATH" in str(c)], "already DC High BW: nothing sent"
+
+    stuck = FakeAWG()
+    stuck.paths[1] = "DCHV"
+    stuck.output_path = lambda channel: "DCHV"          # ignores the command
+    try:
+        upload_waveform(stuck, 1, square(0, 0.1))
+        raise AssertionError("assigned on the wrong output path without complaint")
+    except RuntimeError as e:
+        assert "couldn't be set to DC High BW" in str(e), e
+    assert "setWaveform" not in [s for s, _ in stuck.log]
+
+
 def test_a_mode_switch_is_waited_for_and_only_made_when_needed():
     awg = FakeAWG(mode="FGEN")
     upload_waveform(awg, 1, square(0, 0.1))

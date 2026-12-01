@@ -72,6 +72,10 @@ class FakeAWG:
         self.wfmxFileFolder = "\\Users\\test"
         self.submodules = {f"ch{n}": FakeChannel(self, n) for n in range(1, 5)}
         self.running, self._mode = False, mode
+        self.paths = {n: "DCHB" for n in range(1, 5)}       # each channel's AWG-mode output path
+
+    def output_path(self, channel):
+        return self.paths[channel]
 
     def record(self, what, value=None):
         self.calls[what] = self.calls.get(what, 0) + 1
@@ -115,6 +119,9 @@ class FakeAWG:
 
     def write(self, command):
         self.record("write", command)
+        if command.startswith("OUTPut") and ":PATH " in command:
+            channel, path = command[len("OUTPut"):].split(":PATH ")
+            self.paths[int(channel)] = path
         if command.startswith('WLISt:WAVeform:DELete "'):
             self.loaded.discard(command.split('"')[1])
             self.running = False                     # the manual: "If the RUN state of the AWG is ON, ... turned OFF"

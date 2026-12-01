@@ -16,7 +16,8 @@ WHY A PROJECT CLASS, NOT THE QCODES DRIVER ALONE
      (This replaces editing the driver in site-packages: an edit there is lost whenever qcodes is updated
      or a new environment is made, and doesn't travel to another PC.)
   2. The driver's 5208 limits allow 1.5 Vpp (5208s with the amplified option). This AWG's DC High BW
-     output gives at most 0.75 Vpp, so the limit is set to that here.
+     output gives at most 0.75 Vpp, so the limit is set to that here, and assign_waveform() puts the channel
+     on that path (use_dc_high_bw) so the limits always apply.
   3. The driver's play() never times out (the elapsed time has the wrong sign); fixed here.
 
 THE SAMPLE RATE IS FIXED AT 2.5 GSa/s
@@ -158,12 +159,34 @@ def set_mode(awg, mode: str, timeout: float = MODE_SWITCH_TIMEOUT) -> None:
     logging.info(f"AWG in {label} mode after {time.perf_counter() - t0:.0f} s")
 
 
+DC_HIGH_BW = "DCHB"   # the AWG-mode output path MAX_VPP and MIN_VPP are for (OUTPut<n>:PATH)
+
+
+def use_dc_high_bw(awg, channel: int) -> None:
+    """
+    Make sure the channel's AWG-mode output path is DC High BW, which MAX_VPP / MIN_VPP (and so every pulse's
+    checks) assume. Another path (AC Direct, DC High Voltage...) has other ranges and, for AC, no DC. If it is
+    on another path, it is set to DC High BW and read back (raises if that didn't work). Only called with the
+    channel's output off.
+    """
+    path = awg.output_path(channel)
+    if path.upper() == DC_HIGH_BW:
+        return
+    awg.write(f"OUTPut{channel}:PATH {DC_HIGH_BW}")
+    now = awg.output_path(channel)
+    if now.upper() != DC_HIGH_BW:
+        raise RuntimeError(f"AWG channel {channel}'s output path is '{now}' and couldn't be set to DC High BW "
+                           f"({DC_HIGH_BW}), which the pulse's limits assume. Set it on the AWG (Setup > Channel).")
+    logging.info(f"AWG channel {channel}: output path set to DC High BW (it was '{path}')")
+
+
 def assign_waveform(awg, channel: int, name: str, amplitude: float) -> None:
     """
-    Assign a waveform from the list to a channel at this channel amplitude (Vpp), then check the AWG plays
-    it as it was made: raises otherwise (see check_playing_as_asked).
+    Assign a waveform from the list to a channel at this channel amplitude (Vpp), on the DC High BW path, then
+    check the AWG plays it as it was made: raises otherwise (see check_playing_as_asked).
     """
     ch = awg.submodules[f"ch{channel}"]
+    use_dc_high_bw(awg, channel)
     ch.resolution(RESOLUTION)
     ch.setWaveform(name)
     ch.awg_amplitude(amplitude)                     # the SAME amplitude the file was scaled with
