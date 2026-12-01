@@ -363,7 +363,14 @@ def test_set_up_sets_add_and_hands_over_the_auxouts():
     def set_up(wiring, add_now=False, sigout_on=False, demodulator_mode=(), aux_in_1=None):
         # aux_in_1: volts on aux0, cabled into Aux In 1 (None: nothing cabled into Aux In 1)
         fake = FakeMFLI(cfg.mfli, route=("aux_add", 0) if aux_in_1 is not None else ("sigout",))
-        fake.sigouts[0]._add, fake.sigouts[0]._on = add_now, sigout_on
+        fake.sigouts[0]._add, fake.sigouts[0]._on = bool(add_now), sigout_on
+        if add_now == "unreadable":                  # reading 'add' fails; setting it works
+            setter = fake.sigouts[0].add
+            def add(v=None):
+                if v is None:
+                    raise ConnectionError("simulated: 'add' could not be read")
+                setter(v)
+            fake.sigouts[0].add = add
         if aux_in_1 is not None:
             fake.auxouts[0]._offset = aux_in_1
         for i in demodulator_mode:
@@ -386,6 +393,11 @@ def test_set_up_sets_add_and_hands_over_the_auxouts():
     refused(lambda: set_up(ADD, sigout_on=True, aux_in_1=1.0), "Aux In 1 reads 1 V", RuntimeError)
     refused(lambda: set_up(STANDARD, add_now=True, sigout_on=True, aux_in_1=1.0), "Aux In 1 reads 1 V", RuntimeError)
     assert set_up(STANDARD, add_now=True).sigouts[0]._add is False, "back to standard: add switched off (sigout off)"
+    # 'add' unreadable: treated as a change. Sigout ON with DC on Aux In 1: refused; ~0 V, or sigout off: set
+    refused(lambda: set_up(STANDARD, add_now="unreadable", sigout_on=True, aux_in_1=1.0),
+            "unknown: it could not be read", RuntimeError)
+    assert set_up(ADD, add_now="unreadable", sigout_on=True, aux_in_1=0.0).sigouts[0]._add is True
+    assert set_up(STANDARD, add_now="unreadable").sigouts[0]._add is False
     assert set_up(EXTERNAL, demodulator_mode=(0, 1)).sigouts[0]._add is False
 
 

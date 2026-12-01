@@ -134,16 +134,18 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     # -------- 'add': Aux In 1 added onto the sigout, only for the "aux_dc_add" wiring --------
     # Changing it adds or removes whatever is on Aux In 1. With the sigout off, or Aux In 1 at ~0 V, that makes no
     # difference at the output, so it is changed straight away. Only a live sigout with DC on Aux In 1 is refused.
+    # If 'add' can't be read, it may be about to change, so it is treated as a change.
     want_add = wiring.V_sd.kind == "aux_add"
     try:
         add_now = _reads_on(sigout.add)
     except Exception:
         add_now = None
-    if add_now is not None and add_now != want_add and sigout.on():
+    if (add_now is None or add_now != want_add) and sigout.on():
         aux_in = _aux_in_1_volts(mfli)
         if aux_in is None or abs(aux_in) > BIAS_ZERO_TOL:
             found = "could not be read" if aux_in is None else f"reads {aux_in:.6g} V"
-            raise RuntimeError(f"The sigout 'add' setting needs to change ({'on' if add_now else 'off'} -> "
+            now = "unknown: it could not be read" if add_now is None else ("on" if add_now else "off")
+            raise RuntimeError(f"The sigout 'add' setting may need to change ({now} -> "
                                f"{'on' if want_add else 'off'}) for this wiring, but the sigout is ON and Aux In 1 "
                                f"{found}: changing it would put a step on the device. Bring that DC to 0 (or switch "
                                f"the sigout off, e.g. with make_safe.py), then run again.")

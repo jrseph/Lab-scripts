@@ -24,12 +24,6 @@ features in more detail; this page only lists them.
 
 ## Code
 
-- **Pre-flight time estimates: say what they count.** The estimate covers the predictable waits (lock-in
-  settling, voltage ramps, magnet ramps and pauses, and the minimum stable time at each temperature), not the
-  time the fridge takes to reach a new temperature, nor the instruments' communication per point. The
-  confirmation screen should say so plainly, so a long estimate is read as a lower bound.
-- **`sigout.add` unreadable:** if `setup_mfli` can't read it, it sets it anyway without the Aux In check. Refuse
-  instead when the sigout is on.
 - **Library internals the code relies on** (work today, may break on an update; the tests catch most of it):
   - `core/reconnect.py` wraps every instrument's `write_raw`/`ask_raw` and every zhinst parameter at run time,
     and reads QCoDeS's private `_address`;
