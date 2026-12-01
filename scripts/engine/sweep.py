@@ -778,15 +778,17 @@ def run_sweep(station, exp, sweep: Sweep, *,
             add_metadata(dataset, full_metadata)
 
             # One line = one pass of the inner axis. With one axis there is a single line; with two, one
-            # line per value of the outer axis. The progress bar follows the outermost axis.
+            # line per value of the outer axis. Progress bars: with two axes, the outer axis's on the first
+            # line and the current inner line's below it (cleared at the end of each line); with one, just one.
             set_inner = controls[inner.control]
             set_outer = None if outer is None else controls[outer.control]
             def described(control):
                 return CONTROLS.get(control) or f"the pulse's {setting_of(control)}"
             if outer is None:
-                lines = [(None, tqdm(inner.points(), desc=f"Sweeping {described(inner.control)}"))]
+                lines = [(None, inner.points())]
             else:
-                lines = ((value, inner.points()) for value in tqdm(outer.points(), desc=f"Sweeping {described(outer.control)}"))
+                lines = ((value, inner.points()) for value in tqdm(outer.points(), position=0,
+                                                                    desc=f"Sweeping {described(outer.control)}"))
 
             held = dict(sweep.hold)                                  # the held controls, as events change them
             pending = sorted(sweep.events, key=lambda e: e.time)     # (same time: in the order written)
@@ -805,6 +807,10 @@ def run_sweep(station, exp, sweep: Sweep, *,
                         datasaver.add_result((set_outer, outer_value), (field_measured, grpz.field()))
                     if inner.zigzag and line_number % 2 == 1:
                         line = line[::-1]            # every other line backwards: no fly-back between lines
+                # (made here, once the outer value has been reached, so its clock covers only this line)
+                nested = outer is not None
+                line = tqdm(line, desc=("  " if nested else "") + f"Sweeping {described(inner.control)}",
+                            position=1 if nested else 0, leave=not nested)
                 origin = None
                 for i, value in enumerate(line):
                     if inner.control == TIME:

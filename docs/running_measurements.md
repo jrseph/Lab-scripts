@@ -29,7 +29,11 @@
    [Unattended runs](#unattended-runs-eg-overnight)). A summary at the end lists what completed (with the
    dataset run ids), what stopped and why, and what was skipped.
 
-The console shows a few lines per measurement, each starting with the time. Every run also writes a full
+The console shows a few lines per measurement, each starting with the time, and a progress bar while it
+sweeps: with two axes, one for the outer axis and one below it for the current line of the inner axis (with
+its time left). Messages during a sweep appear above the bars. The bars are redrawn in place in the Anaconda
+Prompt, Windows Terminal or VS Code's terminal; a console that can't do that (e.g. Spyder's) shows each
+redraw as a new line instead, which is harmless. Every run also writes a full
 log file (every step, and each measurement's metadata) into a folder next to the database,
 `<database name>_logs`. Files older than `keep_logs_days` (main.py) are deleted; `show_debug = True` puts
 the full detail on screen too.
