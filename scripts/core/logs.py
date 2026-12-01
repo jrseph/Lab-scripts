@@ -4,7 +4,7 @@ What the console shows, and the log file kept for every run.
     log_file = setup_logging(database_path, show_debug=False, keep_logs_days=180)
 
 The console: one line per message, "HH:MM:SS  message"; warnings and errors are labelled ("WARNING",
-"ERROR"). Only our own messages at INFO and above, plus WARNINGS and ERRORS from the libraries (QCoDeS,
+"ERROR"); a message during a sweep is written above its progress bar. Only our own messages at INFO and above, plus WARNINGS and ERRORS from the libraries (QCoDeS,
 zhinst, pyvisa...); their routine chatter (database upgrades, "Registered ... in the Measurement") is
 left out.
 
@@ -23,6 +23,8 @@ import sys
 import time
 from typing import Optional
 
+from tqdm import tqdm
+
 LIBRARIES = ("qcodes", "zhinst", "pyvisa", "pyvisa_py", "urllib3", "matplotlib", "asyncio", "PIL", "h5py",
              "opencensus", "azure")
 
@@ -39,6 +41,17 @@ class _ConsoleFormatter(logging.Formatter):
         if record.exc_info:
             message += "\n" + self.formatException(record.exc_info)
         return f"{self.formatTime(record, '%H:%M:%S')}  {label}{message}"
+
+
+class _ConsoleHandler(logging.StreamHandler):
+    """The console. Each message goes through tqdm.write, so a message during a sweep appears on its own line
+    above the progress bar instead of breaking it (with no bar on screen, it is an ordinary write). Unlike
+    tqdm's own logging_redirect_tqdm, this keeps the console's filter: no DEBUG or library chatter."""
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            tqdm.write(self.format(record), file=self.stream)
+        except Exception:
+            self.handleError(record)
 
 
 class _Levels(logging.Filter):
@@ -92,7 +105,7 @@ def setup_logging(database_path: Optional[str] = None, *, show_debug: bool = Fal
 
     sys.excepthook = _log_uncaught     # an error that stops the run goes to the log file too, with its traceback
 
-    console = logging.StreamHandler()
+    console = _ConsoleHandler()
     console.setFormatter(_ConsoleFormatter())
     console.addFilter(_Levels(ours=logging.DEBUG if show_debug else logging.INFO,
                               libraries=logging.DEBUG if show_debug else logging.WARNING))

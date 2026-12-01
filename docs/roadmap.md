@@ -24,11 +24,6 @@ features in more detail; this page only lists them.
   settling, voltage ramps, magnet ramps and pauses, and the minimum stable time at each temperature), not the
   time the fridge takes to reach a new temperature, nor the instruments' communication per point. The
   confirmation screen should say so plainly, so a long estimate is read as a lower bound.
-- **Save the measurement's description in the metadata** (the `Sweep` as JSON), so any run can be repeated
-  exactly, as [design.md](design.md) planned. Today the instrument settings and the axes are saved, but not
-  the description itself.
-- **Progress bar and log messages:** wrap the sweep loops in `tqdm.contrib.logging.logging_redirect_tqdm`, so
-  log lines during a sweep don't break the progress bar.
 - **The AWG's output path in AWG mode:** the 0.75 Vpp limit assumes DC High BW, which the code only sets in
   function-generator mode. Set or check the path when a waveform is assigned.
 - **`sigout.add` unreadable:** if `setup_mfli` can't read it, it sets it anyway without the Aux In check. Refuse

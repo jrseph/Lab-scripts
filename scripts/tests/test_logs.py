@@ -8,6 +8,7 @@ Checked:
   - console: "HH:MM:SS  message", warnings and errors labelled; our INFO and up; libraries' warnings only;
   - log file: next to the database, with our DEBUG detail and the libraries' INFO;
   - show_debug puts the detail on the console; old log files are deleted after keep_logs_days;
+  - a message during a sweep starts its own line above the progress bar (and the console's filter still applies);
   - an error that stops the run is logged with its traceback;
   - a measurement shows a few lines (settings, gate, done) and no QCoDeS chatter; its metadata is in the file.
 """
@@ -65,6 +66,21 @@ def test_show_debug_puts_the_detail_on_the_console():
     logging.getLogger("qcodes").debug("library, debug")
     shown = console()
     assert "ours, debug" in shown and "library, debug" in shown
+
+
+def test_a_message_during_a_sweep_is_written_above_the_progress_bar():
+    from tqdm import tqdm
+    console, _ = logging_to(None)
+    stream = logging.getLogger().handlers[0].stream       # the console (a string here)
+    for i in tqdm(range(3), file=stream, desc="Sweeping", mininterval=0):
+        if i == 1:
+            logging.info("in the middle")
+            logging.debug("ours, debug")
+            logging.getLogger("qcodes").info("library, info")
+    shown = console()
+    assert re.search(r"[\r\n]" + TIME + r"in the middle\n", shown), \
+        f"the message should start its own line, not follow the bar: {shown!r}"
+    assert "ours, debug" not in shown and "library, info" not in shown, "the console's filter still applies"
 
 
 def test_old_logs_are_deleted():

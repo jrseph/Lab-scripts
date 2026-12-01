@@ -158,8 +158,9 @@ as before), and time as an axis (`Axis(control="time", every=1.0, duration=1800)
    only once that output is known to be off).
 5. Runs the loops. After each set it waits the settle time, then arms and acquires.
 6. Saves results in batches every fraction of a second, so plottr shows them as they arrive.
-7. Writes the metadata: the instrument settings, the axes, the held and end values. (Saving the description
-   itself, so any run can be repeated exactly, is still to do: [roadmap.md](roadmap.md).)
+7. Writes the metadata: the instrument settings, the axes, the held and end values, the wiring, the pulse.
+   (Saving the description itself as one JSON was considered and dropped, 2026-12-01: the metadata already
+   records the run, and the data holds every value reached.)
 8. Cleans up in the safe order, whether the run finished, failed or was stopped with Ctrl+C.
 
 All current rules carry over unchanged: a second Ctrl+C during cleanup is ignored, any error
