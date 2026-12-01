@@ -18,8 +18,11 @@
 4. **If the magnet is used:** its settings are applied and the switch heater is checked (read only).
 5. **The confirmation screen:** the wiring, the setup, a table of each measurement's lock-in settings
    (changes marked with `*`, and how far the filter settles), each pulse in one line, the number of points
-   and estimated duration of each, and the total. Durations count the waits and ramps; talking to the
-   instruments adds a little per point.
+   and estimated duration of each, and the total. Durations count only the predictable waits (lock-in
+   settling, voltage and magnet ramps, pauses, the AWG, and the minimum stable time at each temperature). The
+   time the fridge takes to reach each temperature isn't counted (it depends on the temperatures and the
+   state of the fridge), nor is talking to the instruments, so the real time is longer; the screen says how
+   many times the queue sets the fridge.
 6. **The queue runs**, one measurement after another. Before each, its lock-in settings are applied (the
    bias is at 0 V and off between measurements). If a measurement stops (Ctrl+C, an error), it first returns
    everything to a safe state; then the rest of the queue is skipped, except in an unattended run (see

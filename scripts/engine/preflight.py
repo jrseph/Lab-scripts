@@ -32,8 +32,10 @@ outside its limits, a bias output already on): those can't be known in advance.
 DURATIONS are the waits and ramps the code makes (settling times, ramp steps x pauses, magnet ramps at the
 configured rate, pauses). Talking to the instruments adds a little per point on top, so the real time
 is somewhat longer. For the fridge only the stability waits are counted (stable_for, or power_wait, per step):
-the time to reach each temperature isn't known in advance, so a temperature step takes longer than shown. Each measurement is assumed to start from where the one before ended (the first: the
-gate and field at the `start` values, default 0, and the bias at 0 V, off).
+the time to reach each temperature depends on the temperatures and the state of the fridge, so it isn't
+estimated at all. The report says all this plainly (DURATIONS_NOTE), and how many times the queue sets the
+fridge. Each measurement is assumed to start from where the one before ended (the first: the gate and field
+at the `start` values, default 0, and the bias at 0 V, off).
 """
 
 import math
@@ -488,5 +490,17 @@ def format_preflight(reports: list[Preflight]) -> str:
     lines.append("  " + ("No problems found." if not problems else
                          f"{problems} problem{'s' if problems != 1 else ''}: nothing will run until "
                          f"{'it is' if problems == 1 else 'they are'} fixed."))
-    lines.append("  (Durations count the waits and ramps; talking to the instruments adds a little per point.)")
+    lines.extend(DURATIONS_NOTE)
+    changes = sum(len(r.sweep.values_of(r.sweep.fridge_control())) for r in reports
+                  if r.sweep.fridge_control() is not None)
+    if changes:
+        lines.append(f"  This queue sets the fridge {changes} time{'s' if changes != 1 else ''}: allow extra time for "
+                     f"each (from minutes to\n  much longer, depending on the temperatures and the state of the fridge).")
     return "\n".join(lines)
+
+
+DURATIONS_NOTE = (
+    "  Durations count only the predictable waits: lock-in settling, voltage and magnet ramps, pauses, the AWG,",
+    "  and the minimum stable time at each temperature. NOT counted: the time the fridge takes to reach each",
+    "  temperature, and talking to the instruments (a little per point). So the real time is longer.",
+)
