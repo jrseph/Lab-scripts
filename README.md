@@ -29,9 +29,10 @@ and `requirements.txt`.
 | [docs/safety.md](docs/safety.md) | The safety rules built into every measurement, and make_safe.py |
 | [docs/hardware_notes.md](docs/hardware_notes.md) | Known issues (the edited iPS driver, the AWG5204, the Proteox), and what has been checked on hardware |
 | [docs/lab_pc_environment.md](docs/lab_pc_environment.md) | What to install, building a new environment and copying it to the (offline) lab PC, the iPS driver edits, setting up decs_visa for the Proteox |
-| [docs/lab_test_plan_round3.md](docs/lab_test_plan_round3.md) | The checklist for this version on the lab PC: setting it up, the Proteox, and what is new |
-| [docs/lab_test_plan_round2.md](docs/lab_test_plan_round2.md) | The previous checklist (two items still to do: A7, E2) |
-| [docs/design.md](docs/design.md) | How the code is designed, the decisions taken, and what is planned |
+| [docs/roadmap.md](docs/roadmap.md) | What is still to do: lab checks, code fixes, new features, housekeeping |
+| [docs/lab_test_plan_round3.md](docs/lab_test_plan_round3.md) | The latest checklist on the lab PC (November 2026): setting it up, the Proteox, and what was new; its results |
+| [docs/lab_test_plan_round2.md](docs/lab_test_plan_round2.md) | The previous checklist, done (E2 is carried over in the roadmap) |
+| [docs/design.md](docs/design.md) | How the code is designed, and the decisions taken |
 | [docs/design_acquisitions.md](docs/design_acquisitions.md) | Choosing what is measured (`acquire=`), time as an axis, events (built), and what comes next |
 | [docs/design_proteox.md](docs/design_proteox.md) | The fridge's temperature in measurements and as a control (built), and as a condition (planned) |
 | [docs/design_time_resolved.md](docs/design_time_resolved.md) | Plan: time-resolved acquisition (single-shot readout) |

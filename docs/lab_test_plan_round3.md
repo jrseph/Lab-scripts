@@ -1,5 +1,8 @@
 # Lab test plan, round 3: this version on the lab PC, and the Proteox
 
+**Status (2026-12-01):** done on 2026-11-30, apart from the items listed in [roadmap.md](roadmap.md) ("Lab
+checks still to do"). The results, and the fixes they led to, are under each part's **Result**.
+
 This round brings the newest version of the code to the lab PC and tries what is new since round 2:
 
 | Part | What | Needs | Time |

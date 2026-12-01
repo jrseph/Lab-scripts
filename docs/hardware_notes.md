@@ -43,7 +43,8 @@ Reached through decs_visa, a small server from Oxford Instruments on the lab PC 
   fixed address. Keep the Proteox off the instrument switch: on its network the MFLI and AWG take addresses from
   it (`192.168.1.x`) and drop their `169.254.x.x` ones.
 - `python proteox_check.py` (read-only) works (2026-11-26: connected in 3.7 s, 5 of 5 readings, 10 of 10 in the
-  background). Setting is built but not yet tried on the fridge: `python proteox_set_check.py`.
+  background). Setting the mixing chamber works (round 3, 2026-11-30), with the read-back made patient since:
+  DECS takes a few seconds to show a new setpoint. By hand: `python proteox_set_check.py`.
 - **DECS is sometimes slow to answer** (round 3, 2026-11-30): during longer runs some readings took over 10 s.
   The code then gave up, which stopped decs_visa's socket thread, so decs_visa was restarted, again and again,
   until the reconnection limit made the readings unavailable for ~7 minutes; `T_mc_time` showed gaps of up to
@@ -93,8 +94,8 @@ details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gat
 - The AWG: levels right (peak-to-peak within 1 %; offsets of a few mV), output path DCHB, uploads well under
   1 s for up to a million samples over Ethernet.
 - Round 2 ([lab_test_plan_round2.md](lab_test_plan_round2.md)):
-  - Part A (the fixes after round 1, the console and log file): checked, and its findings fixed, except A7
-    (`aux_dc_add` with the sigout on), still to do.
+  - Part A (the fixes after round 1, the console and log file): checked, and its findings fixed (A7, done later
+    in round 3, below).
   - Part B, the magnet: all of it (B1 to B5), with the lab PC's older driver.
   - Part C, pulses on the bench: checked, then fixed for what it found: the AWG's fixed 2.5 GSa/s, slow mode
     switches, the channel amplitude from 25 mVpp, and the function generator's limits (0 Vpp, 25 kHz). After
@@ -113,10 +114,7 @@ details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gat
 
 ## Still to be checked on hardware
 
-- Round 2: E2 on a cold device (`dc_shift` moves the pair of peaks by half the pulse height).
-- Round 3: setting the mixing chamber to new values (T1, T3, T4, T4b) with the patient read-back; R6 again (the
-  AWG checked before the queue); R8 and R9 once the instruments have fixed addresses (whether zhinst's
-  connection to the MFLI recovers within the same run is still the one thing not seen).
+In [roadmap.md](roadmap.md), "Lab checks still to do".
 
 (`main_classic.py` and the original scripts in `measurements/` were removed on 2026-11-23: the MFLI side of the
 engine is trusted. What they did is recorded in `scripts/tests/recordings/`, and the engine is still compared
