@@ -1,10 +1,10 @@
 """
 Returning the instruments to a safe state at the end of a measurement.
 
-Every measurement script is laid out as:
+Every measurement runs through engine/sweep.py's run_sweep, which is laid out as:
 
     @ctrl_c_guard()
-    def run(...):
+    def run_sweep(...):
         ...
         try:
             ...  # everything that moves an instrument

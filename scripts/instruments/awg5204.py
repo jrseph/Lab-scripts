@@ -110,7 +110,7 @@ class AWG5204(TektronixAWG70000Base):
 
     def output_path(self, channel: int) -> str:
         """The channel's AWG-mode output path, as the AWG reports it (e.g. DCHB = DC High BW).
-        NOT IN THE QCODES DRIVER, AND NOT YET CHECKED ON THIS AWG: the command is from the AWG5200 manual."""
+        Not in the QCoDeS driver: the command is from the AWG5200 manual (it read DCHB on this AWG, round 1)."""
         return self.ask(f"OUTPut{channel}:PATH?").strip()
 
     def ensure_folder(self, folder: str) -> None:

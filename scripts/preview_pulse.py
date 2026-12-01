@@ -11,7 +11,7 @@ plays, and why. Works offline: nothing is connected.
 
 The pulses and the lines come from main.py (`pulses`, `awg_lines`). The panels: pulses/preview.py.
 
-Run from this folder, in the Anaconda Prompt with qcodes-plottr-env active.
+Run from this folder, in the Anaconda Prompt with the measurement environment (qcodes-2026) active.
 """
 
 import argparse

@@ -1,24 +1,23 @@
 # Design: one sweep engine, many measurements
 
-Status (2026-11-23): written as a plan on 2026-11-16; most of it is now built: the engine with the lock-in
-acquisition, the magnet, the queue, the pre-flight check and confirmation screen, and AWG pulses (a pulse per
-measurement, and its settings as controls), all checked on hardware except where
-[hardware_notes.md](hardware_notes.md) says otherwise. Since then, built and tested offline, to be tried in the
-lab (round 3): what is acquired (`acquire=`), time as an axis with events, and the fridge's temperature. Still to
-come, each with its own plan:
+Status (2026-12-01): written as a plan on 2026-11-16, and now built: the engine with the lock-in acquisition,
+the magnet (swept or held), the queue, the pre-flight check and confirmation screen, AWG pulses (a pulse per
+measurement, and its settings as controls), what is acquired (`acquire=`), time as an axis with events, and the
+fridge (its temperature read, and set as a control). All checked on hardware except where
+[hardware_notes.md](hardware_notes.md) says otherwise. The plans for each part:
 
 | Plan | What |
 |---|---|
-| [design_acquisitions.md](design_acquisitions.md) | what is measured (`acquire=`), time as an axis, events: built; time traces next |
-| [design_proteox.md](design_proteox.md) | the fridge: its temperature in the metadata and as a measured quantity (built), as a condition and as a control (planned) |
-| [design_time_resolved.md](design_time_resolved.md) | single-shot readout: triggered time traces |
+| [design_acquisitions.md](design_acquisitions.md) | what is measured (`acquire=`), time as an axis, events: built |
+| [design_proteox.md](design_proteox.md) | the fridge: its temperature in the metadata, as a measured quantity and as a control (built); as a condition (planned) |
+| [design_time_resolved.md](design_time_resolved.md) | single-shot readout: triggered time traces (planned) |
 
-Later: more named outputs and virtual gates, a GUI.
+What is still to do, including more named outputs, virtual gates and a GUI: [roadmap.md](roadmap.md).
 
 ## The idea
 
-Today each measurement is its own script of 100-170 lines, and every script repeats the same
-safety steps. The plan is to split that in two:
+Before the engine, each measurement was its own script of 100-170 lines, and every script repeated the same
+safety steps. The design splits that in two:
 
 - a **description** of the measurement: what is swept, what is held, what is recorded;
 - one **engine** that runs any description safely.
@@ -159,7 +158,8 @@ as before), and time as an axis (`Axis(control="time", every=1.0, duration=1800)
    only once that output is known to be off).
 5. Runs the loops. After each set it waits the settle time, then arms and acquires.
 6. Saves results in batches every fraction of a second, so plottr shows them as they arrive.
-7. Writes the metadata, including the description itself, so any run can be repeated exactly.
+7. Writes the metadata: the instrument settings, the axes, the held and end values. (Saving the description
+   itself, so any run can be repeated exactly, is still to do: [roadmap.md](roadmap.md).)
 8. Cleans up in the safe order, whether the run finished, failed or was stopped with Ctrl+C.
 
 All current rules carry over unchanged: a second Ctrl+C during cleanup is ignored, any error
@@ -194,7 +194,8 @@ scripts/engine/        controls, acquisitions, descriptions, the engine, the use
 scripts/instruments/   project drivers: the AWG5204, the Proteox
 scripts/pulses/        pulse shapes, the line and its compensation, what the AWG plays, playing it, the preview
 scripts/tests/         tests that need no instruments (run with plain Python)
-scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the magnet, the re-cabling check (the
+scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the magnet, the fridge's temperature
+                       control, the re-cabling check (the
                        original scripts that were here were removed on 2026-11-23, once the engine had been
                        checked on hardware; tests/recordings/ keeps what they did, for the comparison test)
 ```
@@ -210,11 +211,12 @@ scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the ma
    and its settings as controls. (Done; checked on the bench, round 2. The device checks are part E of the
    lab test plan.)
 5. Queue. (Done.)
-6. The Proteox connection, read-only (done, offline: `instruments/proteox.py`).
+6. The Proteox connection (`instruments/proteox.py`). (Done; reading and setting tried on the fridge, round 3.)
 7. Acquisitions and the time axis (design_acquisitions.md); then the fridge in measurements
    (design_proteox.md) and time-resolved traces (design_time_resolved.md). (Acquisitions, the time axis with
-   events, and the fridge's temperature: done, offline; to try in the lab, round 3. Time traces: to do.)
-8. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates. GUI later.
+   events, and the fridge's temperature read and set: done, round 3. Time traces: to do.)
+8. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates. GUI later
+   ([roadmap.md](roadmap.md)).
 
 ## Decisions (agreed 2026-11-16)
 
@@ -225,8 +227,8 @@ scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the ma
    but shows hysteresis as stripes.
 3. **2D maps: which control is on the x axis in plottr.** A setting per measurement (`plot_x`),
    because the older scripts differ. Default: the inner axis.
-4. **dond.** The engine uses QCoDeS's `Measurement` directly, as the current scripts do,
-   rather than `dond`. The dond trial stays as it is until it has been tried on hardware.
+4. **dond.** The engine uses QCoDeS's `Measurement` directly, as the original scripts did,
+   rather than `dond`. (A dond trial of the charge stability map was removed with the original scripts.)
 
 ## Decisions on pulses (agreed 2026-11-19)
 

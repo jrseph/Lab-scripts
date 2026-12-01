@@ -129,7 +129,8 @@ PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, w
 
 For gate traces, IV sweeps, charge stability and field sweeps, the engine gives the same instrument commands
 and data as the original scripts did (removed in November 2026; tests/test_engine_matches_old_scripts.py
-compares the engine with a recording of them). The plan for the rest is in docs/design.md.
+compares the engine with a recording of them). The design: docs/design.md; what is still to do:
+docs/roadmap.md.
 
 Order of events in a run (the gate is always 'outside' the bias, and a pulse is between the two):
     1. checks: every bias value fits the output range; every gate value (and the end value) is within

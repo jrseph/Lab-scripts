@@ -5,8 +5,9 @@ simulated decs_visa: `tests/test_proteox.py`), and so are **the fridge in every 
 as an acquisition** (sections 1 and 2 below; `scripts/core/fridge.py`, `scripts/engine/acquire.py`) and **the
 temperature as a control** (section 4; `scripts/measurements/instrument_helpers/temperature.py`,
 `tests/test_temperature_control.py`). Reading works on the fridge (`proteox_check.py`, 2026-11-26: DECS
-0.5.1.1312 on decs-5579d1, through the Proteox's LAN). Setting hasn't been tried on it yet: `python
-proteox_set_check.py`, then [lab_test_plan_round3.md](lab_test_plan_round3.md) part T. Section 3 is still a plan.
+0.5.1.1312, through the Proteox's LAN), and so does setting (round 3, 2026-11-30: part T of
+[lab_test_plan_round3.md](lab_test_plan_round3.md); the read-back was made patient after it). Section 3 is still
+a plan.
 Setting it up on the lab PC: [lab_pc_environment.md](lab_pc_environment.md).
 
 ## The goal

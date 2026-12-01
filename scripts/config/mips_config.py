@@ -17,7 +17,7 @@ RATED_FIELD_Z = 8.0   # T
 
 class MiPSConfig(BaseModel):
 
-    # NOTE: the driver actually uses T/s, so this needs to be converted. However, the MiPS itself uses T/min, so this is the more user-friendly unit to use in the config.
+    # In T/min, as on the iPS's own display; core/setup_mips.py converts it to the driver's T/s.
     ramp_rate: float = Field(default=0.1, gt=0.0)   # T/min
 
     # Max allowable |field| per axis (T). Normally these limits should not be changed.

@@ -258,7 +258,7 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
 #     DC bias from an auxout (wirings "aux_dc_external" and "aux_dc_add")
 # ======================================================================
 
-SIGOUT_ADD_LIMIT = 10.0   # V, largest |DC + AC| the sigout can produce with 'add' on (CHECK ON HARDWARE)
+SIGOUT_ADD_LIMIT = 10.0   # V, largest |DC + AC| allowed at the sigout with 'add' on (~12 V measured: kept conservative)
 
 
 def make_aux_bias_parameter(mfli, aux_index: int, increment: float, pause_time: float,
@@ -354,7 +354,7 @@ class MFLIReadout:
     Reads demodulator 0 once and returns every derived quantity from that same sample,
     so all the values in a row of the dataset belong to the same moment in time.
 
-    Usage in a measurement script:
+    Usage (engine/acquire.py's Demod does this):
         readout = MFLIReadout(mfli, config.mfli, wiring.amp_sensitivity)
         readout.register(meas, setpoints=(V_g,))
         ...

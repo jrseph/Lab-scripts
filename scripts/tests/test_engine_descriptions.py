@@ -5,8 +5,8 @@ Run from the scripts folder:      python tests/test_engine_descriptions.py
 (pytest also finds these tests, if it is installed.)
 
 These check that a description with a mistake in it is refused with a message that says what to do,
-before any instrument is involved. That the engine RUNS a sweep exactly as the older scripts do is
-checked separately, against a simulated lock-in.
+before any instrument is involved. That the engine RUNS a sweep exactly as the original scripts did is
+checked separately (tests/test_engine_matches_old_scripts.py).
 """
 
 import os

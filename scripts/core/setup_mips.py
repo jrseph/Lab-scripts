@@ -6,10 +6,9 @@ def apply_mips_config(station, config: UserConfig) -> None:
     Safely pushes configuration settings from the Pydantic model
     to the MiPS hardware using the QCoDeS Mercury iPS driver.
 
-    NOTE for future users: the QCoDeS iPS driver in this environment has been edited by hand to accept
-    a serial (USB) connection and a magnet with only a Z axis. Updating qcodes removes those edits.
-    See the comment above the `mips` entry in config/station_config.yaml for what was changed and why.
-    The iPS is expected to move under Proteox (oi.DECS) control eventually, replacing this driver.
+    NOTE for future users: the QCoDeS iPS driver in this environment has been edited by hand (a magnet
+    with only a Z axis; no pulse-tube temperatures). Updating qcodes removes those edits: see
+    docs/lab_pc_environment.md.
     """
     # Make sure the MiPS is actually connected
     if "mips" not in station.components:
@@ -30,8 +29,6 @@ def apply_mips_config(station, config: UserConfig) -> None:
     new_ramp_rate = grpz.field_ramp_rate()
     logging.debug(f"New MiPS ramp rate: {new_ramp_rate*60:.3f} T/min")
 
-    # Later on, when magnet <--> fridge communication is fixed, we can add parameters such as pt1_temp etc
-    
     # Set maximum field limits (if applicable)
     # # # # max_field: Callable = lambda x, y, z: np.isclose(x, 0) and np.isclose(y, 0) and (-8.0 <= z <= +8.0)  # T
     x_lim = config.mips.max_field_x

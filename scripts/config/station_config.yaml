@@ -11,23 +11,11 @@ instruments:
   # ASRL3::INSTR). Port 7020 is the iPS's socket port.
   #
   # !! This uses a LOCALLY MODIFIED copy of the QCoDeS driver (site-packages/qcodes/instrument_drivers/
-  #    oxford/MercuryiPS_VISA.py, edited July 2026). Three edits (docs/lab_pc_environment.md has the details):
-  #      1. The check that only allows a TCP/IP socket address ("...::7020::SOCKET") is commented out.
-  #         It was needed for the old serial address; with the Ethernet address below it no longer is.
-  #      2. The creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except, because
-  #         only GRPZ exists on this magnet. STILL NEEDED.
-  #      3. The PT temperature parameters (pt1_temp, pt2_temp) are commented out: this iPS answers N/A
-  #         for them, and every snapshot warns. NEEDED (for clean logs). magnet_temp works: keep it.
-  #    Updating qcodes, or creating a new conda environment, REPLACES that file and silently removes
-  #    the edits: the iPS will then fail to connect (no GRPX / GRPY). Re-apply edits 2 and 3 by hand.
-  #    (The lab PC's driver is older than the current QCoDeS one: it has no heater_switch parameter.
-  #    The switch-heater check works around that, so there is no need to update qcodes for it.)
-  #
-  # This is temporary: the iPS should eventually be controlled through the Proteox (oi.DECS) once its
-  # software is updated, and this direct connection will no longer be needed.
+  #    oxford/MercuryiPS_VISA.py): only GRPZ exists on this magnet, and it answers N/A for the pulse-tube
+  #    temperatures. Updating qcodes, or a new conda environment, REPLACES that file and removes the edits:
+  #    the iPS then fails to connect. What the edits are and how to re-apply them: docs/lab_pc_environment.md.
   # Field limits are NOT set here: they come from config/mips_config.py (hard ceiling 8 T) and are
   # enforced by measurements/instrument_helpers/mips.py.
-  # ---------------------------------------------------------------------------------------------
   # ---------------------------------------------------------------------------------------------
   # Tektronix AWG5204 (4 channels), on Ethernet (2026-11; was USB0::0x0699::0x0503::B051276::INSTR).
   # Uses the PROJECT class instruments/awg5204.py, which works with the unmodified QCoDeS driver
@@ -42,15 +30,16 @@ instruments:
       wfmx_folder: "\\Users\\tek_local_admin\\Documents\\WFMX_files"
       timeout: 30    # s per command (QCoDeS default 10): the AWG can be slow just after a mode switch
   # ---------------------------------------------------------------------------------------------
-  # Proteox dilution fridge (oi.DECS), READ-ONLY for now: the mixing chamber temperature. Uses the PROJECT class
-  # instruments/proteox.py, through decs_visa: a small server from Oxford Instruments that runs on THIS PC, in a
-  # Python environment of its own, and that this class starts when needed and stops at the end. Setting it up:
-  # docs/lab_pc_environment.md. Try it with:  python proteox_check.py
+  # Proteox dilution fridge (oi.DECS): reads the mixing chamber temperature, and sets its setpoint or heater
+  # power. Uses the PROJECT class instruments/proteox.py, through decs_visa: a small server from Oxford
+  # Instruments that runs on THIS PC, and that this class starts when needed and stops at the end. Setting it
+  # up: docs/lab_pc_environment.md. Try it with:  python proteox_check.py  (read-only)
   #   decs_visa_folder   the src folder of the decs_visa repository (with decs_visa.py and its .env)
   #   port               decs_visa's SERVER_PORT (its .env); 33576 unless changed there
   #   python             ONLY if decs_visa runs in an environment of its own: that environment's python.exe.
   #                      Left out, decs_visa runs in this one (it needs autobahn 24.4.2 and python-dotenv here).
-  # main.py connects it (core/fridge.py) when a measurement acquires Temperature(...), or when read_fridge = True.
+  # main.py connects it (core/fridge.py) when a measurement acquires Temperature(...) or sets T_mc or P_mc, or
+  # when read_fridge = True.
   # ---------------------------------------------------------------------------------------------
   proteox:
     type: instruments.proteox.Proteox
@@ -58,7 +47,7 @@ instruments:
       decs_visa_folder: 'C:\Users\<lab user>\Documents\decs_visa\src'          # SET on the lab PC
       port: 33576
   mips:
-    type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS  # MAY BE --> qcodes.instrument_drivers.oxford.MercuryiPS_VISA.OxfordMercuryiPS
+    type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS
     init:
       name: mips
       address: "TCPIP0::169.254.204.50::7020::SOCKET"   # was "ASRL3::INSTR" (USB/serial)

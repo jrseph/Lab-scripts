@@ -2,8 +2,9 @@
 
 Status (2026-11-23): **build steps 1 to 3 are built**, with events (`scripts/engine/acquire.py`,
 `scripts/engine/sweep.py`, `scripts/core/fridge.py`; tested offline: `tests/test_acquisitions.py`, and the
-default is still identical to the original scripts: `tests/test_engine_matches_old_scripts.py`). Not yet tried in
-the lab: [lab_test_plan_round3.md](lab_test_plan_round3.md). How to use it: [running_measurements.md](running_measurements.md).
+default is still identical to the original scripts: `tests/test_engine_matches_old_scripts.py`). Tried in the
+lab in round 3 (2026-11-30, part R of [lab_test_plan_round3.md](lab_test_plan_round3.md)). How to use it:
+[running_measurements.md](running_measurements.md).
 Where the build differs from the plan below, it says so ("Built:"). This completes block 2 of
 [design.md](design.md) ("Acquisition: anything that returns data"), planned from the start. The time-resolved
 plan ([design_time_resolved.md](design_time_resolved.md)) and the Proteox plan ([design_proteox.md](design_proteox.md))

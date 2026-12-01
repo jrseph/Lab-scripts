@@ -1,7 +1,7 @@
 """
 The MFLI outputs for one measurement, set up from the wiring in main.py.
 
-Measurement scripts use this instead of choosing outputs themselves:
+The engine (engine/sweep.py) uses this instead of choosing outputs itself:
 
     outputs = MFLIOutputs(mfli, wiring, config.mfli, voltage_steps, device_limits)
     V_sd, V_g = outputs.V_sd, outputs.V_g          # QCoDeS parameters, whichever outputs play these roles
@@ -14,7 +14,7 @@ Measurement scripts use this instead of choosing outputs themselves:
         run_cleanup(outputs.safe_exit_steps(end_gate_value))   # bias to 0 -> off -> gate to end
 
 So a new wiring arrangement (or, later, a different instrument as the gate) needs no change to the
-measurement scripts.
+engine.
 
 Where the DC bias comes from (wiring.V_sd.kind):
   "sigout"   the sigout's DC offset, together with the AC (wiring "standard")

@@ -12,7 +12,7 @@ Step sizes come from the wiring last confirmed on this PC (see config/wiring_sta
 no record, small cautious steps are used. The AWG is checked if config/station_config.yaml has one; if it
 doesn't answer, you are told, and its outputs must be checked by hand.
 
-Run from this folder, in the Anaconda Prompt with qcodes-plottr-env active:
+Run from this folder, in the Anaconda Prompt with the measurement environment (qcodes-2026) active:
     python make_safe.py
 """
 
