@@ -5,7 +5,6 @@ from config/station_config.yaml. Each is protected against a lost connection (co
 
 import os
 import logging
-import qcodes as qc
 from qcodes.station import Station
 
 from core.reconnect import protect

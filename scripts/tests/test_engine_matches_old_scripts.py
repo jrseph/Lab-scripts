@@ -40,9 +40,6 @@ logging.basicConfig(level=logging.CRITICAL)
 import qcodes as qc  # noqa: E402
 from qcodes.dataset import initialise_or_create_database_at, load_or_create_experiment, load_by_id  # noqa: E402
 
-from config.mfli_config import MFLIConfig  # noqa: E402
-from config.mips_config import MiPSConfig  # noqa: E402
-from config.user_config import UserConfig  # noqa: E402
 from config.wiring import resolve_wiring  # noqa: E402
 from core.utils import lin  # noqa: E402
 import engine.sweep as eng  # noqa: E402
@@ -51,23 +48,13 @@ import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
 from fake_mfli import FakeMFLI, check_rules  # noqa: E402
 from fake_mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
+from helpers import LIMITS, STEPS, NoSleep, fixed_config, no_waiting  # noqa: E402
 
 
 # ---------------------------------------------------------------- no real waiting, no progress bars
 
-class NoSleep:
-    """Replaces time.sleep: adds up the waits instead (they are compared too)."""
-    total = 0.0
-
-    @staticmethod
-    def sleep(dt):
-        NoSleep.total += dt
-
-
-for module in (mfli_mod, eng):
-    module.time = NoSleep
+no_waiting(mfli_mod, eng)       # the waits are added up in NoSleep.total instead (they are compared too)
 mips_mod.time = clock
-eng.tqdm = lambda iterable, **kwargs: iterable
 
 with open(os.path.join(HERE, "recordings", "original_scripts.json"), encoding="utf-8") as _f:
     RECORDED = json.load(_f)["recordings"]      # "<test>: <scenario>" -> what the original script did
@@ -78,26 +65,15 @@ builtins.input = lambda prompt="": (_answers.pop(0) if _answers else "a")
 initialise_or_create_database_at(os.path.join(tempfile.mkdtemp(), "engine_vs_old.db"))
 EXP = load_or_create_experiment("engine_vs_old", sample_name="simulated")
 
-STEPS = {"gate_increment": 0.05, "gate_pause": 0.0, "bias_increment": 1e-3, "bias_pause": 0.0}
-LIMITS = {"V_g": (-6, 6)}
 W_STD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)
 W_EXT = resolve_wiring({"V_sd": "aux2", "V_ac": "sigout", "V_g": "aux3"}, {"sigout": 1e5, "aux2": 1}, 1e-7)
 W_ADD = resolve_wiring({"V_sd": "aux2+add", "V_ac": "sigout", "V_g": "aux3"}, {"sigout": 1000}, 1e-7)
 
 # Differences made on purpose: metadata the engine adds, and old metadata names it renamed
 ALLOWED = {"added": {"V_g_hysteretic", "V_sd_hysteretic", "V_sd_zigzag", "V_g_zigzag"},
-           "renamed": {"gate_hysteretic": "V_g_hysteretic", "field_hysteretic": "field_z_hysteretic"}}
-
-
-def fixed_config(freq: float) -> UserConfig:
-    """The same lock-in and magnet settings every time."""
-    mfli = MFLIConfig.get_defaults()
-    mfli.oscillator.frequency = freq
-    mfli.sigout.amplitude_device = 30e-6     # V at the device
-    mfli.sigout.range = 10.0                 # V
-    mfli.demod.filter_time_constant = 0.01
-    mfli.demod.filter_settling_tc_multiple = 1.0
-    return UserConfig(mfli=mfli, mips=MiPSConfig.get_defaults())
+           "renamed": {"gate_hysteretic": "V_g_hysteretic", "field_hysteretic": "field_z_hysteretic"},
+           # settings removed from the saved instrument settings since the recording: (metadata key, section, name)
+           "removed settings": [("config_mfli", "sigout", "add")]}   # SigoutConfig.add: unused, removed 2026-12-01
 
 
 def simulated_mfli(cfg, wiring):
@@ -153,6 +129,11 @@ def differences(old: dict, new: dict, name_may_differ: bool = False) -> list[str
         old["metadata"] = {ALLOWED["renamed"].get(k, k): v for k, v in old["metadata"].items()}
         new["metadata"] = {k: v for k, v in new["metadata"].items()
                            if not (k in ALLOWED["added"] and k not in old["metadata"])}
+        for key, section, name in ALLOWED["removed settings"]:     # compared as settings, not as JSON text
+            if key in old["metadata"] and key in new["metadata"]:
+                recorded = json.loads(old["metadata"][key])
+                recorded.get(section, {}).pop(name, None)
+                old["metadata"][key], new["metadata"][key] = recorded, json.loads(new["metadata"][key])
     if name_may_differ:
         new["name"] = old.get("name")
     found = [key for key in sorted(set(old) | set(new)) if old.get(key) != new.get(key)]

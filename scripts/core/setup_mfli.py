@@ -1,5 +1,4 @@
 import logging
-import numpy as np
 from config.user_config import UserConfig
 from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, take_manual_control
 

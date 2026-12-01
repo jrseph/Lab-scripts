@@ -24,7 +24,6 @@ class SigoutConfig(BaseModel):
     # V PEAK (Vpk, not RMS), AC excitation amplitude AT THE DEVICE (after the divider). The MFLI is sent amplitude_device * divider.
     # (main.py's lockin calls it "amplitude"; config/settings.py maps it here.)
     amplitude_device: float = Field(ge=0.0)
-    add: bool = False
     diff: bool = False
     imp50: bool = False
     range: float = 1.0

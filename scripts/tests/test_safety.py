@@ -16,8 +16,6 @@ The rules checked:
 
 import signal
 
-import numpy as np
-
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import STEPS, LIMITS, fixed_config, no_waiting, run_tests, temporary_experiment
 

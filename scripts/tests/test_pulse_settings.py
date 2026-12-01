@@ -15,13 +15,10 @@ Checked:
 (The engine sweeping them: tests/test_pulse_engine.py.)
 """
 
-import numpy as np
-
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, fixed_config, refused, run_tests
 
 from config.settings import resolve_settings  # noqa: E402
-from config.user_config import UserConfig  # noqa: E402
 from config.wiring import resolve_wiring  # noqa: E402
 from core.utils import lin  # noqa: E402
 from engine.confirmation import confirmation_text  # noqa: E402

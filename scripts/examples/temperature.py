@@ -18,7 +18,7 @@ then `python proteox_check.py`, then (once) `python proteox_set_check.py`.
 """
 
 from core.utils import lin
-from engine.acquire import Demod, Temperature
+from engine.acquire import Temperature
 from engine.sweep import Axis, Sweep
 
 # An IV at 100 mK: the setpoint first (the bias stays off while it settles), then the sweep; the heater off at

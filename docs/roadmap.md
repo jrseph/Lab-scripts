@@ -45,6 +45,8 @@ features in more detail; this page only lists them.
   the Proteox on its own network (see [hardware_notes.md](hardware_notes.md)).
 - **Temperature as a condition** (`condition=`: wait for the fridge without setting it):
   [design_proteox.md](design_proteox.md).
+- **Other Proteox temperatures** (e.g. the still, the cold plate, the pulse-tube stages), not just the mixing
+  chamber: in the metadata and as `Temperature(...)` acquisitions. Needs the decs_visa commands for them.
 - **`T_mc` / `P_mc` as events** on a time axis (`At(...)`; only `V_sd` and `V_g` today).
 - **Time-resolved acquisition** (single-shot readout; covers MFLI DAQ streaming):
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.

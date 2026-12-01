@@ -19,14 +19,23 @@ At the end every output is switched off and the AWG stopped, however the script 
 
 import argparse
 import logging
+import os
 import sys
 
 import numpy as np
+import yaml
 
 from instruments.awg5204 import AWG5204, SAMPLE_RATE, upload_waveform
 
-DEFAULT_ADDRESS = "TCPIP0::169.254.193.91::inst0::INSTR"   # Ethernet (was USB0::0x0699::0x0503::B051276::INSTR)
 FREQUENCY = 10e3     # Hz: 250,000 samples at 2.5 GSa/s
+
+
+def station_address():
+    """The AWG's address in config/station_config.yaml (the one main.py uses), or None if it has no "awg" entry."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config", "station_config.yaml")
+    with open(path, encoding="utf-8") as f:
+        entry = (yaml.safe_load(f).get("instruments") or {}).get("awg") or {}
+    return (entry.get("init") or {}).get("address")
 
 
 def square(low, high, samples):
@@ -50,11 +59,15 @@ def show(awg, channel, wave, marker, label, expect, amplitude=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--address", default=DEFAULT_ADDRESS)
+    parser.add_argument("--address", default=None, help="default: the awg entry in config/station_config.yaml")
     parser.add_argument("--channel", type=int, default=1, choices=[1, 2, 3, 4])
     parser.add_argument("--big", action="store_true", help="also time a 10-million-sample upload")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
+    args.address = args.address or station_address()
+    if not args.address:
+        print("No AWG address: config/station_config.yaml has no awg entry. Give one with --address.")
+        return 1
 
     print(f"AWG check, channel {args.channel}. The AWG must be connected to a SCOPE, NOT to the fridge.")
     if input("Type yes to continue: ").strip().lower() != "yes":
