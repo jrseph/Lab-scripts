@@ -90,6 +90,7 @@ queue = [
 # =======================
 # Runs everything above: checks, connects, confirms, runs the queue (engine/run.py).
 # python main.py --simulate: the same on simulated instruments, into a database of its own (simulated/lab.py).
+# python main.py --check: only check the queue and show what would run; nothing is connected (engine/check.py).
 
 if __name__ == "__main__":
     from engine.run import run_main

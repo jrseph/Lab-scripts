@@ -76,7 +76,8 @@ a running queue: stop the queue first (Ctrl+C in its window).
 The lock frees itself however the program ends, even if its window is closed or the PC loses power. A program
 that didn't end normally is reported by the next one: "outputs may have been left live", check them with
 make_safe.py. (Programs outside this code, e.g. LabOne or the DECS GUI, can't be locked out.) A simulated run
-(`--simulate`) has a lock of its own and never blocks a real one.
+(`--simulate`) has a lock of its own and never blocks a real one; `python main.py --check` connects nothing and
+takes no lock, so a queue can be checked while another runs.
 
 ## Limits to set for your device
 

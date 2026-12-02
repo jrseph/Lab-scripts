@@ -17,13 +17,15 @@ MAGNET_REMINDER = ("MAGNET: make sure it is in a safe state. If it is to be ramp
 
 def confirmation_text(*, wiring, magnet, names: list[str], settings: list, reports: list,
                       unattended: bool = False, unattended_answers: dict | None = None,
-                      fridge: str | None = None) -> str:
-    """fridge: one line about the Proteox (connected, its temperature; or why not), or None to leave it out."""
+                      fridge: str | None = None, title: str = "READY TO START", extra: list | None = None) -> str:
+    """fridge: one line about the Proteox (connected, its temperature; or why not), or None to leave it out.
+    title, extra: for  python main.py --check  (engine/check.py): its own title, and lines after the wiring's."""
     uses_magnet = any("mips" in report.instruments for report in reports)
     first = settings[0].values if settings else {}
     setup = ", ".join(f"{name} {first[name]!r}" for name in SETUP if name in first)
-    lines = ["", "=" * 30 + " READY TO START " + "=" * 30,
+    lines = ["", "=" * 30 + f" {title} " + "=" * 30,
              f"  Wiring: {wiring.describe()}",
+             *(extra or []),
              f"  Lock-in inputs and outputs (first measurement; later changes are listed in the table): {setup}"]
     if uses_magnet and magnet is not None:
         lines.append(f"  Magnet: ramp rate {magnet.ramp_rate:g} T/min, limit +/-{magnet.max_field_z:g} T")

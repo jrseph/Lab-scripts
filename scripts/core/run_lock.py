@@ -23,12 +23,14 @@ import datetime
 import functools
 import logging
 import os
+import time
 from contextlib import contextmanager
 from typing import Optional
 
 from config.wiring_state import state_folder
 
 LOCK_FILE = "instruments_in_use.lock"
+TRIES, TRY_FOR_S = 20, 1.0      # held(): tries before refusing, over this many seconds (see there)
 _LOCKED_BYTE = 1 << 20          # the byte locked, past the text (a locked byte can't be read on Windows; the text can)
 
 
@@ -98,7 +100,13 @@ class RunLock:
 def held(program: str, operator: str = ""):
     """Hold the lock while inside (see the module docstring). RunInProgress, with who holds it, if another does."""
     fd = _open()
-    if not _try_lock(fd):
+    # holder() (e.g. the panel, every few seconds) takes the lock for an instant to see whether it is free: try again
+    # for up to TRY_FOR_S before refusing, so a program starting at that instant isn't refused because of it
+    for attempt in range(TRIES):
+        if _try_lock(fd):
+            break
+        time.sleep(TRY_FOR_S / TRIES)
+    else:
         info = _read(fd)
         os.close(fd)
         raise RunInProgress(f"Another program is using the instruments: {_who(info)}. Only one may at a time: wait "

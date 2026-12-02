@@ -14,26 +14,29 @@ The run holds core/run_lock.py's lock throughout: one program at a time uses the
     python main.py --simulate                the same, on simulated instruments, into a database of its own
     python main.py --simulate --real-time    the same, with every wait kept (the default skips them)
 (simulated/lab.py: what is simulated, and how it is kept apart from the real lab.)
+    python main.py --check                   only step 1, and what would run (engine/check.py): nothing is
+                                             connected, no lock is taken, no log is written
+    python main.py --check --json FILE       the same, also written as data to FILE (the panel's Plan tab)
 """
 
 import argparse
 import logging
+import os
+import sys
 
 from qcodes.dataset import initialise_or_create_database_at, load_or_create_experiment
 
-from config.settings import magnet_settings, resolve_settings
 from config.user_config import UserConfig
-from config.wiring import resolve_wiring
 from core import ask, run_lock
 from core.fridge import connect_fridge
 from core.logs import setup_logging
 from core.reconnect import Reconnector
 from core.safety import UserAbort
 from core.setup_station import initialise_station
+from engine.check import check_data, check_queue, check_text, error_data, write_json
 from engine.confirmation import ask_to_start, confirmation_text
 from engine.preflight import format_preflight, preflight_queue
 from engine.queue import run_queue
-from engine.sweep import acquire_in_every
 
 
 def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, sample_name, extra_metadata,
@@ -43,7 +46,16 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
     """Check, connect, confirm and run `queue`, with the settings from main.py and my_setup/. Returns main.py's exit
     code. command_line: what was typed after  python main.py  (e.g. ["--simulate"]; None: nothing)."""
     settings = dict(locals())                       # every setting above, by name
+    typed = sys.argv[1:] if os.path.basename(sys.argv[0] or "") == "main.py" else []
+    if command_line is None and typed:
+        # An older main.py whose last line doesn't pass on what was typed: --check or --simulate would be ignored,
+        # and a real run would start
+        print(f"\nYou typed python main.py {' '.join(typed)}, but this main.py doesn't pass that on: its last line needs "
+              f"command_line=sys.argv[1:] (as in the repository's main.py). Nothing has been run.")
+        return 1
     options = parse_command_line(settings.pop("command_line"))
+    if options.check:                               # only the check: no lock, no database, no log, nothing connected
+        return _check_only(options.json, **settings)
     # One program at a time uses the instruments (core/run_lock.py): held for the whole run. A simulated run holds
     # the simulated lab's own lock (its folder is the state folder while inside SimulatedLab).
     program = "python main.py" + (" --simulate" if options.simulate else "")
@@ -69,10 +81,41 @@ def parse_command_line(command_line) -> argparse.Namespace:
                         help="run on simulated instruments (no hardware), into a database of its own")
     parser.add_argument("--real-time", action="store_true",
                         help="with --simulate: keep every wait, as in the lab (by default they are skipped)")
+    parser.add_argument("--check", action="store_true",
+                        help="only check the queue and show what would run; nothing is connected (works while "
+                             "another program uses the instruments)")
+    parser.add_argument("--json", metavar="FILE", help="with --check: also write the check as data to FILE (the "
+                                                       "panel's Plan tab reads it)")
     options = parser.parse_args(list(command_line or []))
     if options.real_time and not options.simulate:
         parser.error("--real-time only goes with --simulate")
+    if options.json and not options.check:
+        parser.error("--json only goes with --check")
+    if options.check and options.simulate:
+        parser.error("--check only checks the queue (nothing is run or connected): leave out --simulate")
     return options
+
+
+def _check_only(json_path, *, queue, acquire_always, wiring, dividers, amp_sensitivity, lockin, lockin_presets,
+                magnet_setup, unattended, unattended_answers, voltage_steps, device_limits, pulses, awg_lines,
+                temperature_settle, **unused) -> int:
+    """python main.py --check: print the check (engine/check.py); with json_path, also write it as data. Exit code 0
+    if nothing stops the queue, 1 otherwise."""
+    try:
+        checked = check_queue(queue=queue, acquire_always=acquire_always, wiring=wiring, dividers=dividers,
+                              amp_sensitivity=amp_sensitivity, lockin=lockin, lockin_presets=lockin_presets,
+                              magnet_setup=magnet_setup, unattended_answers=unattended_answers,
+                              voltage_steps=voltage_steps, device_limits=device_limits, pulses=pulses,
+                              awg_lines=awg_lines, temperature_settle=temperature_settle)
+    except ValueError as e:
+        print(f"\n{e}")
+        write_json(json_path, error_data(str(e)))
+        return 1
+    if not checked.queue:
+        print("The queue is empty: add measurements to `queue` in main.py.")
+    print(check_text(checked, unattended=unattended, unattended_answers=unattended_answers))
+    write_json(json_path, check_data(checked, unattended=unattended, unattended_answers=unattended_answers))
+    return 0 if checked.ok else 1
 
 
 def _run(*, lab, lock, database_path, show_debug, keep_logs_days, experiment_name, sample_name, extra_metadata,
@@ -94,22 +137,20 @@ def _run(*, lab, lock, database_path, show_debug, keep_logs_days, experiment_nam
         logging.info("The queue is empty: add measurements to `queue` in main.py.")
         return 0
 
-    # 1. Everything written in main.py and my_setup/ is checked BEFORE any instrument is connected
+    # 1. Everything written in main.py and my_setup/ is checked BEFORE any instrument is connected (engine/check.py:
+    #    the same check as python main.py --check)
     try:
-        queue = acquire_in_every(queue, acquire_always)
-        active_wiring = resolve_wiring(wiring, dividers, amp_sensitivity)
-        settings = resolve_settings([sweep.lockin for sweep in queue], lockin=lockin,
-                                    lockin_presets=lockin_presets)
-        magnet = magnet_settings(magnet_setup)
-        ask.check_answers(unattended_answers)
+        checked = check_queue(queue=queue, acquire_always=acquire_always, wiring=wiring, dividers=dividers,
+                              amp_sensitivity=amp_sensitivity, lockin=lockin, lockin_presets=lockin_presets,
+                              magnet_setup=magnet_setup, unattended_answers=unattended_answers,
+                              voltage_steps=voltage_steps, device_limits=device_limits, pulses=pulses,
+                              awg_lines=awg_lines, temperature_settle=temperature_settle)
     except ValueError as e:
         logging.error(str(e))
         return 1
-    configs = [UserConfig(mfli=s.config, mips=magnet) for s in settings]
-    reports = preflight_queue(queue, wiring=active_wiring, config=configs, voltage_steps=voltage_steps,
-                              device_limits=device_limits, pulses=pulses, awg_lines=awg_lines,
-                              temperature_settle=temperature_settle)
-    if not all(report.ok for report in reports):
+    queue, active_wiring, settings, magnet = checked.queue, checked.wiring, checked.settings, checked.magnet
+    configs, reports = checked.configs, checked.reports
+    if not checked.ok:
         print("\n" + format_preflight(reports))
         return 1
 

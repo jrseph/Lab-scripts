@@ -19,7 +19,7 @@ instrument moves and returning the instruments to a safe state however a run end
 3. Check the confirmation screen, then press Enter to start (or type `q` to quit).
 
 To try a queue without any instrument: `python main.py --simulate` (simulated instruments, a database of its
-own; [docs/running_measurements.md](docs/running_measurements.md)).
+own; [docs/running_measurements.md](docs/running_measurements.md)). To only check it: `python main.py --check`.
 
 `scripts/config/station_config.yaml` holds each instrument's address; it should only need changing rarely.
 Setting up an environment (on a new PC, or a new one on the lab PC): [docs/lab_pc_environment.md](docs/lab_pc_environment.md)

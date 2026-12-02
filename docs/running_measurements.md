@@ -345,6 +345,7 @@ a new queue or setting, or to learn the code away from the fridge.
 
 | Command | What it does |
 |---|---|
+| `python main.py --check` | only check the queue, and show what would run (the confirmation screen, with whether the wiring matches the one confirmed on this PC): nothing is connected, no log is written, and it works while another program uses the instruments. Durations assume the gate and field start at 0 |
 | `python main.py --simulate` | the queue on simulated instruments (above) |
 | `python make_safe.py` | every MFLI output safely to 0 V and the AWG outputs off (bias first, then the AWG, then the gates), e.g. before re-cabling. See [safety.md](safety.md) |
 | `python preview_pulse.py square` | see a pulse from my_setup/pulses.py before using it (offline). See [pulses.md](pulses.md) |

@@ -111,6 +111,28 @@ def test_another_process_blocks_everything_until_it_ends_even_by_a_crash():
         assert lock.unfinished is None, "a normal end is not reported"
 
 
+def test_a_program_only_looking_never_makes_one_starting_refuse():
+    """holder() (the panel, every few seconds) takes the lock for an instant: a program starting at that instant
+    must still start (it tries again before refusing)."""
+    import threading
+    looking, stop = [0], threading.Event()
+
+    def look():
+        while not stop.is_set():
+            holder()
+            looking[0] += 1
+    thread = threading.Thread(target=look, daemon=True)
+    thread.start()
+    try:
+        for _ in range(200):
+            with held("python main.py"):
+                pass
+    finally:
+        stop.set()
+        thread.join(timeout=10)
+    assert looking[0] > 200, f"holder() looked only {looking[0]} times: not a real test of the race"
+
+
 def test_every_tool_that_uses_the_instruments_holds_the_lock():
     for name in TOOLS:
         module = importlib.import_module(name)

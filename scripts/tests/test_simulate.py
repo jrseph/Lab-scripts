@@ -95,7 +95,8 @@ GATE_AC = Sweep(name="gate_ac", axes=[Axis(control="V_g", values=[0.4, 0.5, 0.6]
 
 def test_every_module_that_waits_is_made_fast():
     """(First, so a module left out fails here at once, rather than making the runs below wait in real time.)"""
-    not_used = {"instruments.proteox": "the real fridge: replaced by the simulated one"}
+    not_used = {"instruments.proteox": "the real fridge: replaced by the simulated one",
+                "core.run_lock": "a wait of at most a second before refusing, at the start: nothing to simulate"}
     waiting = set()
     for path in glob.glob(os.path.join(SCRIPTS, "**", "*.py"), recursive=True):
         relative = os.path.relpath(path, SCRIPTS)
