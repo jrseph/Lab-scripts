@@ -210,6 +210,8 @@ Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1
 
 ## Lock-in settings per measurement
 
+The starting settings (`lockin`) and the presets (`lockin_presets`) are in `scripts/my_setup/lockin.py`.
+
 | Written in the Sweep | Settings used |
 |---|---|
 | (nothing) | the same as the measurement before |

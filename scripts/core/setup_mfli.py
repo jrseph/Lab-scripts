@@ -53,11 +53,11 @@ def apply_input_float(mfli, want_float: bool, bias_aux_index: int | None = None)
     if sigout.on() and abs(sigout.offset()) > BIAS_ZERO_TOL:
         raise RuntimeError(f"Not changing the signal inputs to {wanted} while the bias output is ON with a DC offset "
                            f"of {sigout.offset():.6g} V at the sigout. Ramp the bias to 0 first, or set "
-                           f"\"float_inputs\" in main.py's lockin to match the instrument's current state.")
+                           f"\"float_inputs\" in my_setup/lockin.py to match the instrument's current state.")
     if bias_aux_index is not None and abs(mfli.auxouts[bias_aux_index].offset()) > BIAS_ZERO_TOL:
         raise RuntimeError(f"Not changing the signal inputs to {wanted} while the DC bias output aux{bias_aux_index} "
                            f"is at {mfli.auxouts[bias_aux_index].offset():.6g} V. Ramp the bias to 0 first (e.g. "
-                           f"make_safe.py), or set \"float_inputs\" in main.py's lockin to match the instrument's "
+                           f"make_safe.py), or set \"float_inputs\" in my_setup/lockin.py to match the instrument's "
                            f"current state.")
 
     if want_float:

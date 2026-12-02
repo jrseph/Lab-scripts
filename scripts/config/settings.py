@@ -1,10 +1,11 @@
 """
-Instrument settings written in main.py (no prompts), and how each queued measurement gets its own.
+Instrument settings as written (no prompts), and how each queued measurement gets its own.
 
-In main.py:
+In my_setup/lockin.py:
     lockin         = {...}   EVERY lock-in setting, as the first measurement uses them
                              (excitation and filter: LOCKIN below; inputs, outputs, grounding: SETUP below)
     lockin_presets = {"current": {...}, "dIdV": {...}}   named groups of changes
+In main.py:
     magnet_setup   = {"ramp_rate": 0.1, "max_field": 8.0}
 
 Each measurement in the queue may say (Sweep(..., lockin=...)):
@@ -31,7 +32,7 @@ from pydantic import ValidationError
 from config.mfli_config import MFLIConfig
 from config.mips_config import MiPSConfig
 
-# name in main.py -> (section of MFLIConfig, field), with the unit / meaning
+# name in `lockin` -> (section of MFLIConfig, field), with the unit / meaning
 LOCKIN = {
     "frequency":     ("oscillator", "frequency"),                  # Hz; 0 = DC
     "amplitude":     ("sigout", "amplitude_device"),               # V peak AT THE DEVICE
@@ -77,7 +78,7 @@ def _check_names(where: str, given: dict, allowed, required=()) -> None:
 
 
 def mfli_settings(flat: dict, where: str = "lock-in settings") -> MFLIConfig:
-    """The lock-in settings by their main.py names -> an MFLIConfig (checked, with readable errors)."""
+    """The lock-in settings by their names in `lockin` -> an MFLIConfig (checked, with readable errors)."""
     data = {"oscillator": {}, "demod": {}, "sigout": {}, "sigin": {}, "currin": {}}
     for name, value in flat.items():
         section, key = ALL_NAMES[name]
@@ -103,7 +104,7 @@ def magnet_settings(magnet_setup: dict) -> MiPSConfig:
 
 @dataclass
 class Settings:
-    """One measurement's lock-in settings, worked out from main.py."""
+    """One measurement's lock-in settings, worked out from `lockin`, the presets and the queue."""
     values: dict                         # every setting, by its main.py name
     config: MFLIConfig
     changed: set = field(default_factory=set)    # names that differ from the measurement before (none for the first)

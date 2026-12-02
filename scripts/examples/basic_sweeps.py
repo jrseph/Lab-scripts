@@ -26,7 +26,7 @@ gate_trace = Sweep(name="gate_trace",
                    hold={"V_sd": 5e-6},
                    end={"V_g": 0.4})
 
-# A DC current measurement instead of the lock-in's dI/dV: the "current" preset (frequency 0) from main.py.
+# A DC current measurement instead of the lock-in's dI/dV: the "current" preset (frequency 0) from my_setup/lockin.py.
 gate_trace_current = Sweep(name="gate_trace_current",
                            axes=[Axis(control="V_g", values=lin(0.4, 0.6, 201))],
                            hold={"V_sd": 1e-3},

@@ -1,5 +1,5 @@
 """
-The lock-in's settings, as checked models. main.py writes them by their own names (config/settings.py maps those
+The lock-in's settings, as checked models. my_setup/lockin.py writes them by their own names (config/settings.py maps those
 onto these fields).
 """
 
@@ -22,7 +22,7 @@ class DemodConfig(BaseModel):
 
 class SigoutConfig(BaseModel):
     # V PEAK (Vpk, not RMS), AC excitation amplitude AT THE DEVICE (after the divider). The MFLI is sent amplitude_device * divider.
-    # (main.py's lockin calls it "amplitude"; config/settings.py maps it here.)
+    # (my_setup/lockin.py calls it "amplitude"; config/settings.py maps it here.)
     amplitude_device: float = Field(ge=0.0)
     diff: bool = False
     imp50: bool = False
