@@ -45,5 +45,5 @@ lockin = {
 
 lockin_presets = {
     "current": {"frequency": 0, "time_constant": 0.1, "order": 4, "settle": 10},     # DC current: 99% settled
-    "dIdV":    {"frequency": 229.0, "time_constant": 0.1, "order": 4, "settle": 10},  # lock-in dI/dV: 99% settled
+    "dIdV":    {"frequency": 223.0, "time_constant": 0.1, "order": 4, "settle": 10},  # lock-in dI/dV: 99% settled
 }

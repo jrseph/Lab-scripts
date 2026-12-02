@@ -19,7 +19,8 @@ instrument moves and returning the instruments to a safe state however a run end
 3. Check the confirmation screen, then press Enter to start (or type `q` to quit).
 
 To try a queue without any instrument: `python main.py --simulate` (simulated instruments, a database of its
-own; [docs/running_measurements.md](docs/running_measurements.md)). To only check it: `python main.py --check`.
+own; [docs/running_measurements.md](docs/running_measurements.md)). To only check it: `python main.py --check`,
+or keep `python panel.py` open beside your editor: it checks the queue again every time you save.
 
 `scripts/config/station_config.yaml` holds each instrument's address; it should only need changing rarely.
 Setting up an environment (on a new PC, or a new one on the lab PC): [docs/lab_pc_environment.md](docs/lab_pc_environment.md)
@@ -49,6 +50,7 @@ The details of each module are in its docstring (the text at the top of each `.p
 ```
 scripts/
     main.py               what to measure: the queue (run this file)
+    panel.py              the control panel (a window: the queue checked on every save)
     my_setup/             your settings: device.py (data, sample, wiring, limits, magnet, fridge),
                           lockin.py, pulses.py
     make_safe.py          every output safely to 0 V / off, e.g. before re-cabling
@@ -60,6 +62,7 @@ scripts/
     config/               the wiring model and presets, the settings, instrument addresses
     core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up, the fridge
     engine/               the sweep engine, what is acquired, the pre-flight check, the confirmation screen, the queue
+    gui/                  the control panel's window (Qt) and what it shows
     measurements/
       instrument_helpers/   the MFLI outputs and readout, the magnet, the fridge's temperature control, the
                             re-cabling check (used by the engine)

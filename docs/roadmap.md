@@ -13,6 +13,8 @@ features in more detail; this page only lists them.
   **Until then, on the lab PC, `python main.py --check` and `--simulate` are IGNORED by its old main.py: it starts
   a REAL run** (you'd see READY TO START: type q). (A main.py copied between 2026-12-02's commits refuses instead.)
   The panel's check is safe either way: it only reads main.py's settings (`gui/plan_check.py`).
+  **Also until then, the run lock doesn't protect anything on the lab PC:** its old main.py doesn't take the lock,
+  so make_safe.py is NOT refused during a queue started there, and the panel's banner doesn't show that run.
 
 - **Setting the mixing chamber with new values** (round 3, T1, T3, T4, T4b): the setpoint read-back was made
   patient after round 3. A long queue with `T_mc` as the outer axis (as run on 2026-12-01) also covers T4b.
@@ -79,7 +81,10 @@ features in more detail; this page only lists them.
   2b. ~~One program at a time~~ (a run lock, safety.md; done 2026-12-02), and main.py's `operator`.
   2c. ~~The check on its own~~: `python main.py --check` (and `--json FILE`, which the Plan tab reads; done
      2026-12-02; engine/check.py, the same check a real run does first).
-  3. **The panel's Plan and Pulses tabs** (no run needed): on every save of main.py or my_setup/, the check
+  3. **The panel's Plan and Pulses tabs** (no run needed). Done 2026-12-02: `python panel.py`, the Plan tab without
+     the timeline (the table, problems and warnings, summary and finish time, wiring, banner); to do: the user's
+     verdict on the look, the timeline, the Pulses tab (low priority while the lines are unattenuated).
+     On every save of main.py or my_setup/, the check
      (confirmation table, warnings, durations and finish time, the wiring and whether it matches the last
      confirmed, a timeline of every control through the queue) and each pulse as the gate sees it. While a run is
      going, a banner: this is NOT what it is running (see Run), and whether the files changed since it started.

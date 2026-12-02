@@ -22,11 +22,13 @@ from config.user_config import UserConfig
 from config.wiring import resolve_wiring
 from config.wiring_state import load_record, same_cabling
 from core import ask
+from engine.acquire import Demod, Temperature
 from engine.confirmation import confirmation_text
 from engine.preflight import preflight_queue
-from engine.sweep import acquire_in_every
+from engine.sweep import SHORT, TIME, UNITS, acquire_in_every
+from pulses.settings import setting_of, unit_of
 
-CHECK_VERSION = 1          # check_data's layout: raised whenever it changes, so a reader can tell
+CHECK_VERSION = 2          # check_data's layout: raised whenever it changes, so a reader can tell
 
 
 @dataclass
@@ -88,6 +90,33 @@ def _plain(value):
     return value.item() if hasattr(value, "item") else value
 
 
+def _axis_text(axis) -> str:
+    """What one axis sweeps, e.g. "V_g 0.4 to 0.6 V (101 values)", "t 0 to 600 s, every 2 s"."""
+    name = SHORT.get(axis.control, axis.control)
+    if axis.control == TIME:
+        return f"{name} 0 to {axis.points()[-1]:g} s, every {axis.every:g} s"
+    unit = UNITS.get(axis.control) or unit_of(setting_of(axis.control))
+    values = list(axis.values)
+    text = (f"{name} {values[0]:g} to {values[-1]:g} {unit} ({len(values)} values)" if len(values) > 1 else
+            f"{name} = {values[0]:g} {unit}")
+    return text + (", there and back" if axis.hysteretic else "") + (", zigzag" if axis.zigzag else "")
+
+
+def _acquires(sweep, lockin: dict) -> list[str]:
+    """What is saved at each point, e.g. ["lock-in: dI/dV, X, Y, R, phase", "T_mc (fridge)"]."""
+    found = []
+    for acquisition in sweep.acquisitions():
+        if isinstance(acquisition, Demod):
+            found.append(f"lock-in: {'I' if lockin['frequency'] == 0 else 'dI/dV'}, X, Y, R, phase")
+        elif isinstance(acquisition, Temperature):
+            found.append(f"{acquisition.reading} (fridge)")
+        else:
+            found.append(acquisition.describe())
+    if sweep.field_axis() is not None:
+        found.append("B as read back")
+    return found
+
+
 def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) -> dict:
     """The check as data (JSON-ready), from the same objects as check_text: what the panel's Plan tab shows."""
     measurements = []
@@ -96,7 +125,12 @@ def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) 
         values = s.values
         measurements.append({
             "number": number,
+            "title": sweep.name,
             "name": sweep.dataset_name(),
+            "sweeps": [_axis_text(axis) for axis in sweep.axes],                 # outer first
+            "holds": [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in sweep.hold.items()],
+            "events": [event.describe() for event in sorted(sweep.events, key=lambda e: e.time)],
+            "acquires": _acquires(sweep, values),
             "points": int(report.points),
             "seconds": None if report.total_seconds is None else float(report.total_seconds),
             "seconds_by": {name: float(seconds) for name, seconds in report.seconds.items()},
@@ -111,13 +145,21 @@ def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) 
             "warnings": list(report.warnings),
         })
     known = [m["seconds"] for m in measurements if m["seconds"] is not None]
+    wiring = checked.wiring
     return {
         "version": CHECK_VERSION,
         "checked_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "ok": checked.ok,
         "error": None,
-        "wiring": checked.wiring.describe(),
-        "wiring_record": wiring_record_text(checked.wiring),
+        "wiring": wiring.describe(),
+        "wiring_record": wiring_record_text(wiring),
+        "setup": {"roles": {role: getattr(wiring, role).label for role in ("V_sd", "V_ac", "V_g")
+                            if getattr(wiring, role) is not None},
+                  "preset": wiring.preset,
+                  "dividers": {output: float(divider) for output, divider in wiring.dividers.items()},
+                  "amp_sensitivity": wiring.amp_sensitivity,
+                  "reads_sigin": [m["number"] for m in measurements                 # (the preamp's sensitivity
+                                  if m["uses_lockin"] and m["lockin"].get("input") == "sigin"]},  # scales their data)
         "unattended": bool(unattended),
         "unattended_answers": dict(unattended_answers or {}),
         "total_seconds": float(sum(known)),

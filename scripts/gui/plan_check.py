@@ -35,6 +35,27 @@ def load_main(path: str):
     return module
 
 
+def files_read(main_path: str) -> dict:
+    """{file: modification time} of what the check depended on: every module it loaded from this project (or from
+    main.py's folder), e.g. config/wiring_presets.py or a file a queue imports, and the wiring record it compared
+    with. The panel watches these too, so changing any of them checks again."""
+    from config.wiring_state import state_file
+    roots = tuple(os.path.normcase(os.path.abspath(root)) + os.sep
+                  for root in {SCRIPTS, os.path.dirname(os.path.abspath(main_path))})
+    paths = {state_file()}
+    for module in list(sys.modules.values()):
+        path = getattr(module, "__file__", None)
+        if path and os.path.normcase(os.path.abspath(path)).startswith(roots):
+            paths.add(os.path.abspath(path))
+    found = {}
+    for path in paths:
+        try:
+            found[path] = os.path.getmtime(path)
+        except OSError:
+            pass                                 # (e.g. no wiring record yet: watched by the panel all the same)
+    return {path: found.get(path) for path in sorted(paths)}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m gui.plan_check", description=__doc__.split("\n\n")[1])
     parser.add_argument("out", help="the JSON file to write")
@@ -46,17 +67,17 @@ def main(argv=None) -> int:
     names = [name for name in inspect.signature(check_queue).parameters if name != "start"]
     missing = [name for name in names + ["unattended"] if not hasattr(module, name)]
     if missing:
-        write_json(args.out, error_data(f"main.py has no {', '.join(missing)} (is it the version of main.py that "
-                                        f"goes with this code?)"))
-        return 0
-    settings = {name: getattr(module, name) for name in names}
-    try:
-        checked = check_queue(**settings)
-    except ValueError as e:
-        write_json(args.out, error_data(str(e)))
-        return 0
-    write_json(args.out, check_data(checked, unattended=module.unattended,
-                                    unattended_answers=settings["unattended_answers"]))
+        data = error_data(f"main.py has no {', '.join(missing)} (is it the version of main.py that goes with this "
+                          f"code?)")
+    else:
+        settings = {name: getattr(module, name) for name in names}
+        try:
+            data = check_data(check_queue(**settings), unattended=module.unattended,
+                              unattended_answers=settings["unattended_answers"])
+        except ValueError as e:
+            data = error_data(str(e))
+    data["files_read"] = files_read(args.main)
+    write_json(args.out, data)
     return 0
 
 
