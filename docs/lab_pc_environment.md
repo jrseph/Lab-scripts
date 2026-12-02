@@ -131,8 +131,8 @@ port. `instruments/proteox.py` starts it when needed and stops it at the end. To
 7. **Setting, once by hand**, with the DECS GUI in view: `python proteox_set_check.py --setpoint 0.05`. It shows
    the setpoint and heater as they are, asks before sending, reads back, shows T_mc for 5 minutes, then asks
    what to leave (the setpoint as before, the heater off, or as it is).
-8. **Then, in my_setup/device.py**, `read_fridge = True` puts the mixing chamber temperature in every run's metadata,
-   `Temperature("T_mc")` can be acquired, and T_mc or P_mc set (docs/running_measurements.md, "The fridge").
+8. **Then, in my_setup/device.py**, `read_fridge = True` puts the mixing chamber temperature in every run's
+   metadata, `Temperature("T_mc")` can be acquired, and T_mc or P_mc set (docs/running_measurements.md, "The fridge").
 
 decs_visa's own messages, and what they mean (from its README):
 

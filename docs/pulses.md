@@ -1,8 +1,8 @@
 # Pulses on a gate (the AWG)
 
 Any measurement can play a pulse on the gate from the AWG: add `pulse="square"`, a name from `pulses` in
-my_setup/pulses.py. It plays only during that measurement; one without a pulse has the AWG output off. It works with
-any sweep: gate, bias, both, or against field.
+my_setup/pulses.py. It plays only during that measurement; one without a pulse has the AWG output off. It
+works with any sweep: gate, bias, both, or against field.
 
 ## The pulses (`pulses` in my_setup/pulses.py)
 

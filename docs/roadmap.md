@@ -1,10 +1,15 @@
 # Roadmap
 
-What is still to do, in one place (checked against the code on 2026-12-01). Tick or delete items as they are
+What is still to do, in one place (checked against the code on 2026-12-02). Tick or delete items as they are
 done; anything not on this page is either built or was dropped. The design documents explain the planned
 features in more detail; this page only lists them.
 
 ## Lab checks still to do
+
+- **The lab PC's settings into `my_setup/`** (once, not mid-run): copy the new code, move the lab PC's DATA,
+  WIRING and SETUP values into `my_setup/device.py`, its `lockin` and `lockin_presets` into `my_setup/lockin.py`,
+  its `pulses` into `my_setup/pulses.py`, then take the new `main.py` and paste its queue and `extra_metadata`
+  back in. A section left in the old `main.py` would silently override the one in `my_setup/`.
 
 - **Setting the mixing chamber with new values** (round 3, T1, T3, T4, T4b): the setpoint read-back was made
   patient after round 3. A long queue with `T_mc` as the outer axis (as run on 2026-12-01) also covers T4b.
@@ -63,8 +68,20 @@ features in more detail; this page only lists them.
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md).
 - **Keithley sourcemeters, a VNA:** when needed.
-- **A GUI:** the plan for this comes later. The engine already never prints or asks directly, so a GUI can
-  replace the console.
+- **The control panel (GUI)**, the current focus: a control panel, not a builder (the rules and the panels:
+  [design.md](design.md), "How this leads to a GUI"). The steps, in order:
+  1. ~~Settings out of `main.py`~~ into `my_setup/`, and the run itself into `engine/run.py` (done 2026-12-02).
+  2. **A simulated mode:** run a queue on the simulated instruments the tests use, with no hardware. For
+     newcomers to try the code, and to build the panel away from the fridge.
+  3. **A read-only panel:** the engine publishes its state (the queue and each status, the settings, the
+     instruments' last values, a pending question, the log), and a separate Qt window shows it.
+  4. **The panel's controls:** start, stop, make safe, answering questions.
+  - Alongside: **array acquisitions** (a whole trace per point, with QCoDeS's `ParameterWithSetpoints`), for
+    the time traces above and later a VNA.
+- **Analysis in InSpectra Gadget** (qcodes++'s offline plotter; outside this code, on the analysis laptop): it
+  doesn't read QCoDeS databases yet. Either an export of a run to its column `.dat` format, or a `.db` loader
+  added to it (a run picker, and building the 2D grid from our data). Needs qcodes >= 0.53, so in its own
+  environment, on copies of the databases.
 
 ## Housekeeping
 

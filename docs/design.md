@@ -12,7 +12,8 @@ fridge (its temperature read, and set as a control). All checked on hardware exc
 | [design_proteox.md](design_proteox.md) | the fridge: its temperature in the metadata, as a measured quantity and as a control (built); as a condition (planned) |
 | [design_time_resolved.md](design_time_resolved.md) | single-shot readout: triggered time traces (planned) |
 
-What is still to do, including more named outputs, virtual gates and a GUI: [roadmap.md](roadmap.md).
+What is still to do, including more named outputs, virtual gates and the control panel (GUI):
+[roadmap.md](roadmap.md).
 
 ## The idea
 
@@ -169,11 +170,28 @@ the next measurement after one stops, if it left everything safe: engine/queue.p
 
 ## How this leads to a GUI
 
-Four choices now make a GUI a thin layer later rather than a rewrite:
+Agreed 2026-12-01: a **control panel, not a builder**. The user should feel like a scientist, not a customer:
+measurements stay written in code (`main.py` and `my_setup/`), which users read and change for their
+research, and the panel shows and runs them. Its rules:
 
-1. **Descriptions are typed data.** They are pydantic models, like the existing config. Every
-   field has a type, a unit, limits and a help text, so a form can be generated from the model.
-   The same model saves to and loads from a file, which gives presets.
+1. **The code is the only place a setting is written.** The panel never stores or edits settings; it shows
+   where each one is written, to open in an editor.
+2. **It mostly reads.** Its only controls: start, stop (the same path as Ctrl+C), make safe, and answering
+   the engine's questions.
+3. **A separate program**: a Qt window with plain, native widgets (no animations, nothing decorative;
+   explanations under hover). Closing it, or a crash in it, never affects a run.
+4. **It never talks to the instruments itself.** It shows what the engine last read, with the time (DECS
+   answers about once per 5 s, to one client at a time).
+
+Its panels: the queue (each measurement's status, with the error if it didn't complete); the settings (the
+confirmation screen's table: one row per measurement, changed values marked); the instruments and the wiring
+(a plain table: role, instrument and output, divider, device terminal, last value and when, on or off); a
+pending question; the log. Live plots stay in plottr. The steps to get there are in [roadmap.md](roadmap.md).
+
+Four choices already made keep the panel a thin layer rather than a rewrite:
+
+1. **Descriptions are checked data.** Settings are pydantic models and each measurement a `Sweep`, so the
+   panel can show them exactly as the engine will use them.
 2. **One check, used by both.** "Check without running" (step 2 above) returns a list of
    problems and the summary. The console prints it; a GUI would show it beside the form.
 3. **The engine never talks to the user directly.** No `input()` or `print()` inside it.
@@ -186,12 +204,13 @@ Four choices now make a GUI a thin layer later rather than a rewrite:
    cleanup is identical.
 
 The overnight **queue** comes from the same choices: it is a list of descriptions run in order.
-plottr is built on Qt, so Qt is the natural toolkit; that decision can wait.
 
 ## Where the code goes
 
 ```
-scripts/engine/        controls, acquisitions, descriptions, the engine, the user interface layer
+scripts/main.py        the queue; scripts/my_setup/: the settings (device.py, lockin.py, pulses.py)
+scripts/engine/        controls, acquisitions, descriptions, the engine, the user interface layer, run.py
+                       (what python main.py does: no values)
 scripts/instruments/   project drivers: the AWG5204, the Proteox
 scripts/pulses/        pulse shapes, the line and its compensation, what the AWG plays, playing it, the preview
 scripts/tests/         tests that need no instruments (run with plain Python)
@@ -216,13 +235,14 @@ scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the ma
 7. Acquisitions and the time axis (design_acquisitions.md); then the fridge in measurements
    (design_proteox.md) and time-resolved traces (design_time_resolved.md). (Acquisitions, the time axis with
    events, and the fridge's temperature read and set: done, round 3. Time traces: to do.)
-8. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates. GUI later
-   ([roadmap.md](roadmap.md)).
+8. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates.
+9. The settings out of `main.py` into `my_setup/`, and what running it does into `engine/run.py`. (Done,
+   2026-12-02.) Then the steps towards the control panel: [roadmap.md](roadmap.md).
 
 ## Decisions (agreed 2026-11-16)
 
-1. **Where descriptions are written.** In `main.py`, as Python, as now. Files (YAML presets)
-   are added when the queue arrives.
+1. **Where descriptions are written.** In Python: the queue in `main.py`, the settings in `my_setup/` (split
+   out of `main.py` on 2026-12-02). No YAML presets: the code stays the one place things are written.
 2. **2D maps: direction of the inner sweep.** The same direction by default (as now). The
    inner axis also has a zigzag option: alternate the direction on every pass, which is faster
    but shows hysteresis as stripes.

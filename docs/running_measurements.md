@@ -1,9 +1,25 @@
 # Running measurements
 
+## Where things are set
+
+Four files, in `scripts/`, by how often they change. There are no start-up prompts.
+
+| File | What is in it | Change it when |
+|---|---|---|
+| `main.py` | the queue: what to measure, `extra_metadata` (notes, a field set by hand), unattended runs, `acquire_always` | every session |
+| `my_setup/lockin.py` | the lock-in's starting settings and named presets | optimising a measurement |
+| `my_setup/pulses.py` | the AWG's pulse shapes, by name | for pulsed experiments |
+| `my_setup/device.py` | where the data goes, the sample's names, the wiring (dividers, preamp, AWG lines), ramp steps, device limits, the magnet, the fridge | changing device, re-cabling, a new cooldown |
+
+You run `python main.py`. It imports the settings from `my_setup/` by name (the list at its top), so every
+setting has exactly one place where it is written. What running it does is in `engine/run.py`, which holds no
+values. So to update the code on a PC (e.g. the lab PC), copy everything except `main.py` and `my_setup/`:
+that PC's settings and queue stay as they are.
+
 ## What happens when you run main.py
 
-1. **Everything written in main.py and my_setup/ is checked before any instrument is connected:** the wiring, every
-   lock-in setting, and every value each measurement will visit (bias within the output range, gate values
+1. **Everything written in main.py and my_setup/ is checked before any instrument is connected:** the
+   wiring, every lock-in setting, and every value each measurement will visit (bias within the output range, gate values
    and end values within `device_limits`, fields within the magnet limit, pulses within the AWG's range...).
    All problems are listed at once, and nothing runs until they are fixed. Warnings are shown but don't
    stop anything: a filter that won't have settled; the sinc filter on for a DC measurement or above
@@ -33,10 +49,9 @@ The console shows a few lines per measurement, each starting with the time, and 
 sweeps: with two axes, one for the outer axis and one below it for the current line of the inner axis (with
 its time left). Messages during a sweep appear above the bars. The bars are redrawn in place in the Anaconda
 Prompt, Windows Terminal or VS Code's terminal; a console that can't do that (e.g. Spyder's) shows each
-redraw as a new line instead, which is harmless. Every run also writes a full
-log file (every step, and each measurement's metadata) into a folder next to the database,
-`<database name>_logs`. Files older than `keep_logs_days` (my_setup/device.py) are deleted; `show_debug = True` puts
-the full detail on screen too.
+redraw as a new line instead, which is harmless. Every run also writes a full log file (every step, and
+each measurement's metadata) into a folder next to the database, `<database name>_logs`. Files older than
+`keep_logs_days` (my_setup/device.py) are deleted; `show_debug = True` puts the full detail on screen too.
 
 ## Writing the queue
 
@@ -155,8 +170,8 @@ it with `python proteox_check.py`, read-only, and try setting it once with `pyth
 - It is connected when the queue has a measurement that acquires `Temperature(...)` or sets the fridge (below).
   If it can't be connected then, you are asked at the start whether to go on without it (the temperature is then
   `NaN`, and a measurement that sets the fridge stops before anything moves) or quit.
-- With `read_fridge = True` in my_setup/device.py it is also connected for every queue, when it can be (never required:
-  if it can't, the queue runs without it). Each run's metadata then gets `fridge_T_mc_start` (the mixing chamber
+- With `read_fridge = True` in my_setup/device.py it is also connected for every queue, when it can be
+  (never required: if it can't, the queue runs without it). Each run's metadata then gets `fridge_T_mc_start` (the mixing chamber
   when the run started) and `decs_version`.
 - While it is connected, decs_visa holds control of DECS, so the DECS GUI can't take control until the queue
   ends (decs_visa is stopped at the end).
@@ -187,9 +202,9 @@ Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1
 - **`end` is required**: a value, or `"off"` (the heater off). It is applied only if the measurement
   **completes**. After a stop (an error, Ctrl+C, a question answered "a"), the heater is **left as it is**: DECS
   keeps holding the last setpoint or power, which is safe for the fridge. The log says so.
-- **Limits**, checked before anything moves (with the end value): `device_limits["T_mc"]` in my_setup/device.py (default 0
-  to 1.5 K) and **never above 1.5 K**, whatever is written there: above it the fridge's state has to be changed
-  by hand first. `P_mc` needs `device_limits["P_mc"]` (no default).
+- **Limits**, checked before anything moves (with the end value): `device_limits["T_mc"]` in my_setup/device.py
+  (default 0 to 1.5 K) and **never above 1.5 K**, whatever is written there: above it the fridge's state has to
+  be changed by hand first. `P_mc` needs `device_limits["P_mc"]` (no default).
 - **Order:** the first value is set, and waited for, after the field (if the measurement uses the magnet) and
   before the gate or the bias move. With the field swept, the temperature is waited for again after every
   field step (a ramp heats the mixing chamber).
@@ -291,8 +306,8 @@ on every instrument avoid this (planned).
 
 ## Viewing the data
 
-Open plottr-inspectr, load the database (`database_path` in my_setup/device.py) and set a refresh interval above 0 s
-for live plotting. Each dataset's metadata (every setting, the wiring, sweep ranges, pulses, the fridge's
+Open plottr-inspectr, load the database (`database_path` in my_setup/device.py) and set a refresh interval
+above 0 s for live plotting. Each dataset's metadata (every setting, the wiring, sweep ranges, pulses, the fridge's
 temperature when it was connected, `extra_metadata`...) is shown in plottr-inspectr. It can also be seen with an SQLite browser (each metadata
 key is a column of the `runs` table, so it can be used for filtering) or loaded in Python with
 `dataset.metadata`.

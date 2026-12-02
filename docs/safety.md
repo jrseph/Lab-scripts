@@ -67,7 +67,7 @@ this PC (small, cautious steps if there is none). If the outputs' roles aren't k
 
 ## Limits to set for your device
 
-- `device_limits` in my_setup/device.py: the gate's limits, e.g. `(-6.0, 6.0)` V for a dielectric that breaks down near
-  8 V.
+- `device_limits` in my_setup/device.py: the gate's limits, e.g. `(-6.0, 6.0)` V for a dielectric that
+  breaks down near 8 V.
 - `magnet_setup["max_field"]`: the field limit.
 - `voltage_steps`: how big each ramp step is, and the pause between steps.
