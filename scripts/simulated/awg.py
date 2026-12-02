@@ -1,6 +1,6 @@
 """
-A simulated Tektronix AWG5204 for the tests (no instrument needed), with the parts of the QCoDeS driver this
-project uses. Every command is logged in awg.log as (what, value); with events=<a list> (e.g. a FakeMFLI's
+A simulated Tektronix AWG5204 (no instrument needed), for the tests; python main.py --simulate uses it too
+(simulated/lab.py). It has the parts of the QCoDeS driver this project uses. Every command is logged in awg.log as (what, value); with events=<a list> (e.g. a FakeMFLI's
 events), each is also added there as ("awg: <what>", value), so a test sees one timeline of both instruments.
 The real driver's makeWFMXFile builds the files, so what would be played can be decoded (test_awg5204.py).
 

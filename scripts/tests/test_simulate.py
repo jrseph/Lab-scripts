@@ -1,0 +1,207 @@
+"""
+python main.py --simulate (engine/run.py, simulated/lab.py): the queue and settings as written, run by the real code
+on simulated instruments. No instruments needed.
+
+Run from the scripts folder:      python tests/test_simulate.py
+
+Checked:
+  - a queue runs into the simulated lab's own database (not database_path), every log line says [SIMULATED], and
+    every run's metadata says simulated; the data is the simulated device's (a resistor: I = V/R, dI/dV = 1/R);
+  - fast: the waits are skipped (an hour against time takes seconds), and every module that waits is made fast;
+  - every example (examples/*.py, the large axes thinned) runs, simulated, with no question but the usual two;
+  - the real lab is left alone: the real wiring record is never read or written, and afterwards (also after an
+    error) every module has its real clock back and the environment is as it was;
+  - --real-time only goes with --simulate.
+"""
+
+import ast
+import builtins
+import contextlib
+import glob
+import importlib
+import inspect
+import io
+import os
+import re
+import tempfile
+import time
+
+import helpers  # noqa: F401  (sets up the import path)
+from helpers import SCRIPTS, refused, run_tests
+
+from qcodes.dataset import load_by_id  # noqa: E402
+
+import main  # noqa: E402
+import simulated.lab as lab_mod  # noqa: E402
+from engine.run import parse_command_line, run_main  # noqa: E402
+from engine.sweep import Axis, Sweep  # noqa: E402
+from simulated.mfli import R_DEVICE  # noqa: E402
+
+lab_mod.FOLDER = tempfile.mkdtemp(prefix="test_simulate_")
+REAL_STATE = os.path.join(lab_mod.FOLDER, "real_wiring_record")     # stands in for the real record's folder
+os.environ["LAB_SCRIPTS_STATE_DIR"] = REAL_STATE
+SETTINGS = {name: getattr(main, name) for name in inspect.signature(run_main).parameters if name != "command_line"}
+USUAL = ("Choose c / r / a: ", "Press Enter to start, or type q to quit: ")   # the wiring (first run only), start
+
+
+def simulate(queue, *options, start="", **changes):
+    """run_main on `queue` with main.py's settings (and `changes`), simulated. Returns (exit code, the prompts
+    asked, everything shown, the run ids in the summary)."""
+    asked = []
+
+    def answer(prompt=""):
+        asked.append(prompt)
+        if prompt.startswith("Choose c / r / a"):
+            return "c"                                    # the cables match (asked once: the record is kept)
+        if prompt.startswith("Press Enter to start"):
+            return start
+        return "a"
+
+    shown, original = io.StringIO(), builtins.input
+    builtins.input = answer
+    try:
+        with contextlib.redirect_stdout(shown), contextlib.redirect_stderr(shown):
+            code = run_main(**{**SETTINGS, **changes, "queue": queue}, command_line=["--simulate", *options])
+    finally:
+        builtins.input = original
+    text = shown.getvalue()
+    summary = re.findall(r"^ +\d+\. completed +run id (\d+)", text, flags=re.MULTILINE)    # the QUEUE SUMMARY's lines
+    return code, asked, text, [int(n) for n in summary]
+
+
+def thinned(sweep, most=21):
+    """The same measurement with at most about `most` values per axis (the first and last kept)."""
+    def thin(values):
+        values = list(values)
+        if len(values) <= most:
+            return values
+        step = -(-len(values) // most)
+        return values[::step] + ([values[-1]] if (len(values) - 1) % step else [])
+    axes = [axis if axis.control == "time" else axis.model_copy(update={"values": thin(axis.values)})
+            for axis in sweep.axes]
+    return sweep.model_copy(update={"axes": axes})
+
+
+def on_the_simulated_clock() -> list[str]:
+    """The FAST_MODULES whose `time` isn't the time module (should be none, outside a simulated run)."""
+    return [name for name in lab_mod.FAST_MODULES if importlib.import_module(name).time is not time]
+
+
+IV_DC = Sweep(name="IV_dc", axes=[Axis(control="V_sd", values=[-1e-3, -5e-4, 0.0, 5e-4, 1e-3])],
+              hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="current")
+GATE_AC = Sweep(name="gate_ac", axes=[Axis(control="V_g", values=[0.4, 0.5, 0.6])], hold={"V_sd": 5e-6},
+                end={"V_g": 0.4}, lockin="dIdV")
+
+
+def test_every_module_that_waits_is_made_fast():
+    """(First, so a module left out fails here at once, rather than making the runs below wait in real time.)"""
+    not_used = {"instruments.proteox": "the real fridge: replaced by the simulated one"}
+    waiting = set()
+    for path in glob.glob(os.path.join(SCRIPTS, "**", "*.py"), recursive=True):
+        relative = os.path.relpath(path, SCRIPTS)
+        if os.sep not in relative or relative.split(os.sep)[0] in ("tests", "simulated", "reference"):
+            continue                                       # the tools at the top, the tests, the simulation itself
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        if any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "sleep"
+               and isinstance(node.func.value, ast.Name) and node.func.value.id == "time" for node in ast.walk(tree)):
+            waiting.add(relative[:-3].replace(os.sep, "."))             # it calls time.sleep(...) (not just says it)
+    missing = waiting - set(lab_mod.FAST_MODULES) - set(not_used)
+    assert not missing, f"these modules wait but are not in FAST_MODULES (simulated/lab.py): {sorted(missing)}"
+    assert set(lab_mod.FAST_MODULES) >= waiting - set(not_used) and "engine.sweep" in waiting, sorted(waiting)
+
+
+def test_a_queue_runs_into_its_own_database_marked_simulated():
+    elsewhere = os.path.join(tempfile.mkdtemp(), "must_not_be_created.db")
+    code, asked, text, runs = simulate([IV_DC, GATE_AC], database_path=elsewhere)
+    assert code == 0 and len(runs) == 2 and "2 of 2 completed." in text, text[-2000:]
+    assert set(asked) <= set(USUAL), asked
+    assert not os.path.exists(elsewhere), "database_path is not used by a simulated run"
+    assert os.path.exists(os.path.join(lab_mod.FOLDER, "simulated.db")), "the simulated lab's own database"
+    screen = text[text.rindex("SIMULATED RUN"):]
+    assert "READY TO START" in screen, "the confirmation screen starts by saying it is simulated"
+    log_lines = [line for line in text.splitlines() if re.match(r"\d\d:\d\d:\d\d  ", line)]
+    assert log_lines and all("[SIMULATED] " in line for line in log_lines), [l for l in log_lines if "[SIM" not in l]
+    for run_id in runs:
+        dataset = load_by_id(run_id)
+        assert os.path.samefile(dataset.path_to_db, os.path.join(lab_mod.FOLDER, "simulated.db"))
+        assert dataset.metadata["simulated"] == "True"
+    current = load_by_id(runs[0]).get_parameter_data("I")["I"]          # the resistor: I = V/R
+    assert len(current["I"]) == 5, current
+    for v, i in zip(current["V_sd"], current["I"]):
+        assert abs(i - v / R_DEVICE) <= 1e-12 * abs(v / R_DEVICE) + 1e-18, (v, i)
+    conductance = load_by_id(runs[1]).get_parameter_data("dIdV")["dIdV"]["dIdV"]
+    assert len(conductance) == 3 and all(abs(g * R_DEVICE - 1) < 1e-9 for g in conductance), conductance
+
+
+def test_the_waits_are_skipped():
+    hour = Sweep(name="an_hour", axes=[Axis(control="time", every=10.0, duration=3600.0)],
+                 hold={"V_g": 0.5, "V_sd": 1e-4}, end={"V_g": 0.5}, lockin="current")
+    start = time.perf_counter()
+    code, _, text, runs = simulate([hour])
+    assert code == 0 and len(runs) == 1, text[-2000:]
+    assert time.perf_counter() - start < 60, "an hour against time should take seconds when simulated"
+    times = load_by_id(runs[0]).get_parameter_data("I")["I"]["time"]
+    assert len(times) == 361 and abs(times[-1] - 3600.0) < 1e-6, (len(times), times[-1])
+
+
+def test_every_example_runs_simulated():
+    for path in sorted(glob.glob(os.path.join(SCRIPTS, "examples", "*.py"))):
+        name = os.path.splitext(os.path.basename(path))[0]
+        sweeps = [thinned(sweep) for sweep in importlib.import_module(f"examples.{name}").EXAMPLES]
+        code, asked, text, runs = simulate(sweeps)
+        assert code == 0, f"examples/{name}.py:\n{text[-3000:]}"
+        assert f"{len(sweeps)} of {len(sweeps)} completed." in text, f"examples/{name}.py:\n{text[-3000:]}"
+        assert set(asked) <= set(USUAL), f"examples/{name}.py asked {asked}"
+        assert all(load_by_id(run_id).metadata["simulated"] == "True" for run_id in runs)
+        print(f"   examples/{name}.py: {len(sweeps)} measurements, all completed (simulated)")
+
+
+def test_the_real_lab_is_left_alone_even_after_an_error():
+    simulate([IV_DC])
+    assert not os.path.exists(REAL_STATE), "the real wiring record is never read or written"
+    assert os.path.exists(os.path.join(lab_mod.FOLDER, "last_wiring.yaml")), "the simulated one is kept instead"
+    assert os.environ["LAB_SCRIPTS_STATE_DIR"] == REAL_STATE and not on_the_simulated_clock()
+    code, _, text, runs = simulate([IV_DC], start="q")                   # quit at the confirmation screen
+    assert code == 0 and not runs and not on_the_simulated_clock()
+    original = lab_mod.SimulatedLab.station
+
+    def broken(self, required, wiring):
+        assert on_the_simulated_clock() == list(lab_mod.FAST_MODULES), "inside a fast run, every module has the clock"
+        raise RuntimeError("simulated failure")
+    lab_mod.SimulatedLab.station = broken
+    try:
+        refused(lambda: simulate([IV_DC]), "simulated failure", RuntimeError)
+    finally:
+        lab_mod.SimulatedLab.station = original
+    assert not on_the_simulated_clock(), "the real clocks are back after an error"
+    assert os.environ["LAB_SCRIPTS_STATE_DIR"] == REAL_STATE and not os.path.exists(REAL_STATE)
+
+
+def test_the_simulated_fridge_settles_at_its_setpoint():
+    clock = lab_mod.SimClock(fast=True)
+    fridge = lab_mod.SimulatedFridge(clock)
+    assert abs(fridge.fresh("T_mc")[0] - fridge.BASE_K) < 1e-12 and fridge.fresh("P_mc") is None
+    fridge.set("T_mc", 0.1)
+    clock.sleep(12.0)
+    value, read_at = fridge.fresh("T_mc")
+    assert abs(read_at - (clock.time() - 2.0)) < 1e-6, "read every 5 s: the latest reading is 2 s old"
+    assert 0.012 < value < 0.1
+    clock.sleep(600.0)
+    assert abs(fridge.fresh("T_mc")[0] - 0.1) < 1e-6
+    fridge.heater_off()
+    clock.sleep(600.0)
+    assert abs(fridge.fresh("T_mc")[0] - fridge.BASE_K) < 1e-6
+
+
+def test_real_time_only_goes_with_simulate():
+    assert not parse_command_line(None).simulate and not parse_command_line([]).simulate
+    options = parse_command_line(["--simulate", "--real-time"])
+    assert options.simulate and options.real_time
+    with contextlib.redirect_stderr(io.StringIO()):
+        refused(lambda: parse_command_line(["--real-time"]), "2", SystemExit)
+        refused(lambda: parse_command_line(["--fast"]), "2", SystemExit)
+
+
+if __name__ == "__main__":
+    run_tests(globals())

@@ -28,8 +28,8 @@ import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
 from measurements.instrument_helpers.outputs import MFLIOutputs  # noqa: E402
 from engine.preflight import _NoInstrument  # noqa: E402
-from fake_mfli import FakeMFLI  # noqa: E402
-from fake_mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
+from simulated.mfli import FakeMFLI  # noqa: E402
+from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
 
 no_waiting(eng, mfli_mod)
 mips_mod.time = clock

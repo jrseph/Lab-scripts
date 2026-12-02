@@ -5,8 +5,8 @@ The sweep engine (engine/sweep.py) against what the original measurement scripts
 Run from the scripts folder:      python tests/test_engine_matches_old_scripts.py
 (or all the tests at once:        python tests/run_all.py)
 
-Every scenario runs through the engine on a fresh SIMULATED lock-in (tests/fake_mfli.py) and, for field sweeps,
-a simulated magnet (tests/fake_mips.py), and is compared with what the original script did in the same scenario,
+Every scenario runs through the engine on a fresh SIMULATED lock-in (simulated/mfli.py) and, for field sweeps,
+a simulated magnet (simulated/mips.py), and is compared with what the original script did in the same scenario,
 recorded in tests/recordings/original_scripts.json just before the scripts were removed (the recording was
 checked: the scripts gave exactly the same on a second run, and the engine matched it). Everything observable
 is compared:
@@ -46,8 +46,8 @@ import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
-from fake_mfli import FakeMFLI, check_rules  # noqa: E402
-from fake_mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
+from simulated.mfli import FakeMFLI, check_rules  # noqa: E402
+from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
 from helpers import LIMITS, STEPS, NoSleep, fixed_config, no_waiting  # noqa: E402
 
 

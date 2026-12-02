@@ -18,7 +18,7 @@ import config.wiring_state as ws  # noqa: E402
 from core.metadata import add_metadata, format_metadata  # noqa: E402
 from core.setup_mfli import apply_input_float  # noqa: E402
 from measurements.instrument_helpers.mfli import MFLIReadout  # noqa: E402
-from fake_mfli import FakeMFLI  # noqa: E402
+from simulated.mfli import FakeMFLI  # noqa: E402
 
 
 # ---------------------------------------------------------------- the WIRING section

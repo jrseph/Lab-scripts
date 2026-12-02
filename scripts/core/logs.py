@@ -35,12 +35,16 @@ def _is_ours(record: logging.LogRecord) -> bool:
 
 
 class _ConsoleFormatter(logging.Formatter):
+    def __init__(self, label: str = ""):
+        super().__init__()
+        self.label = label
+
     def format(self, record: logging.LogRecord) -> str:
         label = f"{record.levelname:<8} " if record.levelno >= logging.WARNING else ""
         message = record.getMessage()
         if record.exc_info:
             message += "\n" + self.formatException(record.exc_info)
-        return f"{self.formatTime(record, '%H:%M:%S')}  {label}{message}"
+        return f"{self.formatTime(record, '%H:%M:%S')}  {self.label}{label}{message}"
 
 
 class _ConsoleHandler(logging.StreamHandler):
@@ -94,8 +98,9 @@ def delete_old_logs(folder: str, keep_logs_days: Optional[float]) -> int:
 
 
 def setup_logging(database_path: Optional[str] = None, *, show_debug: bool = False,
-                  keep_logs_days: Optional[float] = 180) -> Optional[str]:
-    """Set up the console and (if database_path is given) this run's log file. Returns the log file's path."""
+                  keep_logs_days: Optional[float] = 180, label: str = "") -> Optional[str]:
+    """Set up the console and (if database_path is given) this run's log file. Returns the log file's path.
+    label: put at the start of every message, on the console and in the file (e.g. "[SIMULATED] ")."""
     root = logging.getLogger()
     for handler in list(root.handlers):
         root.removeHandler(handler)
@@ -106,7 +111,7 @@ def setup_logging(database_path: Optional[str] = None, *, show_debug: bool = Fal
     sys.excepthook = _log_uncaught     # an error that stops the run goes to the log file too, with its traceback
 
     console = _ConsoleHandler()
-    console.setFormatter(_ConsoleFormatter())
+    console.setFormatter(_ConsoleFormatter(label))
     console.addFilter(_Levels(ours=logging.DEBUG if show_debug else logging.INFO,
                               libraries=logging.DEBUG if show_debug else logging.WARNING))
     root.addHandler(console)
@@ -118,7 +123,8 @@ def setup_logging(database_path: Optional[str] = None, *, show_debug: bool = Fal
     deleted = delete_old_logs(folder, keep_logs_days)
     path = os.path.join(folder, datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S") + ".log")
     file = logging.FileHandler(path, encoding="utf-8")
-    file.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+    file.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: " + label.replace("%", "%%")
+                                        + "%(message)s"))
     file.addFilter(_Levels(ours=logging.DEBUG, libraries=logging.DEBUG if show_debug else logging.INFO))
     root.addHandler(file)
     if deleted:

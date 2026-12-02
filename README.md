@@ -18,6 +18,9 @@ instrument moves and returning the instruments to a safe state however a run end
    `python main.py`
 3. Check the confirmation screen, then press Enter to start (or type `q` to quit).
 
+To try a queue without any instrument: `python main.py --simulate` (simulated instruments, a database of its
+own; [docs/running_measurements.md](docs/running_measurements.md)).
+
 `scripts/config/station_config.yaml` holds each instrument's address; it should only need changing rarely.
 Setting up an environment (on a new PC, or a new one on the lab PC): [docs/lab_pc_environment.md](docs/lab_pc_environment.md)
 and `requirements.txt`.
@@ -63,6 +66,7 @@ scripts/
     instruments/          project drivers (the AWG5204, the Proteox)
     pulses/               AWG pulses: shapes, the line and its compensation, playing them, the preview
     reference/            reference tables (MFLI filter settling, SR570 bandwidth)
+    simulated/            simulated instruments, for the tests and python main.py --simulate
     tests/                the tests
 docs/                     the documentation above
 ```

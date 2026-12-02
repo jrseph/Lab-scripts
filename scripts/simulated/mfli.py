@@ -1,5 +1,6 @@
 """
-A simulated MFLI for the tests (no instrument needed). It behaves like a resistor R_DEVICE behind the
+A simulated MFLI (no instrument needed), for the tests; python main.py --simulate uses it too (simulated/lab.py).
+It behaves like a resistor R_DEVICE behind the
 configured divider, and logs every output command in mfli.events together with what the DEVICE then sees,
 so tests can check the safety rules (check_rules below) and compare two pieces of code command by command.
 It only has the parts of the zhinst MFLI that this project uses.
@@ -104,7 +105,7 @@ class FakeMFLI:
     """
     def __init__(self, cfg, divider=None, route=("sigout",), add_gated=True, gate_aux=0, amp_sensitivity=None):
         self.cfg = cfg
-        self.amp_sensitivity = amp_sensitivity or 1e-7                # A/V, as in main.py
+        self.amp_sensitivity = amp_sensitivity or 1e-7                # A/V, as in my_setup/device.py
         self.divider = divider if divider is not None else 1000.0      # the 'standard' wiring's sigout divider
         self.route, self.add_gated, self.gate_aux = route, add_gated, gate_aux
         self.events = []   # (command, value, sigout offset, device_dc_V, ac_at_device, gate_V)

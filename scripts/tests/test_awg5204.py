@@ -17,10 +17,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))   # the scripts folder
-sys.path.insert(0, HERE)                    # this folder (fake_awg.py)
 
 from qcodes.instrument_drivers.tektronix.AWG70000A import TektronixAWG70000Base  # noqa: E402
-from fake_awg import FakeAWG  # noqa: E402
+from simulated.awg import FakeAWG  # noqa: E402
 from instruments.awg5204 import (MAX_VPP, MIN_VPP, MIN_SAMPLES, as_5208, choose_amplitude,  # noqa: E402
                                  upload_waveform)
 

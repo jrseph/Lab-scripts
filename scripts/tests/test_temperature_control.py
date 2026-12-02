@@ -41,8 +41,8 @@ import engine.sweep as eng  # noqa: E402
 from engine.preflight import format_preflight, preflight  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
 from fake_decs_visa import FakeServer  # noqa: E402
-from fake_mfli import FakeMFLI  # noqa: E402
-from fake_mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
+from simulated.mfli import FakeMFLI  # noqa: E402
+from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
 import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
 from instruments.proteox import (COMMAND_LIST_NEW, COMMAND_LIST_OLD, DecsVisaServer, FridgeNotSet,  # noqa: E402
                                  Proteox, command_list_for)

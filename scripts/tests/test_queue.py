@@ -38,8 +38,8 @@ from engine.queue import run_queue  # noqa: E402
 from engine.sweep import Axis, Sweep  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
-from fake_mfli import FakeMFLI  # noqa: E402
-from fake_mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
+from simulated.mfli import FakeMFLI  # noqa: E402
+from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
 
 no_waiting(eng, mfli_mod)
 mips_mod.time = clock
@@ -267,12 +267,14 @@ def test_main_py_gives_run_main_every_setting():
     calls = [node for node in ast.walk(ast.parse(open("main.py", encoding="utf-8").read()))
              if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "run_main"]
     assert len(calls) == 1, "main.py should call run_main once"
-    given = {k.arg: k.value.id for k in calls[0].keywords}          # main.py's call is read, never run
+    given = {k.arg: ast.unparse(k.value) for k in calls[0].keywords}    # main.py's call is read, never run
     assert sorted(given) == sorted(takes), f"missing: {set(takes) - set(given)}, unknown: {set(given) - set(takes)}"
+    assert given.pop("command_line") == "sys.argv[1:]", "what was typed after python main.py (e.g. --simulate)"
     assert all(name == value for name, value in given.items()), "each setting passed under its own name"
+    takes.remove("command_line")
     missing = [name for name in takes if not hasattr(main, name)]
     assert not missing, f"main.py has no {missing}"
-    settings = {name: getattr(main, name) for name in inspect.signature(run_main).parameters}
+    settings = {name: getattr(main, name) for name in takes}
     shown = io.StringIO()
     with contextlib.redirect_stdout(shown):
         code = run_main(**{**settings, "database_path": ""})       # stops before anything (no log, no instrument)

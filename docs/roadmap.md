@@ -71,8 +71,8 @@ features in more detail; this page only lists them.
 - **The control panel (GUI)**, the current focus: a control panel, not a builder (the rules and the panels:
   [design.md](design.md), "How this leads to a GUI"). The steps, in order:
   1. ~~Settings out of `main.py`~~ into `my_setup/`, and the run itself into `engine/run.py` (done 2026-12-02).
-  2. **A simulated mode:** run a queue on the simulated instruments the tests use, with no hardware. For
-     newcomers to try the code, and to build the panel away from the fridge.
+  2. ~~A simulated mode~~: `python main.py --simulate` (done 2026-12-02; running_measurements.md). Possible later:
+     a more interesting simulated device than a resistor (e.g. Coulomb peaks), for trying maps.
   3. **A read-only panel:** the engine publishes its state (the queue and each status, the settings, the
      instruments' last values, a pending question, the log), and a separate Qt window shows it.
   4. **The panel's controls:** start, stop, make safe, answering questions.

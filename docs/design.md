@@ -213,6 +213,7 @@ scripts/engine/        controls, acquisitions, descriptions, the engine, the use
                        (what python main.py does: no values)
 scripts/instruments/   project drivers: the AWG5204, the Proteox
 scripts/pulses/        pulse shapes, the line and its compensation, what the AWG plays, playing it, the preview
+scripts/simulated/     simulated instruments, for the tests and python main.py --simulate (simulated/lab.py)
 scripts/tests/         tests that need no instruments (run with plain Python)
 scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the magnet, the fridge's temperature
                        control, the re-cabling check (the

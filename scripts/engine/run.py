@@ -8,8 +8,13 @@ main.py and my_setup/ hold every value; this file holds none. run_main() takes t
   3. runs the measurements in order (engine/queue.py).
 It returns the exit code main.py exits with (0: finished or stopped before anything changed; 1: stopped by a
 problem, Ctrl+C, or an answer).
+
+    python main.py --simulate                the same, on simulated instruments, into a database of its own
+    python main.py --simulate --real-time    the same, with every wait kept (the default skips them)
+(simulated/lab.py: what is simulated, and how it is kept apart from the real lab.)
 """
 
+import argparse
 import logging
 
 from qcodes.dataset import initialise_or_create_database_at, load_or_create_experiment
@@ -32,12 +37,44 @@ from engine.sweep import acquire_in_every
 def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, sample_name, extra_metadata,
              wiring, dividers, amp_sensitivity, awg_lines, magnet_setup, voltage_steps, device_limits,
              read_fridge, temperature_settle, lockin, lockin_presets, pulses,
-             unattended, unattended_answers, acquire_always, queue):
-    """Check, connect, confirm and run `queue`, with the settings from main.py and my_setup/. Returns main.py's exit code."""
+             unattended, unattended_answers, acquire_always, queue, command_line=None):
+    """Check, connect, confirm and run `queue`, with the settings from main.py and my_setup/. Returns main.py's exit
+    code. command_line: what was typed after  python main.py  (e.g. ["--simulate"]; None: nothing)."""
+    settings = dict(locals())                       # every setting above, by name
+    options = parse_command_line(settings.pop("command_line"))
+    if not options.simulate:
+        return _run(lab=None, **settings)
+    from simulated.lab import SimulatedLab
+    with SimulatedLab(real_time=options.real_time) as lab:
+        settings["database_path"] = lab.database_path
+        settings["extra_metadata"] = {**extra_metadata, "simulated": True}
+        return _run(lab=lab, **settings)
+
+
+def parse_command_line(command_line) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python main.py", description="Check, then run, the queue in main.py.")
+    parser.add_argument("--simulate", action="store_true",
+                        help="run on simulated instruments (no hardware), into a database of its own")
+    parser.add_argument("--real-time", action="store_true",
+                        help="with --simulate: keep every wait, as in the lab (by default they are skipped)")
+    options = parser.parse_args(list(command_line or []))
+    if options.real_time and not options.simulate:
+        parser.error("--real-time only goes with --simulate")
+    return options
+
+
+def _run(*, lab, database_path, show_debug, keep_logs_days, experiment_name, sample_name, extra_metadata,
+         wiring, dividers, amp_sensitivity, awg_lines, magnet_setup, voltage_steps, device_limits,
+         read_fridge, temperature_settle, lockin, lockin_presets, pulses,
+         unattended, unattended_answers, acquire_always, queue):
+    """run_main's work. lab: a simulated/lab.py SimulatedLab (a simulated run), or None (the real instruments)."""
     if not database_path.strip():
         print("Set database_path in my_setup/device.py (where the data goes) before the first run.")
         return 1
-    log_file = setup_logging(database_path, show_debug=show_debug, keep_logs_days=keep_logs_days)
+    log_file = setup_logging(database_path, show_debug=show_debug, keep_logs_days=keep_logs_days,
+                             label="[SIMULATED] " if lab is not None else "")
+    if lab is not None:
+        logging.info(lab.describe())
     if not queue:
         logging.info("The queue is empty: add measurements to `queue` in main.py.")
         return 0
@@ -63,7 +100,8 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
 
     # 2. Connect only what the queue needs, and check the cables match the wiring (before any setting changes)
     instruments = sorted(set().union(*(report.instruments for report in reports)))
-    station = initialise_station(required_instruments=[name for name in instruments if name != "proteox"])
+    required = [name for name in instruments if name != "proteox"]
+    station = initialise_station(required_instruments=required) if lab is None else lab.station(required, active_wiring)
     initialise_or_create_database_at(database_path)
     exp = load_or_create_experiment(experiment_name=experiment_name, sample_name=sample_name)
 
@@ -79,7 +117,7 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
     # awg_lines connects it to a gate (even if no measurement uses it; taken to be off if it can't be reached)
     from pulses.player import check_awg_at_start
     try:
-        check_awg_at_start(station, awg_lines)
+        check_awg_at_start(station, awg_lines, connect=lab.awg if lab is not None else None)
     except (UserAbort, KeyboardInterrupt) as e:
         logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Nothing else has been changed.")
         return 1
@@ -88,7 +126,7 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
     # (never required)
     fridge = None
     if "proteox" in instruments or read_fridge:
-        fridge = connect_fridge(station)
+        fridge = connect_fridge(station) if lab is None else lab.fridge()
         if fridge is None and "proteox" in instruments:
             setting = [s.name for s in queue if s.fridge_control() is not None]
             reply = ask.choose("fridge_unavailable", "A measurement in the queue uses the fridge, but the Proteox "
@@ -123,6 +161,8 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
                                unattended=unattended, unattended_answers=unattended_answers,
                                fridge=(fridge.status() if fridge is not None else
                                        "not connected" if ("proteox" in instruments or read_fridge) else None))
+    if lab is not None:
+        screen = lab.describe() + "\n" + screen
     if not ask_to_start(screen):
         logging.info("Stopped: nothing has been changed.")
         return 0

@@ -31,8 +31,8 @@ import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 from measurements.instrument_helpers.mfli import take_manual_control  # noqa: E402
 from measurements.instrument_helpers.rewiring import check_wiring  # noqa: E402
 import make_safe  # noqa: E402
-from fake_awg import FakeAWG  # noqa: E402
-from fake_mfli import FakeMFLI  # noqa: E402
+from simulated.awg import FakeAWG  # noqa: E402
+from simulated.mfli import FakeMFLI  # noqa: E402
 
 no_waiting(mfli_mod)
 STANDARD = resolve_wiring("standard", {"sigout": 1000}, 1e-7)

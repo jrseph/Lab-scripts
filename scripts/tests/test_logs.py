@@ -118,7 +118,7 @@ def test_a_measurement_on_the_console():
     import engine.sweep as eng
     import measurements.instrument_helpers.mfli as mfli_mod
     from engine.sweep import Axis, Sweep, run_sweep
-    from fake_mfli import FakeMFLI
+    from simulated.mfli import FakeMFLI
     no_waiting(eng, mfli_mod)
     eng.tqdm = lambda iterable, **kwargs: iterable
     db = os.path.join(tempfile.mkdtemp(), "meas.db")

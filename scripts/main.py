@@ -87,6 +87,7 @@ queue = [
 #     Execution block
 # =======================
 # Runs everything above: checks, connects, confirms, runs the queue (engine/run.py).
+# python main.py --simulate: the same on simulated instruments, into a database of its own (simulated/lab.py).
 
 if __name__ == "__main__":
     from engine.run import run_main
@@ -98,4 +99,4 @@ if __name__ == "__main__":
         read_fridge=read_fridge, temperature_settle=temperature_settle,
         lockin=lockin, lockin_presets=lockin_presets, pulses=pulses,
         unattended=unattended, unattended_answers=unattended_answers, acquire_always=acquire_always,
-        queue=queue))
+        queue=queue, command_line=sys.argv[1:]))

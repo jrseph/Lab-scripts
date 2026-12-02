@@ -35,8 +35,8 @@ import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 from pulses.shapes import FGen, OnAWG, TwoLevel  # noqa: E402
-from fake_awg import FakeAWG  # noqa: E402
-from fake_mfli import FakeMFLI, check_rules  # noqa: E402
+from simulated.awg import FakeAWG  # noqa: E402
+from simulated.mfli import FakeMFLI, check_rules  # noqa: E402
 
 no_waiting(eng, mfli_mod)
 EXP = temporary_experiment("pulses")

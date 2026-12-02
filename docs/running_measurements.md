@@ -312,10 +312,33 @@ temperature when it was connected, `extra_metadata`...) is shown in plottr-inspe
 key is a column of the `runs` table, so it can be used for filtering) or loaded in Python with
 `dataset.metadata`.
 
+## Trying a queue without the instruments (`--simulate`)
+
+```
+python main.py --simulate                fast: every wait is skipped
+python main.py --simulate --real-time    every wait kept, as in the lab
+```
+
+The queue and every setting as written, run by the same code as a real run (the checks, the re-cabling check,
+the confirmation screen, the queue, the cleanup), on simulated instruments: nothing is connected. Use it to try
+a new queue or setting, or to learn the code away from the fridge.
+
+- **The device is a 1 MΩ resistor**: a current measurement gives I = V/R, a lock-in measurement dI/dV = 1 µS. The
+  magnet ramps at its ramp rate; the AWG takes the pulses as the real one does; the fridge is a toy (T_mc relaxes
+  to each setpoint with a 30 s time constant, read every 5 s).
+- **Fast** (the default): a long queue runs in seconds or minutes. Saving the data still takes its time: a map
+  of hundreds of thousands of points takes minutes.
+- **Kept apart from the real lab:** the data goes into its own database, `lab_scripts_fridge_simulated\simulated.db`
+  in the system's temporary folder (the confirmation screen shows where), not `database_path`; every run's
+  metadata has `simulated = True`; every log line starts with `[SIMULATED]`. The re-cabling check keeps its own
+  record there too, so a simulated run never marks the real cabling as checked.
+- What is simulated, and how: `scripts/simulated/lab.py`.
+
 ## Other tools (run from the scripts folder)
 
 | Command | What it does |
 |---|---|
+| `python main.py --simulate` | the queue on simulated instruments (above) |
 | `python make_safe.py` | every MFLI output safely to 0 V and the AWG outputs off (bias first, then the AWG, then the gates), e.g. before re-cabling. See [safety.md](safety.md) |
 | `python preview_pulse.py square` | see a pulse from my_setup/pulses.py before using it (offline). See [pulses.md](pulses.md) |
 | `python awg_check.py` | bench check of the AWG with a scope (levels and upload times); **not** on the fridge |

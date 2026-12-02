@@ -30,7 +30,7 @@ from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 from measurements.instrument_helpers.mips import check_switch_heater  # noqa: E402
 from measurements.instrument_helpers.rewiring import check_wiring  # noqa: E402
-from fake_mfli import FakeMFLI  # noqa: E402
+from simulated.mfli import FakeMFLI  # noqa: E402
 
 no_waiting(eng, mfli_mod)
 EXP = temporary_experiment("ask")
