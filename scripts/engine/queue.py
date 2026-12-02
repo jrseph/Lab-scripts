@@ -29,7 +29,7 @@ come up during a run, the safe answer is "abort": that measurement stops before 
 queue goes on.
 
 A LOST CONNECTION (core/reconnect.py), attended or not: each command is tried again for up to 3 minutes, so a short
-drop doesn't stop anything. With a `reconnector` (main.py gives one):
+drop doesn't stop anything. With a `reconnector` (engine/run.py gives one):
   - before each measurement, the instruments it uses must answer; one that doesn't is connected again (if it
     still can't be reached, the measurement stops before anything moves);
   - if a measurement stopped and its cleanup couldn't be done because an instrument was lost, that instrument is
@@ -67,7 +67,7 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
               pulses: Optional[dict] = None, awg_lines: Optional[dict] = None, fridge=None,
               reconnector=None, temperature_settle: Optional[dict] = None) -> list[Result]:
     """Run each Sweep in `queue` with its Settings (from config/settings.resolve_settings). See the module docstring.
-    pulses, awg_lines, temperature_settle: as in main.py (for measurements with a pulse, or that set the fridge).
+    pulses, awg_lines, temperature_settle: as written in my_setup/ (for measurements with a pulse, or that set the fridge).
     fridge: from core/fridge.py, or None.
     reconnector: core/reconnect.Reconnector, or None (no checks or reconnections between measurements)."""
     if len(settings) != len(queue):

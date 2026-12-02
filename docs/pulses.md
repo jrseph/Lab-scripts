@@ -27,7 +27,7 @@ is large (slower to upload and to work out). Each step's duration is rounded to 
 shows the durations as played. In AWG mode there is no lowest frequency other than the waveform's size; the
 function generator (`FGen`) starts at 25 kHz.
 
-## The line to the gate (`awg_lines`, WIRING section of main.py)
+## The line to the gate (`awg_lines`, WIRING section of my_setup/device.py)
 
 ```python
 awg_lines = {1: {"gate": "V_g", "tee_tau": 1.1e-3, "cable": {"attenuation_dB": 13}}}

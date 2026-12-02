@@ -13,7 +13,7 @@ Playing a pulse on the AWG during a measurement: the AWG's part of the engine's 
 
     player.change(new_plan)  # a swept pulse setting: replace the pulse while it plays (the output stays on)
 
-    check_awg_at_start(station, awg_lines)   # main.py, before the queue: no AWG output on a gate line may be on
+    check_awg_at_start(station, awg_lines)   # engine/run.py, before the queue: no AWG output on a gate line may be on
 
 Switching the output while the waveform is already running means the AWG's stopped level never reaches
 the gate. If switching it off fails (e.g. the AWG stops answering), the gate is left where it is: its
@@ -47,7 +47,7 @@ FGEN_PATH = "DC High BW"       # the function generator's output path (its 0.75 
 
 def check_awg_at_start(station, awg_lines: Optional[dict], connect=None) -> None:
     """
-    Before a queue starts (main.py): an AWG output that is already on would pulse its gate during EVERY
+    Before a queue starts (engine/run.py): an AWG output that is already on would pulse its gate during EVERY
     measurement, including those without a pulse. So if awg_lines connects any AWG channel to a gate, the AWG is
     checked, even when no measurement in the queue uses it (it is connected for this if it isn't already).
     Any of those channels on: the question "awg_output_on" (o switch them off / q quit). If the AWG can't be

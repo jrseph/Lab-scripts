@@ -2,7 +2,7 @@
 Examples: measurements against time, and the fridge's temperature. Copy a Sweep(...) into the queue in main.py
 and change its values.
 
-Every example here passes the pre-flight check with main.py's settings (tests/test_examples.py), so they are
+Every example here passes the pre-flight check with the settings in my_setup/ (tests/test_examples.py), so they are
 known to be valid as written. Values: V_sd in volts AT THE DEVICE, V_g in volts at the gate's auxout, times in s.
 
 A time axis, Axis(control="time", every=..., duration=...): a point every `every` s, from 0 to `duration`.

@@ -4,15 +4,16 @@ QCoDeS scripts for electrical transport measurements (SETs, quantum dots) with a
 lock-in, a Mercury iPS magnet supply, a Tektronix AWG5204 for gate pulses, and the Proteox dilution fridge (its
 mixing chamber temperature, read and set). QMUL, 2026.
 
-You write what to measure in one file, `scripts/main.py`, as a queue of short descriptions. One engine runs
+You write what to measure in one file, `scripts/main.py`, as a queue of short descriptions (the device, the
+lock-in and the pulses are set in `scripts/my_setup/`). One engine runs
 them, checking everything before any instrument moves and returning the instruments to a safe state however
 a run ends.
 
 ## Quick start
 
-1. Open `scripts/main.py` and edit the sections at the top: DATA, WIRING, SETUP and the QUEUE. The lock-in's
-   settings are in `scripts/my_setup/lockin.py`, the AWG's pulses (if you use it) in `scripts/my_setup/pulses.py`.
-   Everything is set in these files; there are no start-up prompts.
+1. In `scripts/my_setup/`, set `device.py` (where the data goes, the sample, the wiring, the limits, the magnet
+   and the fridge), `lockin.py` (the lock-in's settings) and `pulses.py` (only if you use the AWG). Then write
+   what to measure in the QUEUE in `scripts/main.py`. Everything is set in these files; there are no start-up prompts.
 2. In the conda environment (`qcodes-2026` on the lab PC, since November 2026), from the `scripts` folder:
    `python main.py`
 3. Check the confirmation screen, then press Enter to start (or type `q` to quit).
@@ -44,7 +45,8 @@ The details of each module are in its docstring (the text at the top of each `.p
 
 ```
 scripts/
-    main.py               what to measure: the only file you normally edit
+    main.py               what to measure: the queue (run this file)
+    my_setup/             your settings: device.py (data, sample, wiring, limits, magnet, fridge), lockin.py, pulses.py
     make_safe.py          every output safely to 0 V / off, e.g. before re-cabling
     preview_pulse.py      see a pulse before using it
     awg_check.py          bench check of the AWG with a scope

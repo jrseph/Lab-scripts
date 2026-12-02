@@ -7,7 +7,7 @@ These are built into every measurement; none of them needs setting up.
 - **The gate is "outside" the bias:** it goes to its first value before the bias is switched on, and to its
   end value only after the bias is back at 0 V and off.
 - **The bias output is only switched on or off at 0 V DC.** Every voltage change is ramped in the steps set in
-  `voltage_steps` (main.py).
+  `voltage_steps` (my_setup/device.py).
 - **A pulse sits between the gate and the bias:** the AWG output is switched on after the gate has reached its
   first value and before the bias is on, and off after the bias is off, before the gate goes to its end value.
   It must be off when a measurement starts. If it can't be switched off, the gate is **not** moved.
@@ -67,7 +67,7 @@ this PC (small, cautious steps if there is none). If the outputs' roles aren't k
 
 ## Limits to set for your device
 
-- `device_limits` in main.py: the gate's limits, e.g. `(-6.0, 6.0)` V for a dielectric that breaks down near
+- `device_limits` in my_setup/device.py: the gate's limits, e.g. `(-6.0, 6.0)` V for a dielectric that breaks down near
   8 V.
 - `magnet_setup["max_field"]`: the field limit.
 - `voltage_steps`: how big each ramp step is, and the pause between steps.

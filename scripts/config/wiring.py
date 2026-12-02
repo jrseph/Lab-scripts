@@ -1,7 +1,7 @@
 """
 The wiring: which MFLI output plays which role, and the divider on each output.
 
-Set in main.py:
+Set in my_setup/device.py:
     wiring   = "standard"            # a preset name from config/wiring_presets.py, or a dict of roles
     dividers = {"sigout": 1000}      # V at the output / V at the device, per OUTPUT (1 = no divider)
 
@@ -88,7 +88,7 @@ class Wiring(BaseModel):
             out = getattr(self, role).device_output
             if out not in self.dividers:
                 raise ValueError(f"No divider given for {out!r}, which carries {role}. Add it to `dividers` in "
-                                 f"main.py, e.g. dividers = {{'{out}': 1000}}  (use 1 if there is no divider).")
+                                 f"my_setup/device.py, e.g. dividers = {{'{out}': 1000}}  (use 1 if there is no divider).")
         return self
 
     def divider(self, role: str) -> float:

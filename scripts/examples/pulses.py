@@ -5,7 +5,7 @@ values. The pulses ("square", "sine") are the ones in my_setup/pulses.py; the li
 Look at a pulse first:   python preview_pulse.py square   (and --set high=8e-3 for one value of a sweep)
 How pulses work, and what is checked: docs/pulses.md.
 
-Every example here passes the pre-flight check with main.py's settings (tests/test_examples.py).
+Every example here passes the pre-flight check with the settings in my_setup/ (tests/test_examples.py).
 """
 
 from core.utils import lin, log

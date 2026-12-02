@@ -150,8 +150,8 @@ Sweep(name="gate_trace_vs_T",
   1 minute in a row (DECS's PID loop is good: once at the temperature it is stable within a minute; the user,
   2026-11-26), counting only readings taken after the setpoint was sent; a missing reading starts the
   count again. After a timeout (1 hour): a question, w wait another timeout / g go on anyway / a stop this
-  measurement, whose safe answer stops (unattended, you can choose in advance). The settings are main.py's
-  `temperature_settle`, changeable per measurement. How long each step took goes in the metadata (`T_mc_steps`).
+  measurement, whose safe answer stops (unattended, you can choose in advance). The settings are
+  `temperature_settle` in my_setup/device.py, changeable per measurement. How long each step took goes in the metadata (`T_mc_steps`).
   (Skipping one step and going on to the next, as first planned, isn't built: g or a cover it for now.)
 - **`P_mc`**: no target, so a fixed wait (`power_wait`, 5 minutes) after each change.
 - **On a stop, an error or Ctrl+C**, the bias and the gate are made safe as now, and **the heater is left as it

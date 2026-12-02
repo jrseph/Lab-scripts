@@ -92,7 +92,7 @@ itself is `instruments/awg5204.py`; all its voltages are into 50 ohm.
 
 ### 4. Line description: what is between the AWG and the gate
 
-One entry per AWG channel in the WIRING section of `main.py`:
+One entry per AWG channel in the WIRING section of `my_setup/device.py`:
 
 ```python
 awg_lines = {

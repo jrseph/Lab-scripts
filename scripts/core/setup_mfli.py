@@ -75,7 +75,7 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     """
     Safely pushes configuration settings from the Pydantic model
     to the MFLI hardware using zhinst-qcodes parameter mappings.
-    `wiring` (from main.py) says which outputs are used for what, and the dividers.
+    `wiring` (from my_setup/device.py) says which outputs are used for what, and the dividers.
     """
     # Make sure the MFLI is actually connected
     if "mfli" not in station.components:

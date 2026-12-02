@@ -73,7 +73,9 @@ W_ADD = resolve_wiring({"V_sd": "aux2+add", "V_ac": "sigout", "V_g": "aux3"}, {"
 ALLOWED = {"added": {"V_g_hysteretic", "V_sd_hysteretic", "V_sd_zigzag", "V_g_zigzag"},
            "renamed": {"gate_hysteretic": "V_g_hysteretic", "field_hysteretic": "field_z_hysteretic"},
            # settings removed from the saved instrument settings since the recording: (metadata key, section, name)
-           "removed settings": [("config_mfli", "sigout", "add")]}   # SigoutConfig.add: unused, removed 2026-12-01
+           "removed settings": [("config_mfli", "sigout", "add")],   # SigoutConfig.add: unused, removed 2026-12-01
+           # messages reworded since the recording: (old text, new text) in how a run ended
+           "reworded": [("(device_limits in main.py)", "(device_limits in my_setup/device.py)")]}   # 2026-12-02
 
 
 def simulated_mfli(cfg, wiring):
@@ -125,6 +127,8 @@ def observe(call, wiring=W_STD, freq=79.0, prepare=None, inputs=(), magnet=None)
 def differences(old: dict, new: dict, name_may_differ: bool = False) -> list[str]:
     """What differs between two observations, apart from the differences made on purpose (ALLOWED)."""
     old, new = dict(old), dict(new)
+    for was, now in ALLOWED["reworded"]:
+        old["outcome"] = old["outcome"].replace(was, now)
     if "metadata" in old and "metadata" in new:
         old["metadata"] = {ALLOWED["renamed"].get(k, k): v for k, v in old["metadata"].items()}
         new["metadata"] = {k: v for k, v in new["metadata"].items()

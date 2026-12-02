@@ -2,7 +2,7 @@
 Re-cabling safety for the MFLI outputs.
 
 check_wiring() runs at the start of every main.py run (after connecting to the MFLI, before any
-setting is changed). It compares the wiring in main.py with the wiring last CONFIRMED on this PC:
+setting is changed). It compares the wiring in my_setup/device.py with the wiring last CONFIRMED on this PC:
 
   - unchanged:  one line, nothing else happens;
   - changed:    shows before/now, reads every output LIVE, makes the outputs whose role changes safe
@@ -156,7 +156,7 @@ def _route_text(wiring, role) -> str:
 
 
 def _wiring_table(old, new, old_label: str) -> str:
-    rows = [f"    {'':12s} {old_label:40s} now (main.py)"]
+    rows = [f"    {'':12s} {old_label:40s} now (my_setup/device.py)"]
     for role, desc in (("V_sd", "V_sd (DC)"), ("V_ac", "V_ac (AC)"), ("V_g", "V_g")):
         rows.append(f"    {desc:12s} {_route_text(old, role):40s} {_route_text(new, role)}")
     return "\n".join(rows)
@@ -242,7 +242,7 @@ def _ask_rewired(outputs, new_wiring) -> None:
 
 @ctrl_c_guard()   # Ctrl+C stops any ramp in progress and aborts the run; further presses are ignored
 def check_wiring(mfli, wiring: Wiring, voltage_steps: dict) -> None:
-    """Compare the wiring in main.py with the last confirmed one, and handle a change safely (see module docstring)."""
+    """Compare the wiring in my_setup/device.py with the last confirmed one, and handle a change safely (see module docstring)."""
     record, reason = load_record()
     old = record.wiring if record is not None else None
     old_steps = record.voltage_steps if record is not None else {}

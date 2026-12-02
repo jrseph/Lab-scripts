@@ -164,7 +164,7 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
   question is asked then, at the keyboard, with the other start-up questions. If the connection drops later, the
   reader reconnects by itself; meanwhile the temperature is NaN. The metadata (`fridge_T_mc_start`,
   `decs_version`) needs the Proteox connected: a measurement acquiring the temperature, or `read_fridge = True`
-  in main.py (off by default until `proteox_check.py` has been run on the fridge, because decs_visa holds control
+  in my_setup/device.py (off by default until `proteox_check.py` has been run on the fridge, because decs_visa holds control
   of DECS while connected).
 - The temperature condition (wait for base, pause on a spike) and `T_mc` as a control are in
   [design_proteox.md](design_proteox.md).

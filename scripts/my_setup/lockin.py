@@ -23,13 +23,13 @@ lockin = {
     "harmonic": 1,
     "sinc": False,                 # the sinc filter: for lock-in frequencies below ~100 Hz with a short time constant
     # --- inputs ---
-    "input": "sigin",              # "sigin" (via the preamp, amp_sensitivity in main.py) or "currin" (the MFLI's current input)
+    "input": "sigin",              # "sigin" (via the preamp, amp_sensitivity in device.py) or "currin" (the MFLI's current input)
     "sigin_range": 0.03,           # V
     "sigin_coupling": "dc",        # "dc", or "ac": a high-pass of a few Hz (more dynamic range for a lock-in signal;
                                    # it blocks a DC measurement)
     "sigin_differential": False,
     "sigin_50ohm": False,
-    "sigin_scaling": 1.0,          # normally 1 (the preamp gain is amp_sensitivity in main.py)
+    "sigin_scaling": 1.0,          # normally 1 (the preamp gain is amp_sensitivity in device.py)
     "currin_range": 1e-5,          # A
     "currin_scaling": 1.0,
     # --- outputs ---

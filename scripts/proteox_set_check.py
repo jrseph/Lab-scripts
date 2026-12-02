@@ -8,7 +8,7 @@ Try SETTING the Proteox's mixing chamber, by hand, once: the first time on this 
 Run `python proteox_check.py` first (read-only). What this does:
   1. Connects (as proteox_check.py does) and shows T_mc, the setpoint and the heater power as they are now, and
      whether setting is allowed (decs_visa's command list against the DECS version).
-  2. Checks the value against device_limits in main.py (and T_mc never above 1.5 K), then asks before sending it.
+  2. Checks the value against device_limits in my_setup/device.py (and T_mc never above 1.5 K), then asks before sending it.
   3. Sends it, and reads it back.
   4. Shows T_mc every 5 s for --watch s. Compare with the DECS GUI: the setpoint, the heater, the loop.
   5. Asks what to leave: the setpoint as it was before, the heater off, or as it is now. Then disconnects.

@@ -1,7 +1,7 @@
 """
 Running the queue written in main.py: what happens when you type  python main.py.
 
-main.py holds every value; this file holds none. run_main() takes them all by name, and:
+main.py and my_setup/ hold every value; this file holds none. run_main() takes them all by name, and:
   1. checks every queued measurement (limits, settings, durations) before connecting anything;
   2. connects only the instruments needed, checks the cables match the wiring, and shows ONE confirmation
      screen: press Enter to start;
@@ -33,16 +33,16 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
              wiring, dividers, amp_sensitivity, awg_lines, magnet_setup, voltage_steps, device_limits,
              read_fridge, temperature_settle, lockin, lockin_presets, pulses,
              unattended, unattended_answers, acquire_always, queue):
-    """Check, connect, confirm and run `queue`, with the settings from main.py. Returns main.py's exit code."""
+    """Check, connect, confirm and run `queue`, with the settings from main.py and my_setup/. Returns main.py's exit code."""
     if not database_path.strip():
-        print("Set database_path at the top of main.py (where the data goes) before the first run.")
+        print("Set database_path in my_setup/device.py (where the data goes) before the first run.")
         return 1
     log_file = setup_logging(database_path, show_debug=show_debug, keep_logs_days=keep_logs_days)
     if not queue:
         logging.info("The queue is empty: add measurements to `queue` in main.py.")
         return 0
 
-    # 1. Everything written in main.py is checked BEFORE any instrument is connected
+    # 1. Everything written in main.py and my_setup/ is checked BEFORE any instrument is connected
     try:
         queue = acquire_in_every(queue, acquire_always)
         active_wiring = resolve_wiring(wiring, dividers, amp_sensitivity)

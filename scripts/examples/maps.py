@@ -2,7 +2,7 @@
 Examples: two-axis maps, and changing the lock-in settings between measurements. Copy into the queue in
 main.py and change the values.
 
-Every example here passes the pre-flight check with main.py's settings (tests/test_examples.py).
+Every example here passes the pre-flight check with the settings in my_setup/ (tests/test_examples.py).
 """
 
 from core.utils import lin

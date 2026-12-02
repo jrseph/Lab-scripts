@@ -5,7 +5,7 @@ In my_setup/lockin.py:
     lockin         = {...}   EVERY lock-in setting, as the first measurement uses them
                              (excitation and filter: LOCKIN below; inputs, outputs, grounding: SETUP below)
     lockin_presets = {"current": {...}, "dIdV": {...}}   named groups of changes
-In main.py:
+In my_setup/device.py:
     magnet_setup   = {"ramp_rate": 0.1, "max_field": 8.0}
 
 Each measurement in the queue may say (Sweep(..., lockin=...)):
@@ -105,7 +105,7 @@ def magnet_settings(magnet_setup: dict) -> MiPSConfig:
 @dataclass
 class Settings:
     """One measurement's lock-in settings, worked out from `lockin`, the presets and the queue."""
-    values: dict                         # every setting, by its main.py name
+    values: dict                         # every setting, by its name in `lockin`
     config: MFLIConfig
     changed: set = field(default_factory=set)    # names that differ from the measurement before (none for the first)
     preset: Optional[str] = None

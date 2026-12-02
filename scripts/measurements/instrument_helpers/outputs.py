@@ -1,5 +1,5 @@
 """
-The MFLI outputs for one measurement, set up from the wiring in main.py.
+The MFLI outputs for one measurement, set up from the wiring in my_setup/device.py.
 
 The engine (engine/sweep.py) uses this instead of choosing outputs itself:
 
@@ -92,7 +92,7 @@ class MFLIOutputs:
     @property
     def V_g(self) -> GateParameter:
         if self._V_g is None:
-            raise ValueError("This measurement needs a gate, but the wiring in main.py has no V_g.")
+            raise ValueError("This measurement needs a gate, but the wiring in my_setup/device.py has no V_g.")
         return self._V_g
 
     def check_gate_before_start(self, targets) -> None:

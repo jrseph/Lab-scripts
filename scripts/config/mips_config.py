@@ -1,5 +1,5 @@
 """
-The magnet's settings (Mercury iPS), as a checked model. main.py writes them in `magnet_setup` (config/settings.py).
+The magnet's settings (Mercury iPS), as a checked model. my_setup/device.py writes them in `magnet_setup` (config/settings.py).
 
 NOTE: this assumes only the Z component of the magnet is present. If X and Y components are added, the code
 will need to be updated to handle them.

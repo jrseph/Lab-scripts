@@ -2,7 +2,7 @@
 
 ## What happens when you run main.py
 
-1. **Everything written in main.py is checked before any instrument is connected:** the wiring, every
+1. **Everything written in main.py and my_setup/ is checked before any instrument is connected:** the wiring, every
    lock-in setting, and every value each measurement will visit (bias within the output range, gate values
    and end values within `device_limits`, fields within the magnet limit, pulses within the AWG's range...).
    All problems are listed at once, and nothing runs until they are fixed. Warnings are shown but don't
@@ -35,7 +35,7 @@ its time left). Messages during a sweep appear above the bars. The bars are redr
 Prompt, Windows Terminal or VS Code's terminal; a console that can't do that (e.g. Spyder's) shows each
 redraw as a new line instead, which is harmless. Every run also writes a full
 log file (every step, and each measurement's metadata) into a folder next to the database,
-`<database name>_logs`. Files older than `keep_logs_days` (main.py) are deleted; `show_debug = True` puts
+`<database name>_logs`. Files older than `keep_logs_days` (my_setup/device.py) are deleted; `show_debug = True` puts
 the full detail on screen too.
 
 ## Writing the queue
@@ -60,7 +60,7 @@ Sweep(name="gate_trace",
 | `pulse.<setting>` | a setting of the measurement's pulse, e.g. `pulse.high` (see [pulses.md](pulses.md)) |
 | `time` | time, in s: an axis only, `Axis(control="time", every=1.0, duration=600)` (see [Against time](#against-time)) |
 
-Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section.
+Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section of my_setup/device.py.
 
 **Options**
 
@@ -87,7 +87,7 @@ Examples of every kind of measurement, to copy into the queue, are in `scripts/e
 | `pulses.py` | a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and map, sweeping a pulse's height or frequency |
 | `against_time.py` | the fridge's temperature against time, the current against time, a bias step at a given time (Joule heating), a gate trace every 10 minutes |
 
-The tests check that every example passes the pre-flight check with main.py's settings, so they are valid as
+The tests check that every example passes the pre-flight check with the settings in my_setup/, so they are valid as
 written.
 
 ## What is acquired
@@ -155,7 +155,7 @@ it with `python proteox_check.py`, read-only, and try setting it once with `pyth
 - It is connected when the queue has a measurement that acquires `Temperature(...)` or sets the fridge (below).
   If it can't be connected then, you are asked at the start whether to go on without it (the temperature is then
   `NaN`, and a measurement that sets the fridge stops before anything moves) or quit.
-- With `read_fridge = True` in main.py it is also connected for every queue, when it can be (never required:
+- With `read_fridge = True` in my_setup/device.py it is also connected for every queue, when it can be (never required:
   if it can't, the queue runs without it). Each run's metadata then gets `fridge_T_mc_start` (the mixing chamber
   when the run started) and `decs_version`.
 - While it is connected, decs_visa holds control of DECS, so the DECS GUI can't take control until the queue
@@ -187,7 +187,7 @@ Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1
 - **`end` is required**: a value, or `"off"` (the heater off). It is applied only if the measurement
   **completes**. After a stop (an error, Ctrl+C, a question answered "a"), the heater is **left as it is**: DECS
   keeps holding the last setpoint or power, which is safe for the fridge. The log says so.
-- **Limits**, checked before anything moves (with the end value): `device_limits["T_mc"]` in main.py (default 0
+- **Limits**, checked before anything moves (with the end value): `device_limits["T_mc"]` in my_setup/device.py (default 0
   to 1.5 K) and **never above 1.5 K**, whatever is written there: above it the fridge's state has to be changed
   by hand first. `P_mc` needs `device_limits["P_mc"]` (no default).
 - **Order:** the first value is set, and waited for, after the field (if the measurement uses the magnet) and
@@ -198,7 +198,7 @@ Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1
   was sent count). If that hasn't happened within an hour: a question, `temperature_not_stable`: **w** wait
   another hour, **g** go on anyway, **a** stop this measurement (the safe answer; unattended, you can choose
   another in advance in `unattended_answers`). After each new `P_mc`: a fixed 5 minutes. Then the axis's `pause`,
-  if it has one. All of these are main.py's `temperature_settle`; one measurement can change them:
+  if it has one. All of these are `temperature_settle` in my_setup/device.py; one measurement can change them:
   `temperature_settle={"stable_for": 60}`.
 - **Saved:** the setpoint as `T_mc_setpoint` (or the power as `P_mc`), and the measured `T_mc` at every point
   (a `Temperature("T_mc")` is added if the measurement doesn't list one). The metadata has each step's wait
@@ -291,7 +291,7 @@ on every instrument avoid this (planned).
 
 ## Viewing the data
 
-Open plottr-inspectr, load the database (`database_path` in main.py) and set a refresh interval above 0 s
+Open plottr-inspectr, load the database (`database_path` in my_setup/device.py) and set a refresh interval above 0 s
 for live plotting. Each dataset's metadata (every setting, the wiring, sweep ranges, pulses, the fridge's
 temperature when it was connected, `extra_metadata`...) is shown in plottr-inspectr. It can also be seen with an SQLite browser (each metadata
 key is a column of the `runs` table, so it can be used for filtering) or loaded in Python with

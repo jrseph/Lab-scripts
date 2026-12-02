@@ -1,7 +1,7 @@
 """
 From a pulse shape to what the AWG plays, with every check, before anything is connected.
 
-    lines = read_awg_lines(awg_lines)                    # awg_lines from main.py, checked
+    lines = read_awg_lines(awg_lines)                    # awg_lines from my_setup/device.py, checked
     plan = for_awg(pulses["elzerman"], lines[1], channel=1, name="elzerman")
     plan.problems          # why it can't be played: all of them at once (empty: it can)
     plan.warnings          # worth knowing before a run, but it can be played
@@ -69,16 +69,16 @@ _MODES = {"awg": "AWG mode: uploaded as a waveform", "fgen": "function generator
 
 
 # ---------------------------------------------------------------------------------------------------
-# awg_lines in main.py
+# awg_lines in my_setup/device.py
 # ---------------------------------------------------------------------------------------------------
 
 class AwgLine(Line):
-    """One entry of awg_lines in main.py: the line from an AWG channel to a gate (see pulses/lines.py)."""
+    """One entry of awg_lines in my_setup/device.py: the line from an AWG channel to a gate (see pulses/lines.py)."""
     gate: Literal["V_g"]         # the gate the AWG adds onto (its DC comes from that gate's auxout)
 
 
 def read_awg_lines(awg_lines: dict) -> dict[int, AwgLine]:
-    """awg_lines from main.py, checked: {channel: AwgLine}. Raises ValueError listing every mistake."""
+    """awg_lines from my_setup/device.py, checked: {channel: AwgLine}. Raises ValueError listing every mistake."""
     lines, problems = {}, []
     for channel, entry in awg_lines.items():
         if channel not in range(1, CHANNELS + 1):
@@ -273,7 +273,7 @@ def find_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
         return None, [str(e)]
     channels = [channel for channel, line in lines.items() if line.gate == gate]
     if len(channels) != 1:
-        return None, [f"awg_lines in main.py has no AWG channel connected to {gate}." if not channels else
+        return None, [f"awg_lines in my_setup/device.py has no AWG channel connected to {gate}." if not channels else
                       f"awg_lines connects channels {', '.join(map(str, channels))} to {gate}: only one can play a "
                       f"pulse on it, for now."]
     return (pulses[name], lines[channels[0]], channels[0]), []

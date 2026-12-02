@@ -23,7 +23,7 @@ CONTROLS (the things a description can sweep or hold), so far:
     "T_mc"   the mixing chamber's setpoint, in K; "P_mc" its heater power, in W. See THE FRIDGE below
     "time"   time, in s: an axis only, see TIME below
     "pulse.<setting>"   a setting of the measurement's pulse, see PULSES below
-Which outputs V_sd and V_g are comes from the wiring in main.py (see instrument_helpers/outputs.py).
+Which outputs V_sd and V_g are comes from the wiring in my_setup/device.py (see instrument_helpers/outputs.py).
 
 WHAT IS ACQUIRED at each point: acquire=[...] (engine/acquire.py). Left out: [Demod()], the lock-in's
 demodulator (I or dI/dV, X, Y, R, phase), as always. E.g. acquire=[Demod(), Temperature("T_mc")] adds the
@@ -99,7 +99,7 @@ THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own
 
     - Every value (and the end value) is checked first: T_mc within device_limits["T_mc"] (default 0 to 1.5 K)
       and never above 1.5 K; P_mc within device_limits["P_mc"], which must be set.
-    - After each new T_mc, the engine waits until the temperature is stable there (main.py's
+    - After each new T_mc, the engine waits until the temperature is stable there (my_setup/device.py's
       temperature_settle; a measurement can change it: temperature_settle={"stable_for": 60}); after each new
       P_mc, power_wait s. Then the axis's pause, if any. A question if it isn't stable within the timeout.
     - end is required: a value, or "off" (the heater off). It is only applied if the run COMPLETES: after a stop,
@@ -114,7 +114,7 @@ PULSES. Any measurement can play a pulse from my_setup/pulses.py on its gate, wh
           hold={"V_g": 0.5}, end={"V_g": 0.5}, pulse="square")
 
     - The pulse plays only during that measurement: one without `pulse` has the AWG output off.
-    - The channel is the one awg_lines in main.py connects to the gate.
+    - The channel is the one awg_lines in my_setup/device.py connects to the gate.
     - The pre-flight check works out what the AWG plays (pulses/for_awg.py) and checks it, including the
       gate limits with the pulse on: V_g plus the pulse's highest and lowest points.
     - V_g in the data is the value written here. With the pulse's dc_shift on, the auxout is at V_g plus
@@ -277,7 +277,7 @@ class Sweep(BaseModel):
                                   # (left out: the AWG output is off). See PULSES above.
     acquire: list[Acquisition] | None = None   # what is read at each point (engine/acquire.py). Left out: [Demod()]
     events: list[At] = []         # time as the only axis: controls changed at given times. See TIME above.
-    temperature_settle: dict | None = None   # with T_mc or P_mc: changes to main.py's temperature_settle for THIS
+    temperature_settle: dict | None = None   # with T_mc or P_mc: changes to my_setup/device.py's temperature_settle for THIS
                                              # measurement, e.g. {"stable_for": 60}. See THE FRIDGE above.
 
     @model_validator(mode="after")
@@ -497,7 +497,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
     Run one Sweep (see the module docstring).
 
     voltage_steps, device_limits, extra_metadata, config, wiring, pulses, awg_lines, temperature_settle: as in
-    main.py, the same for every measurement (pulses and awg_lines are only needed if the sweep has a pulse,
+    my_setup/, the same for every measurement (pulses and awg_lines are only needed if the sweep has a pulse,
     temperature_settle if it sets T_mc or P_mc).
     fridge: the Proteox (core/fridge.py's Fridge), or None if it isn't connected: its temperature goes in the
     metadata, Temperature(...) reads it, and T_mc or P_mc set it.

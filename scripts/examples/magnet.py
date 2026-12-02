@@ -7,7 +7,7 @@ only goes to its end value if the run completes; otherwise the magnet is held wh
 With the mixing chamber held as well (hold={"T_mc": ...}), the temperature is set after the field's ramp, and
 after every field step the measurement waits for it to be stable again (a ramp heats the mixing chamber).
 
-Every example here passes the pre-flight check with main.py's settings (tests/test_examples.py).
+Every example here passes the pre-flight check with the settings in my_setup/ (tests/test_examples.py).
 """
 
 from core.utils import lin

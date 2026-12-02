@@ -1,11 +1,11 @@
 """
 The examples in scripts/examples/ are valid as written: every measurement in every example file passes the
-pre-flight check with main.py's settings (wiring, lock-in settings and presets, limits, magnet, pulses and
-the AWG line). No instruments needed.
+pre-flight check with the settings in my_setup/ (wiring, lock-in settings and presets, limits, magnet, pulses
+and the AWG line), as main.py imports them. No instruments needed.
 
 Run from the scripts folder:      python tests/test_examples.py
 
-If one of these fails after changing main.py (e.g. a preset or a pulse was renamed, or a limit tightened),
+If one of these fails after changing my_setup/ (e.g. a preset or a pulse was renamed, or a limit tightened),
 update the example to match.
 """
 

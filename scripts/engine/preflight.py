@@ -111,7 +111,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     """
     Check one measurement without touching any instrument (see the module docstring).
     start: where the gate and field are when it begins, e.g. {"V_g": 2.8, "field_z": 0.0} (default 0).
-    pulses, awg_lines, temperature_settle: as in main.py (only needed if the measurement has a pulse, or sets the
+    pulses, awg_lines, temperature_settle: as written in my_setup/ (only needed if the measurement has a pulse, or sets the
     fridge).
     """
     start = {"V_g": 0.0, "field_z": 0.0, **(start or {})}
@@ -429,7 +429,7 @@ def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig |
     """
     Check every measurement of a queue; each starts from where the one before ended.
     config: the same for all, or one per measurement (each with its own lock-in settings).
-    pulses, awg_lines, temperature_settle: as in main.py.
+    pulses, awg_lines, temperature_settle: as written in my_setup/.
     """
     configs = config if isinstance(config, list) else [config] * len(sweeps)
     if len(configs) != len(sweeps):

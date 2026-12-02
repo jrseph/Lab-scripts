@@ -4,12 +4,12 @@ The mixing chamber as a CONTROL in a measurement (engine/sweep.py), through the 
     "T_mc"   its SETPOINT, in K. DECS then holds it there with its own PID loop and the heater.
     "P_mc"   a fixed HEATER POWER, in W (no loop: the temperature settles wherever that power puts it).
 
-    control = TemperatureControl(fridge, "T_mc", settle)     # settle: resolve_settle(main.py's temperature_settle, ...)
+    control = TemperatureControl(fridge, "T_mc", settle)     # settle: resolve_settle(my_setup/device.py's temperature_settle, ...)
     control.go_to(0.1)        # set it; then wait until the temperature is stable there (P_mc: a fixed wait)
     control.finish("off")     # at the end of a COMPLETED run: a value (set, no wait), or "off" (the heater off)
 
 LIMITS, checked before anything moves (the engine and the pre-flight check both use limit_problems):
-    T_mc   within device_limits["T_mc"] (main.py; default 0 to 1.5 K), and NEVER above T_MC_MAX = 1.5 K: above
+    T_mc   within device_limits["T_mc"] (my_setup/device.py; default 0 to 1.5 K), and NEVER above T_MC_MAX = 1.5 K: above
            that the fridge's state has to be changed by hand in the lab first.
     P_mc   within device_limits["P_mc"], which must be set: there is no default for a heater power.
 
@@ -55,7 +55,7 @@ SETTLE_DEFAULTS = {
 
 
 def resolve_settle(*settings) -> dict:
-    """SETTLE_DEFAULTS, updated by each of `settings` in turn (main.py's temperature_settle, then a measurement's
+    """SETTLE_DEFAULTS, updated by each of `settings` in turn (my_setup/device.py's temperature_settle, then a measurement's
     own), checked. ValueError for an unknown key or a bad value."""
     settle = dict(SETTLE_DEFAULTS)
     for given in settings:
@@ -88,7 +88,7 @@ def limit_problems(control: str, values, end, device_limits: dict | None) -> lis
     limits = limits_of(control, device_limits)
     if limits is None:
         return [f"This measurement sets the {what} ({control}), but there are no limits for it: add "
-                f"\"{control}\": (low, high) in W to device_limits in main.py (e.g. (0.0, 1e-4))."]
+                f"\"{control}\": (low, high) in W to device_limits in my_setup/device.py (e.g. (0.0, 1e-4))."]
     low, high = limits
     checked = [float(v) for v in values] + ([] if end == OFF or end is None else [float(end)])
     problems = []
@@ -96,7 +96,7 @@ def limit_problems(control: str, values, end, device_limits: dict | None) -> lis
         if value < max(low, 0.0) or value > high:
             why = (f"above {T_MC_MAX:g} K, the most the code ever sets (above it the fridge's state has to be "
                    f"changed by hand first)" if control == "T_mc" and value > T_MC_MAX else
-                   f"outside the limits {low:g} to {high:g} {unit} (device_limits['{control}'] in main.py)")
+                   f"outside the limits {low:g} to {high:g} {unit} (device_limits['{control}'] in my_setup/device.py)")
             problems.append(f"{control} = {value:g} {unit} is {why}.")
     return problems
 

@@ -9,7 +9,7 @@ plays, and why. Works offline: nothing is connected.
     python preview_pulse.py square --set high=8e-3       with a setting changed, e.g. one value of a sweep
                                                          (the names as in pulse.<setting>; --set can be repeated)
 
-The pulses come from my_setup/pulses.py, the lines from main.py (`awg_lines`). The panels: pulses/preview.py.
+The pulses come from my_setup/pulses.py, the lines from my_setup/device.py (`awg_lines`). The panels: pulses/preview.py.
 
 Run from this folder, in the Anaconda Prompt with the measurement environment (qcodes-2026) active.
 """
@@ -28,7 +28,7 @@ def run(arguments=None) -> int:
                         help="change a setting first, e.g. --set high=8e-3 (the names as in pulse.<setting>)")
     args = parser.parse_args(arguments)
 
-    import main as settings                       # main.py: `pulses` (from my_setup) and `awg_lines` (nothing is connected)
+    import main as settings                       # main.py: `pulses` and `awg_lines` (from my_setup/) (nothing is connected)
     from pulses.for_awg import for_awg, read_awg_lines
     names = ", ".join(settings.pulses) or "(none)"
     if args.pulse is None:

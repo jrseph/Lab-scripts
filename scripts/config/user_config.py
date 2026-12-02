@@ -1,6 +1,6 @@
 """
 The instrument settings of one measurement, as one object: the lock-in's (MFLIConfig) and the magnet's (MiPSConfig).
-They come from main.py (config/settings.py works them out for each measurement of the queue).
+They come from my_setup/ (config/settings.py works them out for each measurement of the queue).
 """
 
 from typing import Optional

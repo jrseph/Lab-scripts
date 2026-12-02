@@ -7,7 +7,7 @@ dc_shift=True: the gate sees the levels as written (its auxout is moved by the p
 it the pulse arrives centred on V_g, as the bias tee lets no average through.
 A measurement plays one with pulse="name" (any sweep; only during that measurement): see examples/pulses.py.
 The AWG plays at a fixed 2.5 GSa/s (a sample every 0.4 ns; 1 ms of pulse = 2.5 million samples).
-The line from each AWG channel to its gate is `awg_lines` in main.py.
+The line from each AWG channel to its gate is `awg_lines` in my_setup/device.py.
 """
 
 from pulses.shapes import FGen, Levels, ThreeLevel, TwoLevel

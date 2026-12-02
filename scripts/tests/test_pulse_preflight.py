@@ -74,7 +74,7 @@ def test_the_gate_limits_count_the_pulse_while_it_is_on():
 def test_pulse_mistakes_are_reported_with_everything_else():
     unknown = check(bias_sweep(pulse="nope"))
     assert unknown.problems == ["There is no pulse called 'nope' in my_setup/pulses.py (it has: square, huge, sine)."]
-    assert check(bias_sweep(), awg_lines={}).problems == ["awg_lines in main.py has no AWG channel connected to V_g."]
+    assert check(bias_sweep(), awg_lines={}).problems == ["awg_lines in my_setup/device.py has no AWG channel connected to V_g."]
     broken = check(bias_sweep(), awg_lines={1: {"gate": "V_g", "cable": {"attenuaton_dB": 13}}})
     assert len(broken.problems) == 1 and "cable.attenuaton_dB" in broken.problems[0], broken.problems
     too_big = check(bias_sweep(pulse="huge"))

@@ -177,7 +177,7 @@ def make_gate_parameter(mfli, increment: float, pause_time: float,
     QCoDeS Parameter for the gate voltage on an auxout, in V at the auxout.
 
     Setting it ramps in steps of `increment` (pausing `pause_time` between steps). Values outside
-    `limits` (the user's device limits from main.py; default: the auxout's +/-10 V range) are refused
+    `limits` (the user's device limits from my_setup/device.py; default: the auxout's +/-10 V range) are refused
     before anything is sent to the instrument.
     """
     lo, hi = limits if limits is not None else AUXOUT_RANGE
@@ -205,7 +205,7 @@ def check_gate_targets(V_g: GateParameter, targets) -> None:
             V_g.validate(value)
         except ValueError:
             raise ValueError(f"This run would set the gate to {value:g} V, outside your gate limits ({lo:g}, {hi:g}) V "
-                             f"(device_limits in main.py). Nothing has been moved.") from None
+                             f"(device_limits in my_setup/device.py). Nothing has been moved.") from None
 
 
 def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: float, pause_time: float,
@@ -369,7 +369,7 @@ class MFLIReadout:
     """
 
     def __init__(self, mfli, mfli_config: MFLIConfig, amp_sensitivity: float | None = None):
-        """`amp_sensitivity`: the current preamp's sensitivity in A/V (from main.py), needed when reading sigin."""
+        """`amp_sensitivity`: the current preamp's sensitivity in A/V (from my_setup/device.py), needed when reading sigin."""
         self._demod = mfli.demods[0]
         self._cfg = mfli_config
 
@@ -379,7 +379,7 @@ class MFLIReadout:
         if self.input_type == "sigin":
             if amp_sensitivity is None or not amp_sensitivity > 0:
                 raise ValueError("The demodulator reads the signal input (sigin), so the current preamp's sensitivity "
-                                 "is needed: set `amp_sensitivity` (A/V) in the WIRING section of main.py.")
+                                 "is needed: set `amp_sensitivity` (A/V) in the WIRING section of my_setup/device.py.")
             self.amp_sensitivity = float(amp_sensitivity)
         else:
             self.amp_sensitivity = 1.0

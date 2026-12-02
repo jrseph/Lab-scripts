@@ -2,12 +2,12 @@
 Examples: SETTING the fridge's mixing chamber in a measurement. Copy a Sweep(...) into the queue in main.py and
 change its values.
 
-Every example here passes the pre-flight check with main.py's settings (tests/test_examples.py), so they are
+Every example here passes the pre-flight check with the settings in my_setup/ (tests/test_examples.py), so they are
 known to be valid as written. Values: V_sd in volts AT THE DEVICE, V_g in volts at the gate's auxout, T_mc in K,
 P_mc in W.
 
     "T_mc"   the mixing chamber's setpoint: DECS holds it with its own PID loop and the heater. After each new
-             value the measurement waits until T_mc is stable there (temperature_settle in main.py).
+             value the measurement waits until T_mc is stable there (temperature_settle in my_setup/device.py).
     "P_mc"   a fixed heater power instead (no loop): after each new value, a fixed wait (power_wait).
     Either is held, or the OUTER axis (or the only one), and needs an end value: a number, or "off" (the heater
     off). The end value is only applied if the measurement completes; after a stop the heater is left as it is.
@@ -29,7 +29,7 @@ iv_at_100mK = Sweep(name="iv_at_100mK",
                     end={"V_g": 0.5, "T_mc": "off"})
 
 # A gate trace at each of five temperatures (T_mc as the OUTER axis), ending at the first one. Here each step
-# must be stable for 2 minutes rather than main.py's 1 minute (temperature_settle, changed for this measurement
+# must be stable for 2 minutes rather than my_setup/device.py's 1 minute (temperature_settle, changed for this measurement
 # only), then 30 s more (pause), e.g. for the chip to follow the thermometer.
 gate_trace_vs_T = Sweep(name="gate_trace_vs_T",
                         axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1, 0.2, 0.5], pause=30),
@@ -49,7 +49,7 @@ signal_vs_T = Sweep(name="signal_vs_T",
                     lockin="dIdV")
 
 # The heater at fixed powers, recording only the temperature: the MFLI isn't used at all. Each power is held
-# for power_wait s (main.py), then one reading. (P_mc's limits: device_limits["P_mc"] in main.py.)
+# for power_wait s (my_setup/device.py), then one reading. (P_mc's limits: device_limits["P_mc"] in my_setup/device.py.)
 heater_steps = Sweep(name="heater_steps",
                      axes=[Axis(control="P_mc", values=[0.0, 1e-6, 2e-6, 5e-6, 1e-5])],
                      end={"P_mc": "off"},

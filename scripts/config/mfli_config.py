@@ -27,7 +27,7 @@ class SigoutConfig(BaseModel):
     diff: bool = False
     imp50: bool = False
     range: float = 1.0
-    # The divider is NOT stored here: it is part of the wiring (`dividers` in main.py).
+    # The divider is NOT stored here: it is part of the wiring (`dividers` in my_setup/device.py).
 
     def amplitude_output(self, divider: float) -> float:
         """V peak, AC amplitude actually set on the MFLI sigout, for the sigout divider from the wiring."""
@@ -57,7 +57,7 @@ class SiginConfig(BaseModel):
     diff: bool = False
     imp50: bool = False
     scaling: float = 1.0
-    # The current preamp's sensitivity (A/V) is NOT stored here: it is set in main.py next to the wiring
+    # The current preamp's sensitivity (A/V) is NOT stored here: it is set in my_setup/device.py next to the wiring
     # (`amp_sensitivity`), because it describes what is connected.
 
 class CurrinConfig(BaseModel):
@@ -85,7 +85,7 @@ class MFLIConfig(BaseModel):
                 filter_time_constant=0.01, filter_settling_tc_multiple=5.0, sinc=False, rate=500.0
             ),
             sigout=SigoutConfig(amplitude_device=30e-6),   # 30 uV at the device (x the wiring's divider at the sigout)
-            sigin=SiginConfig(coupling="ac", scaling=1.0,   # preamp gain is handled in code (amp_sensitivity in main.py)
+            sigin=SiginConfig(coupling="ac", scaling=1.0,   # preamp gain is handled in code (amp_sensitivity in my_setup/device.py)
                               range=1.0, diff=False, imp50=False),
             currin=CurrinConfig(),
         )
