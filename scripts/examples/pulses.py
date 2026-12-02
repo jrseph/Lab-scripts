@@ -1,6 +1,6 @@
 """
 Examples: measurements with a pulse from the AWG on the gate. Copy into the queue in main.py and change the
-values. The pulses ("square", "sine") are the ones in `pulses` in main.py; the line to the gate is `awg_lines`.
+values. The pulses ("square", "sine") are the ones in my_setup/pulses.py; the line to the gate is `awg_lines`.
 
 Look at a pulse first:   python preview_pulse.py square   (and --set high=8e-3 for one value of a sweep)
 How pulses work, and what is checked: docs/pulses.md.

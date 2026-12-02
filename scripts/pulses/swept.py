@@ -33,7 +33,7 @@ MAX_VALUES_WITH_WARNINGS = 3      # the warnings of this many values are shown; 
 class SweptPulse:
     """Every value of a swept pulse, worked out (see the module docstring)."""
     name: str
-    base: Shape                         # the pulse as written in main.py
+    base: Shape                         # the pulse as written in my_setup/pulses.py
     line: Line
     channel: int
     settings: list[str]                 # the swept settings, in order, e.g. ["high"]
@@ -88,7 +88,7 @@ class SweptPulse:
 def plan_swept_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
                      sweeps: dict[str, list[float]]) -> tuple[Optional[SweptPulse], list[str], list[str]]:
     """
-    The pulse `name` from main.py, worked out for every value of the swept settings ({setting: values}).
+    The pulse `name` from my_setup/pulses.py, worked out for every value of the swept settings ({setting: values}).
     Returns (swept, problems, warnings); swept is None if the pulse or its line can't be found, or a swept
     setting doesn't exist.
     """

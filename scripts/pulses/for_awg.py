@@ -259,14 +259,14 @@ def resolution_warning(size: float, amplitude_vpp: float, gain: float) -> Option
 def find_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
                gate: str = "V_g") -> tuple[Optional[tuple], list[str]]:
     """
-    The pulse `name` from main.py's `pulses`, and the AWG line awg_lines connects to `gate`. Returns
+    The pulse `name` from my_setup/pulses.py, and the AWG line awg_lines connects to `gate`. Returns
     ((shape, line, channel), []) or (None, problems).
     """
     if not pulses or name not in pulses:
-        return None, [f"There is no pulse called '{name}' in main.py's `pulses` "
+        return None, [f"There is no pulse called '{name}' in my_setup/pulses.py "
                       f"(it has: {', '.join(pulses or {}) or 'none'})."]
     if not isinstance(pulses[name], (Levels, TwoLevel, ThreeLevel, Samples, OnAWG, FGen)):
-        return None, [f"pulses['{name}'] in main.py: not a pulse shape ({type(pulses[name]).__name__})."]
+        return None, [f"pulses['{name}'] in my_setup/pulses.py: not a pulse shape ({type(pulses[name]).__name__})."]
     try:
         lines = read_awg_lines(awg_lines or {})
     except ValueError as e:
@@ -282,7 +282,7 @@ def find_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
 def plan_pulse(name: str, pulses: Optional[dict], awg_lines: Optional[dict],
                gate: str = "V_g") -> tuple[Optional[AwgPlan], list[str]]:
     """
-    The pulse `name` from main.py's `pulses`, worked out for the AWG channel that awg_lines connects to
+    The pulse `name` from my_setup/pulses.py, worked out for the AWG channel that awg_lines connects to
     `gate`. Used by the pre-flight check and the engine alike. Returns (plan, problems): problems include
     the plan's own (e.g. more than the AWG's 0.75 Vpp); plan is None if it can't be worked out at all.
     """

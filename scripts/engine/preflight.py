@@ -307,7 +307,7 @@ def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: 
 
 
 def _pulse_plan(name: str, pulses: dict | None, awg_lines: dict | None, report: Preflight) -> AwgPlan | None:
-    """The pulse `name` from main.py, worked out for the AWG channel connected to the gate (the same way the
+    """The pulse `name` from my_setup/pulses.py, worked out for the AWG channel connected to the gate (the same way the
     engine does it). Its problems and warnings go into the report; None if it can't be worked out at all."""
     plan, problems = plan_pulse(name, pulses, awg_lines)
     report.problems += problems

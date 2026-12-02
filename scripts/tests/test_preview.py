@@ -8,7 +8,7 @@ Checked:
   - the explanation goes through the chain with the numbers (sag, correction, line, DC shift, AWG, edges);
   - pictures are drawn and saved for each kind of shape that has one; OnAWG and a broken pulse say why not;
   - long curves are thinned for drawing without losing their peaks;
-  - preview_pulse.py lists main.py's pulses, saves a picture of one, and refuses an unknown name.
+  - preview_pulse.py lists the pulses in my_setup/pulses.py, saves a picture of one, and refuses an unknown name.
 """
 
 import contextlib
@@ -91,7 +91,7 @@ def test_the_preview_script():
     with contextlib.redirect_stdout(shown):
         assert preview_pulse.run([]) == 0
         assert preview_pulse.run(["no_such_pulse"]) == 1
-    assert "Pulses in main.py: " in shown.getvalue() and "elzerman" in shown.getvalue()
+    assert "Pulses in my_setup/pulses.py: " in shown.getvalue() and "elzerman" in shown.getvalue()
     assert "There is no pulse called 'no_such_pulse'" in shown.getvalue()
     path = os.path.join(tempfile.mkdtemp(), "square.png")
     with contextlib.redirect_stdout(io.StringIO()):

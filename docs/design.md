@@ -68,7 +68,7 @@ Each has a save mode: **raw** (default) or **reduced** (averages, histograms).
 
 ### 3. Pulses: what the AWG plays on a gate (built: `scripts/pulses/`)
 
-- **Shapes** (`shapes.py`), named in `pulses` in `main.py`: `TwoLevel`, `ThreeLevel` (empty / load /
+- **Shapes** (`shapes.py`), named in `pulses` in `my_setup/pulses.py`: `TwoLevel`, `ThreeLevel` (empty / load /
   read), `Levels` (named flat steps and ramps), `Samples` (an array, a file or a broadbean element),
   `OnAWG` (a waveform already on the AWG) and `FGen` (its function generator). Levels are volts **at the
   gate, on top of its DC value V_g**; times in seconds. Sampled at the AWG's fixed 2.5 GSa/s (it can't be
@@ -129,7 +129,7 @@ iv_pulsed = Sweep(
     axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
     hold={"V_g": 0.35},
     end={"V_g": 0.0},
-    pulse="square",          # from `pulses` in main.py; played only during this measurement
+    pulse="square",          # from my_setup/pulses.py; played only during this measurement
 )
 
 split_vs_height = Sweep(

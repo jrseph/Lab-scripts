@@ -10,9 +10,9 @@ a run ends.
 
 ## Quick start
 
-1. Open `scripts/main.py` and edit the sections at the top: DATA, WIRING, SETUP, PULSES (only if you use the
-   AWG) and the QUEUE; the lock-in's settings are in `scripts/my_setup/lockin.py`. Everything is set in these
-   files; there are no start-up prompts.
+1. Open `scripts/main.py` and edit the sections at the top: DATA, WIRING, SETUP and the QUEUE. The lock-in's
+   settings are in `scripts/my_setup/lockin.py`, the AWG's pulses (if you use it) in `scripts/my_setup/pulses.py`.
+   Everything is set in these files; there are no start-up prompts.
 2. In the conda environment (`qcodes-2026` on the lab PC, since November 2026), from the `scripts` folder:
    `python main.py`
 3. Check the confirmation screen, then press Enter to start (or type `q` to quit).

@@ -108,7 +108,7 @@ THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own
       Temperature("T_mc") acquisition is added if the measurement doesn't list one).
     - The first value is set (and waited for) after the field (if any) and before the gate and bias move.
 
-PULSES. Any measurement can play a pulse from `pulses` in main.py on its gate, whatever is swept:
+PULSES. Any measurement can play a pulse from my_setup/pulses.py on its gate, whatever is swept:
 
     Sweep(name="IV_pulsed", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 201))],
           hold={"V_g": 0.5}, end={"V_g": 0.5}, pulse="square")
@@ -273,7 +273,7 @@ class Sweep(BaseModel):
     plot_x: str | None = None     # two axes: the control plottr shows on x (registered last). Default: the inner axis
     lockin: str | dict | None = None   # in a queue: lock-in settings for this measurement (see config/settings.py);
                                        # left out = the same as the measurement before
-    pulse: str | None = None      # a pulse from `pulses` in main.py, played on the gate during THIS measurement only
+    pulse: str | None = None      # a pulse from my_setup/pulses.py, played on the gate during THIS measurement only
                                   # (left out: the AWG output is off). See PULSES above.
     acquire: list[Acquisition] | None = None   # what is read at each point (engine/acquire.py). Left out: [Demod()]
     events: list[At] = []         # time as the only axis: controls changed at given times. See TIME above.
@@ -297,7 +297,7 @@ class Sweep(BaseModel):
             if is_pulse_setting(control):
                 if control in self.hold or control in self.end:
                     raise ValueError(f"{control}: a pulse setting can only be swept. To fix it at one value, write "
-                                     f"that value in the pulse itself (main.py's `pulses`).")
+                                     f"that value in the pulse itself (my_setup/pulses.py).")
                 if self.pulse is None:
                     raise ValueError(f"{control} is a pulse setting, but this measurement has no pulse: add "
                                      f"pulse=\"...\".")
@@ -348,7 +348,7 @@ class Sweep(BaseModel):
         if "V_g" not in self.end and uses_mfli:
             raise ValueError("Say where the gate should be left afterwards: end={'V_g': ...}.")
         if self.pulse is not None and not self.pulse.strip():
-            raise ValueError("pulse is empty: give the name of a pulse in main.py's `pulses`, or leave it out.")
+            raise ValueError("pulse is empty: give the name of a pulse in my_setup/pulses.py, or leave it out.")
         return self
 
     def _check_fridge(self, swept: list) -> None:
