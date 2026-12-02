@@ -29,7 +29,7 @@ from contextlib import contextmanager
 import numpy as np
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, refused, run_tests, temporary_experiment
+from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, refused, run_tests, saved_data, temporary_experiment
 
 import qcodes as qc  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
@@ -128,7 +128,7 @@ def simulate(sweep, fridge=None, settle=QUICK, limits=FRIDGE_LIMITS, answers=(),
 
 
 def column(dataset, name, axis=None):
-    data = dataset.get_parameter_data()[name]
+    data = saved_data(dataset)[name]
     return list(np.round(np.asarray(data[axis or name], float), 9))
 
 

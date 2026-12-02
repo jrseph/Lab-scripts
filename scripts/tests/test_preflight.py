@@ -15,7 +15,7 @@ Checked:
 import numpy as np
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, run_tests, temporary_experiment
+from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, run_tests, saved_data, temporary_experiment
 
 import qcodes as qc  # noqa: E402
 
@@ -141,9 +141,9 @@ def test_a_held_field_and_the_field_as_the_only_axis():
         assert events[ramp_at[-1]][1] == sweep.end["field_z"] and ramp_at[-1] > moved[-1], "the end ramp comes last"
     held = load_by_id(EXP.data_sets()[-2].run_id)            # (HELD_FIELD ran first)
     assert held.metadata["field_z"] == 5e-3 and held.metadata["field_z_end"] == 1e-3
-    assert abs(held.metadata["field_z_measured"] - 5e-3) < 1e-6 and "Field_measured" not in held.get_parameter_data()
+    assert abs(held.metadata["field_z_measured"] - 5e-3) < 1e-6 and "Field_measured" not in saved_data(held)
     only = load_by_id(EXP.last_data_set().run_id)
-    assert list(np.round(only.get_parameter_data()["Field_measured"]["Field_measured"], 6)) == [0.0, 2e-3, 5e-3], \
+    assert list(np.round(saved_data(only)["Field_measured"]["Field_measured"], 6)) == [0.0, 2e-3, 5e-3], \
         "the field as read back, at each point"
     assert only.metadata["field_pause"] == 7 and only.metadata["extra_initial_wait_s"] == 30
 

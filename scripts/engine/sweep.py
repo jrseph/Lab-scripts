@@ -658,6 +658,18 @@ def run_sweep(station, exp, sweep: Sweep, *,
         meas.register_parameter(shift_column, setpoints=stored)
     for parameter in event_columns.values():
         meas.register_parameter(parameter, setpoints=stored)
+    # The shape of what is saved (QCoDeS's own set_shapes, as its dond does): QCoDeS then keeps the data in arrays
+    # made once at the start, instead of copying them all at every point (which slows a large map down as it grows).
+    # Everything saved at each point: one value per point of the axes, (outer, inner) or (inner,); the measured field
+    # with a field axis: one per field step.
+    shape = tuple(len(axis.points()) for axis in sweep.axes)
+    per_point = [parameter for reading in readings for parameter in reading.parameters]
+    per_point += [shift_column] if shift_column is not None else []
+    per_point += list(event_columns.values())
+    shapes = {parameter.register_name: shape for parameter in per_point}
+    if field_measured is not None:
+        shapes[field_measured.register_name] = (len(field_axis.points()),)
+    meas.set_shapes(shapes)
 
     if outer is None:
         how_swept = {"hysteretic": inner.hysteretic}

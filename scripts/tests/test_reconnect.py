@@ -17,7 +17,7 @@ Checked:
 """
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import LIMITS, NoSleep, keyboard, no_waiting, refused, run_tests, temporary_experiment
+from helpers import LIMITS, NoSleep, keyboard, no_waiting, refused, run_tests, saved_data, temporary_experiment
 
 import qcodes as qc  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
@@ -278,7 +278,7 @@ def test_a_short_drop_is_ridden_out():
     outcome, results, mfli, reconnections = run(network, prepare=drop_at_sample(network, 3, 2))
     assert outcome == "completed" and [r.status for r in results] == ["completed"] * 3 and not reconnections, \
         (outcome, results)
-    current = load_by_id(results[0].run_id).get_parameter_data()["I"]["I"]
+    current = saved_data(load_by_id(results[0].run_id))["I"]["I"]
     assert len(current) == 5, f"every point measured, none lost: {len(current)}"
     dropouts = load_by_id(results[0].run_id).metadata.get("instrument_dropouts", "")
     assert dropouts.startswith("mfli back after 3.0 s"), dropouts

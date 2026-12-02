@@ -20,7 +20,7 @@ import signal
 import numpy as np
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import LIMITS, STEPS, fixed_config, keyboard, no_waiting, refused, run_tests, temporary_experiment
+from helpers import LIMITS, STEPS, fixed_config, keyboard, no_waiting, refused, run_tests, saved_data, temporary_experiment
 
 import qcodes as qc  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
@@ -117,7 +117,7 @@ def broken_rules(mfli, wiring_name, dc_at_start=0.0):
 
 
 def data_is_right(dataset, freq, sweep_name):
-    data = dataset.get_parameter_data()
+    data = saved_data(dataset)
     if freq:
         return np.allclose(data["dIdV"]["dIdV"], 1 / R_DEVICE, rtol=1e-9, atol=0)
     current = np.asarray(data["I"]["I"])

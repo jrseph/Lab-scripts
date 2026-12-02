@@ -24,7 +24,7 @@ from types import SimpleNamespace
 import numpy as np
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import LIMITS, fixed_config, keyboard, no_waiting, run_tests, temporary_experiment
+from helpers import LIMITS, fixed_config, keyboard, no_waiting, run_tests, saved_data, temporary_experiment
 
 import qcodes as qc  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
@@ -156,7 +156,7 @@ def test_the_dc_shift():
     assert abs(gate_at(ev, last(ev, "sigout0.on", False)) - 0.4025) < 1e-12, "the last V_g, shifted"
     assert check_rules(mfli_only(mfli), 0.2025, 0.5, 1e-3) == []
     dataset = load_by_id(run_id)
-    saved = next(iter(dataset.get_parameter_data().values()))["V_g"]
+    saved = next(iter(saved_data(dataset).values()))["V_g"]
     assert np.allclose(sorted(set(np.round(saved, 12))), [0.2, 0.3, 0.4]), saved
     meta = dataset.metadata
     assert meta["pulse"] == "shifted" and abs(meta["pulse_dc_shift"] - 2.5e-3) < 1e-12
@@ -296,7 +296,7 @@ def test_a_swept_setting_replaces_the_pulse_while_it_plays():
     played, _, _ = played_volts(awg)                               # the last value: 3 mV
     assert np.allclose(played, swept.plan_for({"high": 3e-3}).awg_wave, rtol=0, atol=1e-6)
     dataset = load_by_id(run_id)
-    data = next(iter(dataset.get_parameter_data().values()))
+    data = next(iter(saved_data(dataset).values()))
     assert sorted(set(np.round(data["pulse_high"], 12))) == [1e-3, 2e-3, 3e-3] and len(data["pulse_high"]) == 6
     meta = dataset.metadata
     assert meta["pulse_swept"] == "high" and meta["pulse_high_min"] == 1e-3 and meta["pulse_high_points"] == 3
@@ -351,7 +351,7 @@ def test_the_dc_shift_follows_a_swept_pulse():
     assert outcome == "completed", outcome
     assert abs(gate_at(ev, first(ev, "awg: output on")) - 0.301) < 1e-12
     assert abs(gate_at(ev, last(ev, "sigout0.on", False)) - 0.302) < 1e-12, "moved with the second pulse"
-    data = next(iter(load_by_id(run_id).get_parameter_data().values()))
+    data = next(iter(saved_data(load_by_id(run_id)).values()))
     assert np.allclose(data["auxout_shift"], [1e-3, 2e-3]) and np.allclose(data["pulse_high"], [2e-3, 4e-3])
 
 

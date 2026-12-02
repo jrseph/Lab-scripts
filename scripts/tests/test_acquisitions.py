@@ -23,7 +23,7 @@ import time as real_time
 import numpy as np
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, refused, run_tests, temporary_experiment
+from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, refused, run_tests, saved_data, temporary_experiment
 
 import qcodes as qc  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
@@ -85,7 +85,7 @@ def simulate(sweep, fridge=None, mfli=True, prepare=None, config=None):
 
 
 def column(dataset, name, axis=None):
-    data = dataset.get_parameter_data()[name]
+    data = saved_data(dataset)[name]
     return list(np.round(np.asarray(data[axis or name], float), 9))
 
 
@@ -261,7 +261,7 @@ def test_the_fridge_temperature_at_each_point():
     assert all(math.isnan(a) or abs(a - FakeFridge.AGE) < 1e-6 for a in ages), f"T_mc_time on the time axis's clock: {ages}"
     meta = ds.metadata
     assert meta["T_mc_missing"] == 1 and meta["fridge_T_mc_start"] == 0.0123 and meta["decs_version"] == "0.9"
-    assert meta["acquire"] == "Demod(), Temperature(T_mc)" and "dIdV" in ds.get_parameter_data()
+    assert meta["acquire"] == "Demod(), Temperature(T_mc)" and "dIdV" in saved_data(ds)
     # no fridge connected: every point NaN, counted, and the run still completes
     outcome, _, ds, _ = simulate(sweep, fridge=None)
     assert outcome == "completed" and all(math.isnan(v) for v in column(ds, "T_mc")) and ds.metadata["T_mc_missing"] == 5
@@ -269,7 +269,7 @@ def test_the_fridge_temperature_at_each_point():
     gate = Sweep(name="gt", axes=[Axis(control="V_g", values=[0.2, 0.3])], hold={"V_sd": 1e-3}, end={"V_g": 0.2},
                  acquire=[Demod(), Temperature()])
     outcome, _, ds, _ = simulate(gate, fridge=FakeFridge())
-    assert outcome == "completed" and sorted(ds.get_parameter_data()) == ["T_mc", "dIdV", "demod_R", "demod_X",
+    assert outcome == "completed" and sorted(saved_data(ds)) == ["T_mc", "dIdV", "demod_R", "demod_X",
                                                                           "demod_Y", "demod_phase"]
 
 

@@ -74,6 +74,14 @@ def temporary_experiment(name: str):
     return load_or_create_experiment(name, sample_name="simulated")
 
 
+def saved_data(dataset, *names) -> dict:
+    """dataset.get_parameter_data(*names), every array flattened, in the order the points were taken. (The engine
+    gives QCoDeS the shape of each measurement, so a COMPLETED map comes back as grids, (outer, inner), and one that
+    stopped as the points taken: the tests compare the points either way.)"""
+    return {name: {column: values.ravel() for column, values in columns.items()}
+            for name, columns in dataset.get_parameter_data(*names).items()}
+
+
 @contextmanager
 def keyboard(*answers, capture_print: bool = True):
     """

@@ -48,7 +48,7 @@ import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
 from simulated.mfli import FakeMFLI, check_rules  # noqa: E402
 from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
-from helpers import LIMITS, STEPS, NoSleep, fixed_config, no_waiting  # noqa: E402
+from helpers import LIMITS, NoSleep, STEPS, fixed_config, no_waiting, saved_data  # noqa: E402
 
 
 # ---------------------------------------------------------------- no real waiting, no progress bars
@@ -113,7 +113,7 @@ def observe(call, wiring=W_STD, freq=79.0, prepare=None, inputs=(), magnet=None)
                       [a._offset for a in station.mfli.auxouts])}
     if len(EXP.data_sets()) > n_before:
         ds = load_by_id(EXP.last_data_set().run_id)
-        data = ds.get_parameter_data()
+        data = saved_data(ds)
         seen["data"] = {dep: {p: np.round(np.asarray(v, float), 12).tolist() for p, v in sorted(cols.items())}
                         for dep, cols in sorted(data.items())}
         seen["stored order"] = {name: spec.depends_on for name, spec in sorted(ds.paramspecs.items())}

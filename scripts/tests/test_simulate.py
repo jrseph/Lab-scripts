@@ -27,7 +27,7 @@ import tempfile
 import time
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import SCRIPTS, refused, run_tests
+from helpers import SCRIPTS, refused, run_tests, saved_data
 
 from qcodes.dataset import load_by_id  # noqa: E402
 
@@ -126,12 +126,26 @@ def test_a_queue_runs_into_its_own_database_marked_simulated():
         dataset = load_by_id(run_id)
         assert os.path.samefile(dataset.path_to_db, os.path.join(lab_mod.FOLDER, "simulated.db"))
         assert dataset.metadata["simulated"] == "True"
-    current = load_by_id(runs[0]).get_parameter_data("I")["I"]          # the resistor: I = V/R
+    current = saved_data(load_by_id(runs[0]), "I")["I"]          # the resistor: I = V/R
     assert len(current["I"]) == 5, current
     for v, i in zip(current["V_sd"], current["I"]):
         assert abs(i - v / R_DEVICE) <= 1e-12 * abs(v / R_DEVICE) + 1e-18, (v, i)
-    conductance = load_by_id(runs[1]).get_parameter_data("dIdV")["dIdV"]["dIdV"]
+    conductance = saved_data(load_by_id(runs[1]), "dIdV")["dIdV"]["dIdV"]
     assert len(conductance) == 3 and all(abs(g * R_DEVICE - 1) < 1e-9 for g in conductance), conductance
+
+
+def test_qcodes_is_given_the_shape_of_each_measurement():
+    field_map = Sweep(name="field_map", axes=[Axis(control="field_z", values=[0.0, 0.01]),
+                                              Axis(control="V_g", values=[0.4, 0.5, 0.6])],
+                      hold={"V_sd": 5e-6}, end={"V_g": 0.4, "field_z": 0.0}, lockin="dIdV")
+    code, _, text, runs = simulate([field_map])
+    assert code == 0 and len(runs) == 1, text[-2000:]
+    dataset = load_by_id(runs[0])
+    shapes = dataset.description.shapes
+    assert shapes["dIdV"] == (2, 3) and shapes["demod_X"] == (2, 3), shapes
+    assert shapes["Field_measured"] == (2,), "the measured field: one per field step"
+    grid = dataset.get_parameter_data("dIdV")["dIdV"]          # a completed map comes back as a grid
+    assert grid["dIdV"].shape == (2, 3) and list(grid["V_g"][1]) == [0.4, 0.5, 0.6], grid
 
 
 def test_the_waits_are_skipped():
@@ -141,7 +155,7 @@ def test_the_waits_are_skipped():
     code, _, text, runs = simulate([hour])
     assert code == 0 and len(runs) == 1, text[-2000:]
     assert time.perf_counter() - start < 60, "an hour against time should take seconds when simulated"
-    times = load_by_id(runs[0]).get_parameter_data("I")["I"]["time"]
+    times = saved_data(load_by_id(runs[0]), "I")["I"]["time"]
     assert len(times) == 361 and abs(times[-1] - 3600.0) < 1e-6, (len(times), times[-1])
 
 

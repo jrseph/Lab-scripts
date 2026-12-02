@@ -312,6 +312,12 @@ temperature when it was connected, `extra_metadata`...) is shown in plottr-inspe
 key is a column of the `runs` table, so it can be used for filtering) or loaded in Python with
 `dataset.metadata`.
 
+In Python, `dataset.get_parameter_data()` gives a **completed** map as grids, shape (outer, inner): the engine
+tells QCoDeS each measurement's shape (`set_shapes`, as QCoDeS's own `dond` does; since 2026-12-02), which also
+keeps saving fast in large maps. A map that **stopped** comes back as a flat list of the points taken, as before.
+`.ravel()` gives the points in the order they were taken either way; `dataset.to_pandas_dataframe()` is the same
+for both. (A zigzag map's grid has every other row in reverse order, with its setpoints reversed to match.)
+
 ## Trying a queue without the instruments (`--simulate`)
 
 ```

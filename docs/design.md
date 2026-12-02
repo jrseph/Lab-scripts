@@ -251,6 +251,9 @@ scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the ma
    because the older scripts differ. Default: the inner axis.
 4. **dond.** The engine uses QCoDeS's `Measurement` directly, as the original scripts did,
    rather than `dond`. (A dond trial of the charge stability map was removed with the original scripts.)
+   dond's loop has no place for the safety order, the clean-up path, the first-point settling, zigzag and
+   hysteresis, pulses, the fridge's waits or events, so the engine is in effect a specialised dond. Like dond,
+   it gives QCoDeS each measurement's shape (`Measurement.set_shapes`, since 2026-12-02).
 
 ## Decisions on pulses (agreed 2026-11-19)
 

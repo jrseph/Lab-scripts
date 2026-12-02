@@ -20,7 +20,7 @@ import json
 import signal
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import LIMITS, STEPS, keyboard, no_waiting, run_tests, temporary_experiment
+from helpers import LIMITS, STEPS, keyboard, no_waiting, run_tests, saved_data, temporary_experiment
 
 import qcodes as qc  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
@@ -139,7 +139,7 @@ def test_a_queue_runs_in_order_each_with_its_own_settings():
     modes = [ds.metadata["mfli_mode"] for ds in datasets]
     amplitudes = [json.loads(ds.metadata["config_mfli"])["sigout"]["amplitude_device"] for ds in datasets]
     assert modes == ["DC", "AC", "AC", "AC"] and amplitudes == [30e-6, 30e-6, 10e-6, 20e-6], (modes, amplitudes)
-    assert "I" in datasets[0].get_parameter_data() and "dIdV" in datasets[1].get_parameter_data(), \
+    assert "I" in saved_data(datasets[0]) and "dIdV" in saved_data(datasets[1]), \
         "a current map first, then dI/dV maps"
     assert [ds.name.split(" |")[0] for ds in datasets] == ["IV_sweep", "dIdV_map", "dIdV_map_10uV", "dIdV_map_20uV"]
     assert mfli.sigouts[0]._offset == 0.0 and not mfli.sigouts[0]._on and mfli.auxouts[0]._offset == 0.1
@@ -232,7 +232,7 @@ def test_a_measurement_without_the_lock_in_gets_no_settings_and_leaves_the_outpu
     assert [r.status for r in results] == ["completed", "completed"], [r.status for r in results]
     assert commands_when_applied == [0], "settings only for the second; the first sent nothing to the MFLI"
     first = load_by_id(results[0].run_id)
-    assert first.metadata["fridge_T_mc_start"] == 0.0125 and sorted(first.get_parameter_data()) == ["T_mc", "T_mc_time"]
+    assert first.metadata["fridge_T_mc_start"] == 0.0125 and sorted(saved_data(first)) == ["T_mc", "T_mc_time"]
     assert "config_mfli" not in first.metadata and "V_g_end" not in first.metadata
 
 
