@@ -21,10 +21,15 @@ import yaml
 from config.wiring import Wiring, resolve_wiring
 
 
-def state_file() -> str:
-    base = os.environ.get("LAB_SCRIPTS_STATE_DIR") or os.path.join(
+def state_folder() -> str:
+    """This PC's own folder for what the code keeps between runs (the wiring record, core/run_lock.py's lock file):
+    %LOCALAPPDATA%\\lab_scripts_fridge, never the project folder; LAB_SCRIPTS_STATE_DIR to keep it elsewhere."""
+    return os.environ.get("LAB_SCRIPTS_STATE_DIR") or os.path.join(
         os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "lab_scripts_fridge")
-    return os.path.join(base, "last_wiring.yaml")
+
+
+def state_file() -> str:
+    return os.path.join(state_folder(), "last_wiring.yaml")
 
 
 def this_computer() -> str:

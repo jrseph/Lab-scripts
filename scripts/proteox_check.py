@@ -25,11 +25,13 @@ import time
 
 import yaml
 
+from core import run_lock
 from core.logs import setup_logging
 from core.setup_station import STATION_CONFIG_PATH
 from instruments.proteox import BackgroundReader, DecsVisaServer, FridgeUnavailable, Proteox
 
 
+@run_lock.exclusive("python proteox_check.py")
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--readings", type=int, default=5, help="how many readings in step 2 (default 5)")

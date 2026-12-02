@@ -9,6 +9,8 @@ main.py and my_setup/ hold every value; this file holds none. run_main() takes t
 It returns the exit code main.py exits with (0: finished or stopped before anything changed; 1: stopped by a
 problem, Ctrl+C, or an answer).
 
+The run holds core/run_lock.py's lock throughout: one program at a time uses the instruments.
+
     python main.py --simulate                the same, on simulated instruments, into a database of its own
     python main.py --simulate --real-time    the same, with every wait kept (the default skips them)
 (simulated/lab.py: what is simulated, and how it is kept apart from the real lab.)
@@ -22,7 +24,7 @@ from qcodes.dataset import initialise_or_create_database_at, load_or_create_expe
 from config.settings import magnet_settings, resolve_settings
 from config.user_config import UserConfig
 from config.wiring import resolve_wiring
-from core import ask
+from core import ask, run_lock
 from core.fridge import connect_fridge
 from core.logs import setup_logging
 from core.reconnect import Reconnector
@@ -42,13 +44,23 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
     code. command_line: what was typed after  python main.py  (e.g. ["--simulate"]; None: nothing)."""
     settings = dict(locals())                       # every setting above, by name
     options = parse_command_line(settings.pop("command_line"))
-    if not options.simulate:
-        return _run(lab=None, **settings)
-    from simulated.lab import SimulatedLab
-    with SimulatedLab(real_time=options.real_time) as lab:
-        settings["database_path"] = lab.database_path
-        settings["extra_metadata"] = {**extra_metadata, "simulated": True}
-        return _run(lab=lab, **settings)
+    # One program at a time uses the instruments (core/run_lock.py): held for the whole run. A simulated run holds
+    # the simulated lab's own lock (its folder is the state folder while inside SimulatedLab).
+    program = "python main.py" + (" --simulate" if options.simulate else "")
+    operator = str(extra_metadata.get("operator") or "")
+    try:
+        if not options.simulate:
+            with run_lock.held(program, operator) as lock:
+                return _run(lab=None, lock=lock, **settings)
+        from simulated.lab import SimulatedLab
+        with SimulatedLab(real_time=options.real_time) as lab:
+            settings["database_path"] = lab.database_path
+            settings["extra_metadata"] = {**extra_metadata, "simulated": True}
+            with run_lock.held(program, operator) as lock:
+                return _run(lab=lab, lock=lock, **settings)
+    except run_lock.RunInProgress as e:
+        print(f"\n{e}\nNothing has been connected or changed.")
+        return 1
 
 
 def parse_command_line(command_line) -> argparse.Namespace:
@@ -63,11 +75,12 @@ def parse_command_line(command_line) -> argparse.Namespace:
     return options
 
 
-def _run(*, lab, database_path, show_debug, keep_logs_days, experiment_name, sample_name, extra_metadata,
+def _run(*, lab, lock, database_path, show_debug, keep_logs_days, experiment_name, sample_name, extra_metadata,
          wiring, dividers, amp_sensitivity, awg_lines, magnet_setup, voltage_steps, device_limits,
          read_fridge, temperature_settle, lockin, lockin_presets, pulses,
          unattended, unattended_answers, acquire_always, queue):
-    """run_main's work. lab: a simulated/lab.py SimulatedLab (a simulated run), or None (the real instruments)."""
+    """run_main's work. lab: a simulated/lab.py SimulatedLab (a simulated run), or None (the real instruments).
+    lock: the core/run_lock.py lock this run holds."""
     if not database_path.strip():
         print("Set database_path in my_setup/device.py (where the data goes) before the first run.")
         return 1
@@ -75,6 +88,8 @@ def _run(*, lab, database_path, show_debug, keep_logs_days, experiment_name, sam
                              label="[SIMULATED] " if lab is not None else "")
     if lab is not None:
         logging.info(lab.describe())
+    if lock.unfinished:
+        logging.warning(lock.unfinished)
     if not queue:
         logging.info("The queue is empty: add measurements to `queue` in main.py.")
         return 0

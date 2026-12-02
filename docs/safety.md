@@ -65,6 +65,19 @@ makes them safe: the bias outputs to 0 V and off first, then the AWG outputs off
 it before touching cables, or after anything unexpected. Step sizes come from the wiring last confirmed on
 this PC (small, cautious steps if there is none). If the outputs' roles aren't known, the AWG goes last.
 
+## One program at a time
+
+Only one program uses the instruments at a time: `python main.py`, `make_safe.py`, `awg_check.py`,
+`proteox_check.py` and `proteox_set_check.py` each hold a lock while they run (since 2026-12-02;
+`core/run_lock.py`). Started while another holds it, a program refuses before connecting anything, and says
+which program holds it, since when and who (main.py's `operator`). So make_safe.py can't move the outputs under
+a running queue: stop the queue first (Ctrl+C in its window).
+
+The lock frees itself however the program ends, even if its window is closed or the PC loses power. A program
+that didn't end normally is reported by the next one: "outputs may have been left live", check them with
+make_safe.py. (Programs outside this code, e.g. LabOne or the DECS GUI, can't be locked out.) A simulated run
+(`--simulate`) has a lock of its own and never blocks a real one.
+
 ## Limits to set for your device
 
 - `device_limits` in my_setup/device.py: the gate's limits, e.g. `(-6.0, 6.0)` V for a dielectric that

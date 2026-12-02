@@ -27,7 +27,8 @@ that PC's settings and queue stay as they are.
    when a smaller one would hold the signal; a lock-in frequency within 2 Hz of a 50 Hz mains harmonic; a
    time constant shorter than one period of the lock-in frequency without the sinc filter; the signal input
    at 50 Ω (it loads a current preamp). A lock-in measurement with an excitation of 0 is refused.
-2. **Only the instruments the queue needs are connected.** The fridge (Proteox) too, if a measurement acquires
+2. **Only the instruments the queue needs are connected**, and only if no other program is using them (e.g.
+   make_safe.py, or another queue: it says which, since when and who; [safety.md](safety.md)). The fridge (Proteox) too, if a measurement acquires
    its temperature, or if `read_fridge = True` (see [The fridge](#the-fridge-proteox) below).
 3. **The re-cabling check:** if the WIRING differs from the one last confirmed on this PC (or there is no
    record yet), the outputs involved are brought safely to 0 V (bias first) before you touch any cable.

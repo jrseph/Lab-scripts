@@ -54,6 +54,8 @@ extra_metadata = {
     # Fill this in as needed. Recorded AUTOMATICALLY, so don't add them here: sweep ranges and points, end
     # values, ramp steps, every lock-in setting, the wiring and dividers, field_at_start (read from the iPS,
     # ONLY when the measurement uses the magnet), and the fridge's temperature (with read_fridge = True).
+    "operator": "",  # who is running this queue (the lab PC has one shared login), e.g. "Jo". Also shown to anyone
+                     # who tries to use the instruments while it runs.
     "field": None,   # T. Field set by hand on the iPS (e.g. for an IV at constant field): type the number, e.g. 0.5.
                      # Leave None if there's no field: then nothing is stored (an empty cell when filtering).
     "notes": "",     # anything worth knowing later, e.g. "gate excitation: 25 kHz triangle, 100 mVpp"

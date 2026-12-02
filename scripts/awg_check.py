@@ -25,6 +25,7 @@ import sys
 import numpy as np
 import yaml
 
+from core import run_lock
 from instruments.awg5204 import AWG5204, SAMPLE_RATE, upload_waveform
 
 FREQUENCY = 10e3     # Hz: 250,000 samples at 2.5 GSa/s
@@ -57,6 +58,7 @@ def show(awg, channel, wave, marker, label, expect, amplitude=None):
     return f"{label}: expected {expect}; scope showed {reading or '(nothing typed)'}"
 
 
+@run_lock.exclusive("python awg_check.py")
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--address", default=None, help="default: the awg entry in config/station_config.yaml")

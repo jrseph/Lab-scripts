@@ -176,17 +176,28 @@ research, and the panel shows and runs them. Its rules:
 
 1. **The code is the only place a setting is written.** The panel never stores or edits settings; it shows
    where each one is written, to open in an editor.
-2. **It mostly reads.** Its only controls: start, stop (the same path as Ctrl+C), make safe, and answering
-   the engine's questions.
+2. **It mostly reads.** Its only controls: stop (the same path as Ctrl+C), stop after this measurement, make
+   safe, and answering the engine's questions; each one logged.
 3. **A separate program**: a Qt window with plain, native widgets (no animations, nothing decorative;
    explanations under hover). Closing it, or a crash in it, never affects a run.
 4. **It never talks to the instruments itself.** It shows what the engine last read, with the time (DECS
-   answers about once per 5 s, to one client at a time).
+   answers about once per 5 s, to one client at a time). No conflicts of control: one program at a time uses
+   the instruments (the run lock, [safety.md](safety.md)).
+5. **Nothing only in the GUI.** Everything it does can be done from the console too.
 
-Its panels: the queue (each measurement's status, with the error if it didn't complete); the settings (the
-confirmation screen's table: one row per measurement, changed values marked); the instruments and the wiring
-(a plain table: role, instrument and output, divider, device terminal, last value and when, on or off); a
-pending question; the log. Live plots stay in plottr. The steps to get there are in [roadmap.md](roadmap.md).
+Three windows at most: VS Code (the files, and its terminal as the console where `python main.py` runs),
+the panel, and plottr-inspectr (the saved data, live). The panel's tabs (agreed 2026-12-02):
+
+| Tab | Shows | Needs a run? |
+|---|---|---|
+| Plan | the queue as written in the files, checked on every save: the confirmation table, warnings, durations and finish time, the wiring, a timeline of every control. During a run, a banner: NOT what is running | no |
+| Pulses | each pulse as the gate sees it, on every save | no |
+| Run | what the running queue is using: each measurement's state (with the error if it stopped), progress, every control's last set and read value with its age, a pending question | yes |
+| Log | the run's log lines | yes |
+
+A Live tab (fast views of unsaved data) comes later. The panel asks for the run's status at most twice a
+second; the engine never waits for it, so a fast measurement is never slowed by drawing. The steps are in
+[roadmap.md](roadmap.md).
 
 Four choices already made keep the panel a thin layer rather than a rewrite:
 

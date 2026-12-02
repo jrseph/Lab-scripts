@@ -73,11 +73,26 @@ features in more detail; this page only lists them.
   1. ~~Settings out of `main.py`~~ into `my_setup/`, and the run itself into `engine/run.py` (done 2026-12-02).
   2. ~~A simulated mode~~: `python main.py --simulate` (done 2026-12-02; running_measurements.md). Possible later:
      a more interesting simulated device than a resistor (e.g. Coulomb peaks), for trying maps.
-  3. **A read-only panel:** the engine publishes its state (the queue and each status, the settings, the
-     instruments' last values, a pending question, the log), and a separate Qt window shows it.
-  4. **The panel's controls:** start, stop, make safe, answering questions.
+  2b. ~~One program at a time~~ (a run lock, safety.md; done 2026-12-02), and main.py's `operator`.
+  3. **The panel's Plan and Pulses tabs** (no run needed): on every save of main.py or my_setup/, the check
+     (confirmation table, warnings, durations and finish time, the wiring and whether it matches the last
+     confirmed, a timeline of every control through the queue) and each pulse as the gate sees it. While a run is
+     going, a banner: this is NOT what it is running (see Run), and whether the files changed since it started.
+  4. **The Run and Log tabs** (read-only): the engine publishes its status (each measurement's state with the error
+     if it stopped, progress, every control's last set and read value with its age, a pending question, the log),
+     at most twice a second, never waiting for the panel. Console still the master.
+  5. **The panel's controls:** stop, stop after this measurement, make safe (no run going), answering questions;
+     each logged. Later: starting a run from the panel; notes appended to finished runs.
+  - Designed for from the start, built later: a **Live** tab (fast views of unsaved data: video-mode scans while
+    tuning, time-resolved current, VNA traces; plottr can't refresh fast enough); controls published as a generic
+    list (role, instrument, output, value, time), so a second MFLI, a VNA or Keithleys need no panel code; the
+    last status also written to a file (after a crash, the panel shows the last known state); a version number in
+    the status (panel and run from different code); adding measurements to a running queue (each checked first).
+  - Low priority: setting a control by hand through the code's ramps and limits (`python set.py V_g 0.3`); people
+    will tune with LabOne anyway.
   - Alongside: **array acquisitions** (a whole trace per point, with QCoDeS's `ParameterWithSetpoints`), for
-    the time traces above and later a VNA.
+    the time traces above and later a VNA. Before building them: estimate the data volume in the pre-flight check,
+    and decide how traces are stored (a map of traces can reach GBs in one SQLite file).
 - **Analysis in InSpectra Gadget** (qcodes++'s offline plotter; outside this code, on the analysis laptop): it
   doesn't read QCoDeS databases yet. Either an export of a run to its column `.dat` format, or a `.db` loader
   added to it (a run picker, and building the 2D grid from our data). Needs qcodes >= 0.53, so in its own

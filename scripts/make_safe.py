@@ -20,7 +20,7 @@ import logging
 import sys
 
 from config.wiring_state import load_record, output_roles
-from core import ask
+from core import ask, run_lock
 from core.safety import ctrl_c_guard
 from core.setup_station import initialise_station
 from instruments.awg5204 import outputs_on, switch_outputs_off
@@ -71,6 +71,7 @@ def split_at_gates(ordered, record):
     return [o for o in ordered if o not in gates], gates
 
 
+@run_lock.exclusive("python make_safe.py")   # not while another program uses the instruments
 @ctrl_c_guard()   # Ctrl+C stops a ramp in progress; further presses are ignored until it has stopped
 def main():
     record, reason = load_record()
@@ -135,7 +136,8 @@ if __name__ == "__main__":
     from core.logs import setup_logging
     setup_logging()          # the console only (no database here)
     try:
-        main()
+        code = main()
     except KeyboardInterrupt:
         logging.info("Stopped with Ctrl+C. Check the MFLI and AWG outputs before touching any cables.")
         sys.exit(1)
+    sys.exit(code)
