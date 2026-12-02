@@ -14,6 +14,8 @@ Checked:
     warning appears (without stopping anything) when it should.
 """
 
+import contextlib
+import io
 import json
 import signal
 
@@ -254,6 +256,27 @@ def test_main_py_passes_every_check_without_connecting_anything():
         assert r.ok and not unsettled, f"preset {name}: {r.problems + unsettled}"
     import py_compile
     py_compile.compile("main.py", doraise=True)
+
+
+def test_main_py_gives_run_main_every_setting():
+    import ast
+    import inspect
+    import main
+    from engine.run import run_main
+    takes = list(inspect.signature(run_main).parameters)
+    calls = [node for node in ast.walk(ast.parse(open("main.py", encoding="utf-8").read()))
+             if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "run_main"]
+    assert len(calls) == 1, "main.py should call run_main once"
+    given = {k.arg: k.value.id for k in calls[0].keywords}          # main.py's call is read, never run
+    assert sorted(given) == sorted(takes), f"missing: {set(takes) - set(given)}, unknown: {set(given) - set(takes)}"
+    assert all(name == value for name, value in given.items()), "each setting passed under its own name"
+    missing = [name for name in takes if not hasattr(main, name)]
+    assert not missing, f"main.py has no {missing}"
+    settings = {name: getattr(main, name) for name in inspect.signature(run_main).parameters}
+    shown = io.StringIO()
+    with contextlib.redirect_stdout(shown):
+        code = run_main(**{**settings, "database_path": ""})       # stops before anything (no log, no instrument)
+    assert code == 1 and "Set database_path" in shown.getvalue()
 
 
 def test_a_low_settling_warning_is_shown_but_does_not_stop_anything():
