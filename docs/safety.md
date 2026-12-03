@@ -64,6 +64,9 @@ These are built into every measurement; none of them needs setting up.
 makes them safe: the bias outputs to 0 V and off first, then the AWG outputs off, then the gates to 0 V. Use
 it before touching cables, or after anything unexpected. Step sizes come from the wiring last confirmed on
 this PC (small, cautious steps if there is none). If the outputs' roles aren't known, the AWG goes last.
+The panel's **Make safe...** button opens it in a window of its own (`python make_safe.py --keep-open`, which waits
+for Enter before closing), only while no program is using the real instruments; the panel itself still moves
+nothing, and closing the panel never stops it.
 
 ## Stopping from the panel
 

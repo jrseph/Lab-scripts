@@ -336,6 +336,8 @@ class RunTab(QtWidgets.QWidget):
             QtWidgets.QMessageBox.No) == QtWidgets.QMessageBox.Yes
         self.stop_now = QtWidgets.QPushButton("Stop now (as Ctrl+C)", clicked=self.ask_stop_now)
         self.stop_after = QtWidgets.QPushButton("Stop after this measurement", clicked=self.ask_stop_after)
+        self.make_safe = QtWidgets.QPushButton("Make safe... (the real instruments)", clicked=self.ask_make_safe)
+        self.open_make_safe = None         # set by the main window: opens make_safe.py in a window of its own
         self.feedback = QtWidgets.QLabel(wordWrap=True)
         self.feedback.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.pending = None                # (id, what, sent at) of the last command, until the run says what it did
@@ -356,6 +358,7 @@ class RunTab(QtWidgets.QWidget):
         controls = QtWidgets.QHBoxLayout()
         controls.addWidget(self.stop_now)
         controls.addWidget(self.stop_after)
+        controls.addWidget(self.make_safe)
         controls.addWidget(self.feedback, stretch=1)
         layout.addLayout(controls)
         layout.addWidget(split, stretch=1)
@@ -372,6 +375,26 @@ class RunTab(QtWidgets.QWidget):
             self.feedback.setStyleSheet("")
             return
         self._send("stop", "Stop now")
+
+    def ask_make_safe(self) -> None:
+        """Open make_safe.py in a window of its own: it shows the outputs, and asks before moving anything."""
+        if self.open_make_safe is None:
+            return
+        ok, why = self.open_make_safe()
+        now = datetime.datetime.now()
+        if ok:
+            self.feedback.setText(f"make_safe.py opened in a window of its own at {now:%H:%M:%S}: it shows the outputs "
+                                  f"and asks before moving anything (if you can't see it, look in the taskbar).")
+            self.feedback.setStyleSheet("")
+        else:
+            self.feedback.setText(f"make_safe.py couldn't be opened ({why}): run  python make_safe.py  in a terminal.")
+            self.feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};")
+
+    def show_make_safe(self, why: str | None) -> None:
+        self.make_safe.setEnabled(why is None)
+        self.make_safe.setToolTip(why or "Opens python make_safe.py in a window of its own: it shows every output's "
+                                         "state, and asks before bringing them safely to 0 V / off (bias first, then "
+                                         "the AWG, then the gates). For the real instruments only.")
 
     def ask_stop_after(self) -> None:
         status = (self.situation.status or {}) if self.situation else {}
@@ -518,6 +541,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.setCentralWidget(self.tabs)
         self.situation = None
         self.run.send = self.send_command
+        self.run.open_make_safe = self.open_make_safe
+        self.launch = launch_make_safe     # (replaced in the tests: they never open a window)
+        self.make_safe_process = None      # the make_safe.py this panel opened (never stopped by the panel)
         if poll:
             QtCore.QTimer(self, interval=POLL_STATUS_MS, timeout=self.poll_status).start()
             self.poll_status()
@@ -529,6 +555,21 @@ class MainWindow(QtWidgets.QMainWindow):
             return False, "no run is shown"
         folders = dict(self.sources if self.sources is not None else run_view.sources())
         return run_view.send_command(folders[situation.source], situation.status, command)
+
+    def make_safe_open(self) -> bool:
+        return self.make_safe_process is not None and self.make_safe_process.poll() is None
+
+    def open_make_safe(self) -> tuple[bool, str]:
+        """make_safe.py in a window of its own, if nothing holds the real instruments' lock (it checks again)."""
+        folders = dict(self.sources if self.sources is not None else run_view.sources())
+        why = run_view.why_no_make_safe(run_lock.holder(folders.get("real")), self.make_safe_open(), os.name == "nt")
+        if why is not None:
+            return False, why
+        try:
+            self.make_safe_process = self.launch()
+        except OSError as e:
+            return False, str(e)
+        return True, ""
 
     def poll_status(self) -> None:
         """Look at each source's run lock and status, and show what is going on (gui/run_view.py)."""
@@ -542,7 +583,18 @@ class MainWindow(QtWidgets.QMainWindow):
         now = datetime.datetime.now().timestamp()
         self.situation = run_view.look(found, now)
         self.run.show_situation(self.situation, now)
+        real = next((holder for label, holder, _ in found if label == "real"), None)
+        self.run.show_make_safe(run_view.why_no_make_safe(real, self.make_safe_open(), os.name == "nt"))
         self.log.follow((self.situation.status or {}).get("log_file"))
+
+
+def launch_make_safe():
+    """python make_safe.py --keep-open in a console window of its own (Windows): it shows the outputs and asks before
+    moving anything, then waits for Enter. The panel's environment is passed on as it is; closing the panel never
+    stops it, and a Ctrl+C in either window can't reach the other."""
+    import subprocess
+    return subprocess.Popen([sys.executable, "-X", "utf8", "make_safe.py", "--keep-open"], cwd=plan_view.SCRIPTS,
+                            creationflags=subprocess.CREATE_NEW_CONSOLE)
 
 
 def main() -> int:

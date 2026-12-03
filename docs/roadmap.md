@@ -94,7 +94,8 @@ features in more detail; this page only lists them.
      if it stopped, progress, every control's last set and read value with its age, a pending question, the log),
      at most twice a second, never waiting for the panel. Console still the master.
   5. **The panel's controls:** ~~stop now, stop after this measurement~~ (done 2026-12-03: commands the run acts
-     on, as Ctrl+C, once; stop_after.py is the console's twin; safety.md); to do: make safe (no run going: make_safe.py in a console of its own), answering
+     on, as Ctrl+C, once; stop_after.py is the console's twin; safety.md); ~~make safe~~ (done 2026-12-03:
+     make_safe.py --keep-open in a console of its own, only when the real instruments are free); to do: answering
      questions from the panel (the console waits for a line: the question must be answerable from either). Later:
      starting a run from the panel; notes appended to finished runs.
   - Designed for from the start, built later: a **Live** tab (fast views of unsaved data: video-mode scans while

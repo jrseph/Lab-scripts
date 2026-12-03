@@ -262,5 +262,112 @@ def test_stop_after_this_measurement():
                                "skipped", data["ended_how"]
 
 
+# ---------------------------------------------------------------- Make safe (5b)
+
+class FakeProcess:
+    """Stands in for the make_safe.py window the panel opens (the tests never open one)."""
+    def __init__(self):
+        self.ended = None
+
+    def poll(self):
+        return self.ended
+
+
+def test_when_make_safe_can_be_opened():
+    assert run_view.why_no_make_safe(None, False, True) is None
+    assert run_view.why_no_make_safe({"state": "running", "program": "python main.py"}, False, True).startswith(
+        "Not while python main.py is using the instruments")
+    assert run_view.why_no_make_safe(None, True, True).startswith("make_safe.py is still open")
+    assert run_view.why_no_make_safe(None, False, False).startswith("This panel can only open a console window on "
+                                                                     "Windows")
+
+
+def test_the_panel_opens_make_safe_only_when_the_real_instruments_are_free():
+    from config.wiring_state import state_folder
+    real, simulated = state_folder(), tempfile.mkdtemp()
+    window = MainWindow(poll=False, sources=[("real", real), ("simulated", simulated)])
+    opened = []
+    window.launch = lambda: opened.append(FakeProcess()) or opened[-1]
+    window.poll_status()
+    assert window.run.make_safe.isEnabled(), window.run.make_safe.toolTip()
+    with run_lock.held("python main.py", operator="Jo"):            # a real run: no
+        window.poll_status()
+        assert not window.run.make_safe.isEnabled() and "python main.py is using" in window.run.make_safe.toolTip()
+        window.run.ask_make_safe()                                   # (even if clicked: refused, nothing opened)
+        assert not opened and "couldn't be opened" in window.run.feedback.text()
+    os.environ["LAB_SCRIPTS_STATE_DIR"], kept = simulated, os.environ["LAB_SCRIPTS_STATE_DIR"]
+    try:
+        with run_lock.held("python main.py --simulate"):             # a simulated run: the real instruments are free
+            os.environ["LAB_SCRIPTS_STATE_DIR"] = kept
+            window.poll_status()
+            assert window.run.make_safe.isEnabled()
+    finally:
+        os.environ["LAB_SCRIPTS_STATE_DIR"] = kept
+    window.run.ask_make_safe()
+    assert len(opened) == 1 and window.run.feedback.text().startswith("make_safe.py opened in a window of its own")
+    window.poll_status()
+    assert not window.run.make_safe.isEnabled() and "still open" in window.run.make_safe.toolTip()
+    opened[0].ended = 0                                              # its window closed
+    window.poll_status()
+    assert window.run.make_safe.isEnabled()
+
+
+def test_how_make_safe_is_opened():
+    import gui.window as window_mod
+    seen = {}
+    original = subprocess.Popen
+
+    def popen(args, **kwargs):
+        seen.update(args=args, **kwargs)
+        return FakeProcess()
+    subprocess.Popen = popen
+    try:
+        window_mod.launch_make_safe()
+    finally:
+        subprocess.Popen = original
+    assert seen["args"] == [sys.executable, "-X", "utf8", "make_safe.py", "--keep-open"], seen["args"]
+    assert seen["cwd"] == SCRIPTS and seen["creationflags"] == subprocess.CREATE_NEW_CONSOLE
+    assert "env" not in seen, "the panel's environment passed on as it is"
+
+
+def test_make_safe_keep_open_waits_however_it_ends():
+    import contextlib
+    import io
+    import make_safe
+    for outcome, expected in ((lambda: None, 0), (lambda: 1, 1), (lambda: 1 / 0, 1)):
+        waited = []
+        with contextlib.redirect_stdout(io.StringIO()) as said, contextlib.redirect_stderr(io.StringIO()) as errors:
+            code = make_safe.run_keeping_open(outcome, wait=lambda prompt: waited.append(prompt))
+        assert code == expected and waited == ["\nPress Enter to close this window. "], (code, waited)
+    assert "ZeroDivisionError" in errors.getvalue() and "check the outputs by hand" in said.getvalue()
+
+    def ctrl_c():
+        raise KeyboardInterrupt
+    waited = []
+    assert make_safe.run_keeping_open(ctrl_c, wait=lambda prompt: waited.append(prompt)) == 1 and waited
+
+    def closed(prompt):
+        raise EOFError
+    assert make_safe.run_keeping_open(lambda: None, wait=closed) == 0
+
+
+def test_make_safe_keep_open_refused_while_the_instruments_are_in_use():
+    """python make_safe.py --keep-open, as the panel opens it (here without a window of its own), while another
+    program holds the lock: refused before connecting anything, then it waits for Enter."""
+    folder = tempfile.mkdtemp()
+    kept = os.environ["LAB_SCRIPTS_STATE_DIR"]
+    os.environ["LAB_SCRIPTS_STATE_DIR"] = folder
+    try:
+        with run_lock.held("python main.py", operator="Sam"):
+            run = subprocess.run([sys.executable, "-X", "utf8", "make_safe.py", "--keep-open"], cwd=SCRIPTS,
+                                 input="\n", capture_output=True, text=True, encoding="utf-8", timeout=120)
+    finally:
+        os.environ["LAB_SCRIPTS_STATE_DIR"] = kept
+    said = run.stdout + run.stderr
+    assert run.returncode == 1, said
+    assert "Another program is using the instruments: python main.py" in said and "by Sam" in said, said
+    assert "Press Enter to close this window" in said and "Connecting to" not in said, said
+
+
 if __name__ == "__main__":
     run_tests(globals())

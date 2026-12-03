@@ -14,10 +14,13 @@ doesn't answer, you are told, and its outputs must be checked by hand.
 
 Run from this folder, in the Anaconda Prompt with the measurement environment (qcodes-2026) active:
     python make_safe.py
+(The panel, python panel.py, can open it in a window of its own: python make_safe.py --keep-open, which waits for
+Enter before the window closes.) Not while another program uses the instruments (core/run_lock.py).
 """
 
 import logging
 import sys
+import traceback
 
 from config.wiring_state import load_record, output_roles
 from core import ask, run_lock
@@ -132,9 +135,37 @@ def main():
         logging.info("All outputs are safe. You can handle the cables.")
 
 
+def run_keeping_open(run, wait=input) -> int:
+    """Run `run` (main), then wait for Enter before the window closes, however it ended (done, refused because
+    another program uses the instruments, Ctrl+C, an error): the panel opens make_safe.py in a window of its own
+    (python make_safe.py --keep-open), which would otherwise vanish with what it said. Returns the exit code."""
+    try:
+        code = run()
+    except KeyboardInterrupt:
+        logging.info("Stopped with Ctrl+C. Check the MFLI and AWG outputs before touching any cables.")
+        code = 1
+    except Exception:
+        traceback.print_exc()                  # (printed here: the log's own hook only sees what reaches the top)
+        print("\nmake_safe.py stopped with an error (above): check the outputs by hand before touching any cables.")
+        code = 1
+    try:
+        wait("\nPress Enter to close this window. ")
+    except (EOFError, KeyboardInterrupt):
+        pass
+    return 0 if code is None else code
+
+
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(prog="python make_safe.py", description="Make the MFLI and AWG outputs safe "
+                                     "before touching any cables (it shows them first, and asks).")
+    parser.add_argument("--keep-open", action="store_true",
+                        help="wait for Enter before ending (the panel opens make_safe.py in a window of its own)")
+    options = parser.parse_args()
     from core.logs import setup_logging
     setup_logging()          # the console only (no database here)
+    if options.keep_open:
+        sys.exit(run_keeping_open(main))
     try:
         code = main()
     except KeyboardInterrupt:

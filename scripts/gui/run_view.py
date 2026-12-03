@@ -124,6 +124,20 @@ def why_no_stop(situation: Situation) -> Optional[str]:
 send_command, acknowledgement = status_module.send_command, status_module.acknowledgement   # (core/status.py)
 
 
+def why_no_make_safe(real_holder: Optional[dict], still_open: bool, can_open_console: bool) -> Optional[str]:
+    """Why the panel can't open make_safe.py now (None: it can). It works on the REAL instruments, so what counts
+    is this PC's own lock (real_holder: core/run_lock.holder()), whatever the Run tab shows (e.g. a simulated run).
+    make_safe.py checks the lock itself too, and asks before moving anything."""
+    if not can_open_console:
+        return "This panel can only open a console window on Windows: run  python make_safe.py  in a terminal."
+    if still_open:
+        return "make_safe.py is still open (its window waits for Enter before it closes)."
+    if real_holder is not None and real_holder.get("state") == "running":
+        return (f"Not while {real_holder.get('program', 'another program')} is using the instruments: stop it first "
+                f"(make_safe.py would refuse anyway).")
+    return None
+
+
 QUEUE_COLUMNS = ["#", "measurement", "status", "progress", "run id", "started", "ended"]
 
 
