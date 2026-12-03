@@ -114,10 +114,11 @@ features in more detail; this page only lists them.
   - Alongside: **array acquisitions** (a whole trace per point, with QCoDeS's `ParameterWithSetpoints`), for
     the time traces above and later a VNA. Before building them: estimate the data volume in the pre-flight check,
     and decide how traces are stored (a map of traces can reach GBs in one SQLite file).
-- **Analysis in InSpectra Gadget** (qcodes++'s offline plotter; outside this code, on the analysis laptop): it
-  doesn't read QCoDeS databases yet. Either an export of a run to its column `.dat` format, or a `.db` loader
-  added to it (a run picker, and building the 2D grid from our data). Needs qcodes >= 0.53, so in its own
-  environment, on copies of the databases.
+- **Analysis in InSpectra Gadget** (qcodes++'s offline plotter; outside this code, on the analysis laptop): a
+  `.db` loader is being added to it, in a copy of qcodes++ (a run picker, and building the 2D grid from our data).
+  It works with qcodes 0.52 (it opens the database read-only itself), but Gadget needs **matplotlib 3.10 or
+  newer** (with 3.9 every 2D plot fails, `.dat` files too) and **Python 3.12 or newer**. Use copies of the
+  databases: opening one also creates `.db-shm` and `.db-wal` files next to it.
 
 ## Housekeeping
 
