@@ -98,7 +98,8 @@ def look(found: list[tuple[str, Optional[dict], Optional[dict]]], now_unix: floa
 # ---------------------------------------------------------------- the panel's controls (commands to the run)
 
 STOP_REASONS = {"not running": "No queue is running.",
-                "not started": "Not started yet: to quit, type q in the run's console.",
+                "not started": "Not started yet: to stop it before it starts, quit at its confirmation screen (here, "
+                               "or q in its console), or press Ctrl+C in its console.",
                 "stopping": "Stopping: the measurement is returning everything to a safe state.",
                 "question": "A question is waiting in the run's console: answer it there, or press Ctrl+C there.",
                 "between": "Between two measurements: try again in a moment, or press Ctrl+C in the run's console."}
@@ -141,8 +142,6 @@ def why_no_answer(situation: Situation) -> Optional[str]:
     question = (situation.status or {}).get("question")
     if situation.kind != "running" or not question:
         return "No question is waiting."
-    if question.get("id") == "start_queue":
-        return "The confirmation screen: press Enter (or type q) in the run's console."
     if not question.get("answerable_from_panel"):
         return ("Answer it in the run's console (it takes answers from the panel only when it runs in a real Windows "
                 "console, e.g. the Anaconda Prompt or VS Code's terminal, without LAB_SCRIPTS_PLAIN_INPUT set).")
@@ -153,6 +152,9 @@ def choices(question: dict) -> list[Choice]:
     """The answers the panel offers for a question (core/status.py's): one per option, each with what it does (from
     the question's own words); "Done" for one that waits for Enter; for free text, none (the panel asks for it)."""
     safe = question.get("safe")
+    if question.get("id") == "start_queue":            # the confirmation screen: Enter starts, q quits
+        return [Choice("", "Start the queue (as Enter)", confirm=True),
+                Choice("q", "q: quit (nothing is changed)", confirm=False)]
     if question.get("kind") == "wait":
         return [Choice("", "Done (as Enter)", confirm=True)]
     options = question.get("options")

@@ -113,18 +113,15 @@ def plain_input_asked() -> bool:
     return os.environ.get(PLAIN_INPUT, "").strip() not in ("", "0")
 
 
-# Answered only in the console, even during a run (starting a queue from the panel is a later step)
-CONSOLE_ONLY = ("start_queue",)
-
-
 class ConsoleAsker(Asker):
     """
     At the keyboard: the message is printed, then the prompt; an answer that isn't an option is asked again.
 
     During a run (core/status.py publishing) in a real Windows console, the keys are read one at a time
     (core/keyboard.py) instead of input(): keys pressed before the question appeared are thrown away, so type-ahead
-    never answers it; and the panel can answer it too (not the CONSOLE_ONLY ones), whichever comes first. A panel
-    answer is checked by the run (core/status.py: still this question, one of its options), printed here, and logged.
+    never answers it; and the panel can answer it too (every question, the confirmation screen included), whichever
+    comes first. A panel answer is checked by the run (core/status.py: still this question, one of its options),
+    printed here, and logged.
     Anywhere else (not a run, Spyder's console, a pipe, the tests' own input()), or with LAB_SCRIPTS_PLAIN_INPUT=1
     set in that console (plain_input_asked): input(), as always.
     """
@@ -138,7 +135,7 @@ class ConsoleAsker(Asker):
         if question.message:
             print(question.message)
         by_keys = self._reads_keys()
-        serial = status.ask(question, answerable=by_keys and question.id not in CONSOLE_ONLY)   # (the panel shows it)
+        serial = status.ask(question, answerable=by_keys)            # (the panel shows it, and may answer it)
         try:
             reply, by = self._read(question, by_keys, serial)
         except BaseException:

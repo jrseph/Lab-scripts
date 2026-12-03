@@ -73,7 +73,8 @@ nothing, and closing the panel never stops it.
 The Plan tab's **Start** buttons don't run anything themselves: they open `python main.py` (or `--simulate`) in a
 console window of its own, as if typed there, so a run started this way is the same as one started by hand. It
 checks the files again as they are then, takes the lock (refusing if another program holds it), connects, asks its
-start-up questions, and waits at the confirmation screen; nothing moves before Enter is pressed there. The real one
+start-up questions, and waits at the confirmation screen; nothing moves before that is answered (in the Run tab, or
+with Enter in its window). The real one
 asks "are you sure?" first; both can be used only when the panel's last check found no problems, nothing was saved
 since, and nothing holds that lock. The run's log says it was started from the panel. That window is the run's
 console: Ctrl+C there stops the run, and closing it while the run goes stops it without its cleanup (as closing
@@ -93,9 +94,11 @@ terminal, Windows Terminal), the run reads its questions' answers key by key (co
 answer them too, whichever comes first: one button per answer, with what it does, and "are you sure?" for every
 answer except the safe one. The run takes a panel answer only for the question still waiting, and only if it is one
 of its options; it prints "Answered from the panel: r" in the console and logs it. Keys pressed BEFORE a question
-appeared are thrown away, so type-ahead never answers a safety question. The confirmation screen (Enter to start)
-is answered in the console only. Anywhere else (Spyder's console, a pipe), questions are typed as always, and the
-panel says to answer them in the console. With a question read key by key, Stop now works during it too.
+appeared are thrown away, so type-ahead never answers a safety question. **The confirmation screen** too (since
+2026-12-03): the Run tab shows the run's own screen in full (what it will run, not the Plan tab's view of the files),
+with **Start the queue** (asked first, saying REAL or SIMULATED) and **q: quit**; the log then says "The
+confirmation screen answered from the panel: start the queue". Anywhere else (Spyder's console, a pipe), questions
+are typed as always, and the panel says to answer them in the console. With a question read key by key, Stop now works during it too.
 **The way back to plain typing**, if reading key by key ever misbehaves in a terminal: in that console,
 `set LAB_SCRIPTS_PLAIN_INPUT=1`, then `python main.py` as usual. Every question is then typed as before (the panel
 shows them but can't answer them, and type-ahead is no longer thrown away); the log says so at the start.

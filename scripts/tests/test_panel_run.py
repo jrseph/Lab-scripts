@@ -216,12 +216,14 @@ def test_a_question_waiting_in_the_console_is_shown():
         window = MainWindow(poll=False)                         # (looks in the real and the simulated folders)
         window.poll_status()
         seen.append((window.situation.kind, window.situation.simulated, window.run.question.isHidden(),
-                     window.run.question.text()))
+                     window.run.question.text(), window.run.screen.isHidden(), window.run.screen.toPlainText()))
     run_simulated(at_the_confirmation_screen)
-    kind, simulated, hidden, text = seen[0]
+    kind, simulated, hidden, text, screen_hidden, screen = seen[0]
     assert kind == "running" and simulated and not hidden, seen[0][:3]
-    assert text.startswith("A question is waiting (since ") and "answer it IN THE RUN'S CONSOLE" in text, text[:200]
-    assert text.rstrip().endswith("Press Enter to start, or type q to quit:"), text[-200:]
+    # (here its questions are typed with input(), not read key by key: the console only)
+    assert text.startswith("The confirmation screen is waiting (since ") and \
+        "answer it IN THE RUN'S CONSOLE (Press Enter to start, or type q to quit)" in text, text
+    assert not screen_hidden and "READY TO START" in screen, "the screen in full, below"
 
 
 SHORT_QUEUE = """

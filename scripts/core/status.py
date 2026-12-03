@@ -301,6 +301,11 @@ class Publisher:
             value = value.lower()
             if value not in question["options"]:
                 return f"not done: {value!r} isn't one of the options ({', '.join(question['options'])})"
+        if question["id"] == "start_queue":
+            what = "start the queue" if value == "" else "quit"
+            logging.warning(f"The confirmation screen answered from the panel: {what}.")
+            self._panel_answer = (question["serial"], value)
+            return f"answered: {what}"
         logging.warning(f"Answer from the panel to '{question['id']}': {value or '(Enter)'}")
         self._panel_answer = (question["serial"], value)
         return f"answered: {value or '(Enter)'}"

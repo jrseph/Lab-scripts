@@ -125,7 +125,8 @@ def test_the_start_buttons():
     plan.ask_start("real")
     assert launched == [False] and len(asked) == 2
     assert plan.start_feedback.text().startswith("python main.py opened in a window of its own at ")
-    assert "press Enter IN ITS WINDOW to start" in plan.start_feedback.text()
+    assert "answer them in the Run tab (or in its window)" in plan.start_feedback.text()
+    assert "Nothing moves before the confirmation screen is answered" in plan.start_feedback.text()
     assert not plan.start_real.isEnabled() and "was opened at" in plan.start_real.toolTip(), "not twice"
     assert plan.start_simulated.isEnabled(), "the simulated lab is separate"
     plan.ask_start("real")                                        # (even if clicked: not opened again)

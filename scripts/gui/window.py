@@ -64,16 +64,17 @@ ACK_WAIT_S = 3.0               # a command the run hasn't confirmed by then: sai
 START_WAIT_S = 60.0            # a run the panel opened that hasn't started by then: said so (look in its window)
 START_TIPS = {
     "real": "Opens  python main.py  in a console window of its own, as if typed there: it checks your files again as "
-            "they are then, connects the instruments, asks its start-up questions (answer them there or in the Run "
-            "tab), and shows the confirmation screen: nothing moves before Enter is pressed there. That window is the "
-            "run's console: Ctrl+C there stops it, as always. Don't close it while the run is going (that stops the "
-            "run without its cleanup); it stays open when the run ends.",
+            "they are then, connects the instruments, asks its start-up questions, and shows the confirmation screen "
+            "(answer them in the Run tab, or in that window): nothing moves before the confirmation screen is "
+            "answered. That window is the run's console: Ctrl+C there stops it, as always. Don't close it while the "
+            "run is going (that stops the run without its cleanup); it stays open when the run ends.",
     "simulated": "Opens  python main.py --simulate  in a console window of its own: the same, on simulated "
                  "instruments (nothing is connected), into a database of its own.",
 }
 START_REAL_QUESTION = ("Start the queue on the REAL instruments?\n\npython main.py opens in a window of its own. It "
                        "checks your files again as they are then, connects the instruments and asks its start-up "
-                       "questions, then shows its confirmation screen: nothing moves before Enter is pressed there.")
+                       "questions, then shows its confirmation screen (in the Run tab too): nothing moves before that "
+                       "is answered.")
 SITUATION_COLOURS = {"running": "#e3f1e3", "other program": "#fff3c4", "ended abnormally": "#f8d7d7",
                      "version": "#f8d7d7"}
 
@@ -248,8 +249,8 @@ class PlanTab(QtWidgets.QWidget):
             self.start_feedback.setText(
                 f"{command} opened in a window of its own at {now:%H:%M:%S} (if you can't see it, look in the "
                 f"taskbar). It checks the files again, connects the {'simulated ' if simulated else ''}instruments and "
-                f"asks its start-up questions (answer them there or in the Run tab), then shows its confirmation "
-                f"screen: press Enter IN ITS WINDOW to start. Follow it in the Run tab.")
+                f"asks its start-up questions, then shows its confirmation screen: answer them in the Run tab (or in "
+                f"its window). Nothing moves before the confirmation screen is answered.")
             self.start_feedback.setStyleSheet("")
         else:
             self.start_feedback.setText(f"{command} couldn't be opened ({problem}): run it in a terminal.")
@@ -410,8 +411,9 @@ def _fill(table: QtWidgets.QTableWidget, columns: list[str], rows: list[dict]) -
 
 
 class RunTab(QtWidgets.QWidget):
-    """What a run is doing (gui/run_view.py says which run, and what to say about it). Read only: the console is
-    where a run is started, answered and stopped."""
+    """What a run is doing (gui/run_view.py says which run, and what to say about it), and the controls that send it
+    commands: stop now, stop after this measurement, the answer to its question (the confirmation screen included,
+    shown in full). The run's console can always do the same."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -437,6 +439,11 @@ class RunTab(QtWidgets.QWidget):
         self.answer_text = QtWidgets.QLineEdit(placeholderText="type the answer here, as you would in the console")
         self.answer_send = QtWidgets.QPushButton("Send this answer", clicked=self.send_typed_answer)
         self.answers_note = QtWidgets.QLabel(wordWrap=True)
+        # The confirmation screen, in full, while it waits (as the run's console shows it)
+        self.screen = QtWidgets.QPlainTextEdit(readOnly=True)
+        self.screen.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+        self.screen.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)
+        self.screen.hide()
         self.question_shown = None         # the number of the question the answers are for
         self.answer_watch = None           # (question number, what): to say who answered it in the end
         self.pending_question = None       # the number of the question the last command answered
@@ -470,6 +477,7 @@ class RunTab(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         for widget in (self.title, self.detail, self.now, self.question, self.answers):
             layout.addWidget(widget)
+        layout.addWidget(self.screen, stretch=2)
         controls = QtWidgets.QHBoxLayout()
         controls.addWidget(self.stop_now)
         controls.addWidget(self.stop_after)
@@ -559,10 +567,19 @@ class RunTab(QtWidgets.QWidget):
 
     def answer(self, choice) -> None:
         asked = ((self.situation.status or {}) if self.situation else {}).get("question") or {}
-        if choice.confirm and not self.confirm(f"Answer this question with  {choice.label}?\n\n"
-                                               f"{asked.get('message', '').strip()}\n{asked.get('prompt', '').strip()}"):
+        if asked.get("id") == "start_queue" and choice.value == "":
+            simulated = bool(self.situation and self.situation.simulated)
+            text = (f"Start the queue now{' (SIMULATED)' if simulated else ', on the REAL instruments'}, as on the "
+                    f"confirmation screen shown in the Run tab?\n\nThe measurements start and the outputs move. To "
+                    f"stop: Stop now here, or Ctrl+C in the run's console.")
+        else:
+            text = (f"Answer this question with  {choice.label}?\n\n{asked.get('message', '').strip()}\n"
+                    f"{asked.get('prompt', '').strip()}")
+        if choice.confirm and not self.confirm(text):
             return
-        self._send("answer", f"Answer {choice.value or '(Enter)'}", serial=asked.get("serial"), value=choice.value)
+        what = ({"": "Start the queue", "q": "Quit"}.get(choice.value) if asked.get("id") == "start_queue"
+                else f"Answer {choice.value or '(Enter)'}")
+        self._send("answer", what, serial=asked.get("serial"), value=choice.value)
 
     def send_typed_answer(self) -> None:
         text = self.answer_text.text().strip()
@@ -650,15 +667,25 @@ class RunTab(QtWidgets.QWidget):
         self.now.setText(f"Last message ({now['at']}): {now['text']}" if now else "")
         self.now.setVisible(bool(now))
         asked = status.get("question") if situation.kind == "running" else None
+        screen = asked is not None and asked.get("id") == "start_queue"
         if asked:
-            message = "\n".join(line for line in (asked.get("message") or "").splitlines() if line.strip())
-            if len(message) > 600:
-                message = "..." + message[-600:]
             where = ("here (below) or in the run's console" if asked.get("answerable_from_panel")
-                     and asked.get("id") != "start_queue" else "IN THE RUN'S CONSOLE")
-            self.question.setText(f"A question is waiting (since {asked['since']}): answer it {where}.\n{message}\n"
-                                  f"{asked['prompt'].strip()}")
+                     else "IN THE RUN'S CONSOLE")
+            if screen:                     # the confirmation screen: in full, in the box below
+                prompt = asked.get("prompt", "").strip().rstrip(":")
+                self.question.setText(f"The confirmation screen is waiting (since {asked['since']}): check it below, "
+                                      f"then answer it {where} ({prompt}). Nothing moves before it is answered.")
+                text = asked.get("message") or ""
+                if self.screen.toPlainText() != text:
+                    self.screen.setPlainText(text)
+            else:
+                message = "\n".join(line for line in (asked.get("message") or "").splitlines() if line.strip())
+                if len(message) > 600:
+                    message = "..." + message[-600:]
+                self.question.setText(f"A question is waiting (since {asked['since']}): answer it {where}.\n{message}\n"
+                                      f"{asked['prompt'].strip()}")
         self.question.setVisible(bool(asked))
+        self.screen.setVisible(screen)
         queue = run_view.queue_rows(status) if status else []
         values = run_view.value_rows(status, now_unix) if status else []
         shown = (queue, [{k: v for k, v in row.items() if k != "age"} for row in values])

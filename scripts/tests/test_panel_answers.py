@@ -7,13 +7,13 @@ Run from the scripts folder:      python tests/test_panel_answers.py
 Checked:
   - during a run, a question read key by key: the panel's answer is taken (printed in the console, logged, kept as
     who answered); the console first: a later panel answer is refused; a wrong option refused; the confirmation
-    screen only in the console; Ctrl+C at a question; Stop now during a question;
+    screen answered from the panel too (start, or quit; logged as such); Ctrl+C at a question; Stop now during one;
   - not during a run, or with input() replaced (the tests' own): input(), as always;
-  - the panel: the answers offered (with what each does, from the question's words), "are you sure?" for all but
-    the safe one, what is sent;
+  - the panel: the answers offered (with what each does, from the question's words; Start the queue / quit at the
+    confirmation screen, shown in full), "are you sure?" for all but the safe one, what is sent;
   - python main.py --simulate --real-time in a HIDDEN console of its own (so it reads keys, as in the lab): the
-    wiring question and "the gate is outside its limits" answered with the window's buttons, the confirmation
-    screen with Enter typed into that console (tests/console_input.py).
+    wiring question typed into that console (tests/console_input.py), the confirmation screen and "the gate is
+    outside its limits" answered with the window's buttons.
 """
 
 import builtins
@@ -154,15 +154,30 @@ def test_the_console_first_then_the_panel_too_late():
         assert publisher._snapshot()["last_answer"]["by"] == "the console"
 
 
-def test_a_wrong_option_and_the_confirmation_screen_are_refused():
-    looks = ["" for _ in range(60)] + ["\r"]                   # Enter typed after about 3 s
-    with a_run(Keys(looks)) as (publisher, folder):
-        timer = answer_from_the_panel(folder, "")
-        with contextlib.redirect_stdout(io.StringIO()):
-            assert ask.choose("start_queue", "READY", options=("", "q"), prompt="Press Enter: ", safe="q") == ""
-        timer.join()
-        assert acknowledgements(publisher)[-1] == "not done: this question can only be answered in the run's console"
-        assert publisher._snapshot()["last_answer"]["by"] == "the console"
+def test_the_confirmation_screen_from_the_panel_and_a_wrong_option_refused():
+    warned = []
+    handler = logging.Handler()
+    handler.emit = lambda record: warned.append(record.getMessage())
+    root, level = logging.getLogger(), logging.getLogger().level
+    root.addHandler(handler)
+    root.setLevel(logging.WARNING)
+    try:
+        for value, what in (("", "start the queue"), ("q", "quit")):
+            looks = ["" for _ in range(200)] + ["q\r"]             # (the console would quit, after about 10 s)
+            with a_run(Keys(looks)) as (publisher, folder):
+                timer = answer_from_the_panel(folder, value)
+                shown = io.StringIO()
+                with contextlib.redirect_stdout(shown):
+                    assert ask.choose("start_queue", "READY", options=("", "q"), prompt="Press Enter: ",
+                                      safe="q") == value
+                timer.join()
+                assert acknowledgements(publisher)[-1] == f"answered: {what}"
+                assert publisher._snapshot()["last_answer"]["by"] == "the panel"
+                assert f"Answered from the panel: {value or '(Enter)'}" in shown.getvalue()
+            assert f"The confirmation screen answered from the panel: {what}." in warned, warned
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(level)
     looks = ["" for _ in range(60)] + ["a\r"]
     with a_run(Keys(looks)) as (publisher, folder):
         timer = answer_from_the_panel(folder, "x")
@@ -245,8 +260,14 @@ def test_the_answers_the_panel_offers():
     assert run_view.why_no_answer(run_view.Situation("running", "", status=running)) is None
     console_only = {**running, "question": {**running["question"], "answerable_from_panel": False}}
     assert run_view.why_no_answer(run_view.Situation("running", "", status=console_only)).startswith("Answer it in")
-    start = {**running, "question": {**running["question"], "id": "start_queue"}}
-    assert run_view.why_no_answer(run_view.Situation("running", "", status=start)).startswith("The confirmation")
+    start = {**running, "question": {"kind": "choose", "message": "READY TO START", "options": ["", "q"], "safe": "q",
+                                     "prompt": "Press Enter to start, or type q to quit: ", "serial": 4,
+                                     "id": "start_queue", "answerable_from_panel": True}}
+    assert run_view.why_no_answer(run_view.Situation("running", "", status=start)) is None
+    assert [(c.value, c.label, c.confirm) for c in run_view.choices(start["question"])] == [
+        ("", "Start the queue (as Enter)", True), ("q", "q: quit (nothing is changed)", False)]
+    not_keys = {**start, "question": {**start["question"], "answerable_from_panel": False}}
+    assert run_view.why_no_answer(run_view.Situation("running", "", status=not_keys)).startswith("Answer it in")
 
 
 def test_the_window_offers_the_answers_and_asks_first():
@@ -291,6 +312,36 @@ def test_a_typed_answer_and_done_from_the_window():
     assert sent[-1] == ("answer", {"serial": 5, "value": ""}) and len(asked) == 2, "Done: asked first, sent as Enter"
 
 
+def test_the_confirmation_screen_in_the_window():
+    """Shown in full (as the console shows it), with Start the queue (asked first, saying REAL or SIMULATED) and q."""
+    window = MainWindow(poll=False, sources=[("real", tempfile.mkdtemp())])
+    sent, asked = [], []
+    window.run.send = lambda command, **fields: sent.append((command, fields)) or (True, "id")
+    window.run.confirm = lambda text: asked.append(text) or True
+    screen = "READY TO START\n" + "\n".join(f"  measurement {n}: an IV, 201 points" for n in range(1, 40))
+    question = {"kind": "choose", "message": screen, "prompt": "Press Enter to start, or type q to quit: ",
+                "options": ["", "q"], "safe": "q", "serial": 2, "id": "start_queue", "answerable_from_panel": True,
+                "since": "14:02:00"}
+    running = {"stage": "waiting to start", "queue": [], "values": {}, "stoppable": False, "question": question}
+    for simulated in (False, True):
+        window.run.question_shown = None                             # (the answers rebuilt for each)
+        window.run.show_situation(run_view.Situation("running", "", status=running, simulated=simulated), time.time())
+        assert not window.run.screen.isHidden() and window.run.screen.toPlainText() == screen, "in full"
+        assert window.run.question.text().startswith("The confirmation screen is waiting (since 14:02:00)")
+        assert [b.text() for b in window.run.answer_buttons] == ["Start the queue (as Enter)",
+                                                                 "q: quit (nothing is changed)"]
+        window.run.answer_buttons[0].click()
+        assert sent[-1] == ("answer", {"serial": 2, "value": ""})
+        assert ("(SIMULATED)" if simulated else "on the REAL instruments") in asked[-1], asked[-1]
+        assert window.run.feedback.text().startswith("Start the queue: sent at"), window.run.feedback.text()
+    window.run.answer_buttons[1].click()                             # q: the safe answer, not asked
+    assert sent[-1] == ("answer", {"serial": 2, "value": "q"}) and len(asked) == 2
+    assert not window.run.stop_now.isEnabled() and "quit at its confirmation screen" in window.run.stop_now.toolTip()
+    window.run.show_situation(run_view.Situation("running", "", status={**running, "question": None,
+                                                                         "stage": "running"}), time.time())
+    assert window.run.screen.isHidden(), "gone once answered"
+
+
 # ---------------------------------------------------------------- a real run, in a hidden console of its own
 
 QUEUE = """
@@ -328,14 +379,14 @@ def test_a_real_run_answered_from_the_panel_and_its_console():
             s = window.situation
             asked = (s.status or {}).get("question") if s.kind == "running" else None
             if asked and asked["serial"] not in [a[0] for a in answered]:
-                if asked["id"] == "start_queue":
-                    assert not window.run.answer_buttons, "the confirmation screen: the console only"
-                    type_into(run.pid, "\\r")                         # Enter, typed in its console
-                    answered.append((asked["serial"], "start_queue", "console"))
-                elif asked["id"] in ("wiring_unknown", "gate_outside_limits"):
-                    assert asked["answerable_from_panel"], asked
-                    want = {"wiring_unknown": "c", "gate_outside_limits": "r"}[asked["id"]]
-                    button = next(b for b in window.run.answer_buttons if b.text().startswith(f"{want}:"))
+                assert asked["answerable_from_panel"], asked
+                if asked["id"] == "wiring_unknown":
+                    type_into(run.pid, "c\\r")                        # typed in its console
+                    answered.append((asked["serial"], "wiring_unknown", "console"))
+                elif asked["id"] in ("start_queue", "gate_outside_limits"):
+                    assert window.run.answer_buttons, asked
+                    want = {"start_queue": "Start the queue", "gate_outside_limits": "r:"}[asked["id"]]
+                    button = next(b for b in window.run.answer_buttons if b.text().startswith(want))
                     button.click()
                     answered.append((asked["serial"], asked["id"], "panel"))
             if s.kind == "ended":
@@ -352,7 +403,8 @@ def test_a_real_run_answered_from_the_panel_and_its_console():
     assert data["last_answer"]["id"] == "gate_outside_limits" and data["last_answer"]["by"] == "the panel"
     with open(data["log_file"], encoding="utf-8") as f:
         log = f.read()
-    assert "Answer from the panel to 'wiring_unknown': c" in log and \
+    assert "Answer from the panel to 'wiring_unknown'" not in log, "typed in the console"
+    assert "The confirmation screen answered from the panel: start the queue." in log and \
         "Answer from the panel to 'gate_outside_limits': r" in log and "Ramping the gate from 0 V to 0.4 V" in log
 
 
