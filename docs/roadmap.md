@@ -17,6 +17,11 @@ features in more detail; this page only lists them.
   so make_safe.py is NOT refused during a queue started there, and the panel's banner doesn't show that run. Nor
   does it publish its status, so the panel's Run and Log tabs stay empty for it.
 
+- **The new environment, `qcodes-2026-12`** (qcodes 0.63, plottr 0.18, matplotlib 3.11, pandas 3, numpy 2.5;
+  built and tested on the laptop 2026-12-03): pack it and take it with the code once the panel has been tried in
+  simulated measurements. On the lab PC, the checks in [lab_pc_environment.md](lab_pc_environment.md) ("Copying
+  it to the lab PC", step 5: each instrument once, the iPS above all); `qcodes-2026` stays until it has run a
+  real measurement.
 - **Setting the mixing chamber with new values** (round 3, T1, T3, T4, T4b): the setpoint read-back was made
   patient after round 3. A long queue with `T_mc` as the outer axis (as run on 2026-12-01) also covers T4b.
 - **R6 again:** an AWG output left on is caught before the queue starts.
@@ -118,7 +123,8 @@ features in more detail; this page only lists them.
   `.db` loader is being added to it, in a copy of qcodes++ (a run picker, and building the 2D grid from our data).
   It works with qcodes 0.52 (it opens the database read-only itself), but Gadget needs **matplotlib 3.10 or
   newer** (with 3.9 every 2D plot fails, `.dat` files too) and **Python 3.12 or newer**. Use copies of the
-  databases: opening one also creates `.db-shm` and `.db-wal` files next to it.
+  databases: opening one also creates `.db-shm` and `.db-wal` files next to it. It runs in `qcodes-2026-12`:
+  `gadget` (lab_pc_environment.md, "InSpectra Gadget").
 
 ## Housekeeping
 
@@ -128,13 +134,6 @@ features in more detail; this page only lists them.
   replace them with a project class in `instruments/`, as was done for the AWG, so a new environment works as
   installed.
 - **decs_visa's command list edit** (lab_pc_environment.md, step 5): undo it if DECS is updated to 1.7 or later.
-- **plottr in qcodes-2026:** plottr 0.15 passes `read_only` to QCoDeS's `load_by_id` on Python 3.11 or newer, which
-  qcodes 0.52 refuses, so its plot windows fail in qcodes-2026 (Python 3.12); the old qcodes-plottr-env (Python 3.10)
-  works, and is what plottr is run from. Being sorted out together with viewing .db files in qcodes++'s offline
-  plotter (2026-12-03).
-- **The Python version in the notes:** requirements.txt and lab_pc_environment.md say the laptop's environment is
-  Python 3.10, but qcodes-2026 there is 3.12 (within the 3.10 to 3.12 they allow; the panel's Stop was checked on
-  3.12). Correct the note, and check `python --version` on the lab PC.
 - **Move `measurements/instrument_helpers/`** to a clearer place (it holds the MFLI outputs and readout, the
   magnet and the fridge control, used by the engine).
 - **Optional:** make the code an installable package (`pip install -e .`).

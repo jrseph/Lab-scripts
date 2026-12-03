@@ -14,7 +14,8 @@ instrument moves and returning the instruments to a safe state however a run end
    and the fridge), `lockin.py` (the lock-in's settings) and `pulses.py` (only if you use the AWG). Then write
    what to measure in the QUEUE in `scripts/main.py`. Everything is set in these files; there are no start-up
    prompts.
-2. In the conda environment (`qcodes-2026` on the lab PC, since November 2026), from the `scripts` folder:
+2. In the conda environment (`qcodes-2026-12`; on the lab PC, `qcodes-2026` until the new one has run a real
+   measurement there), from the `scripts` folder:
    `python main.py`
 3. Check the confirmation screen, then press Enter to start (or type `q` to quit).
 

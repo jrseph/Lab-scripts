@@ -8,7 +8,7 @@ queue is skipped), from another console: the same as the panel's "Stop after thi
 
 To stop NOW (the running measurement returning everything to a safe state): Ctrl+C in the run's own console, or the
 panel's "Stop now". This takes no lock and moves nothing: it leaves a note the run acts on (core/status.py), and
-prints what the run did with it. Run from this folder, in the measurement environment (qcodes-2026).
+prints what the run did with it. Run from this folder, in the measurement environment (qcodes-2026-12).
 """
 
 import argparse

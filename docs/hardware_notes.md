@@ -8,22 +8,25 @@ The magnet only has a Z axis, which the standard QCoDeS driver doesn't support, 
 
     <conda env>/Lib/site-packages/qcodes/instrument_drivers/oxford/MercuryiPS_VISA.py
 
-was edited by hand (July 2026). Compared with the unmodified qcodes 0.52.0 there are **three** edits (the
-laptop's copy, checked 2026-11-23; details in [lab_pc_environment.md](lab_pc_environment.md)):
+was edited by hand (since July 2026; details, and how to make them again, in
+[lab_pc_environment.md](lab_pc_environment.md)):
 
-1. the check that only allows TCP/IP socket addresses is commented out (for the old serial address). Since
-   November 2026 the iPS is on Ethernet (`TCPIP0::169.254.204.50::7020::SOCKET`), so it is no longer needed;
-2. the creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except. **Needed**;
+1. the check that only allows TCP/IP socket addresses was commented out, for the old serial address. Since
+   November 2026 the iPS is on Ethernet (`TCPIP0::169.254.204.50::7020::SOCKET`), so it is no longer edited
+   (not in `qcodes-2026-12`, qcodes 0.63);
+2. the creation of the GRPX / GRPY / GRPZ power supplies is wrapped in try/except. Kept as on the lab PC, but
+   the line after it reads all three supplies anyway (lab_pc_environment.md): the place to look if a new
+   environment doesn't connect;
 3. the pulse-tube temperature parameters (`pt1_temp`, `pt2_temp`) are commented out: this iPS answers `N/A`
    for them, and each snapshot logs a warning. **Needed** (for clean logs). `magnet_temp` works and stays
    (checked 2026-11-25).
 
-Updating qcodes or creating a new environment replaces that file and removes the edits: the iPS will then fail
-to connect. A packed copy of an edited environment keeps them (lab_pc_environment.md).
+Updating qcodes or creating a new environment replaces that file and removes the edits. A packed copy of an
+edited environment keeps them (lab_pc_environment.md).
 
-The lab PC's driver is older than the current QCoDeS one: it has no `heater_switch` parameter. The
-switch-heater check reads the heater with the same command (`SIG:SWHT`) through the driver's own reader
-instead, so it works with both. The magnet stays on this direct connection; the Proteox code doesn't use
+Older copies of the driver (the lab PC's, November 2026) have no `heater_switch` parameter. The switch-heater
+check then reads the heater with the same command (`SIG:SWHT`) through the driver's own reader instead, so it
+works with both. The magnet stays on this direct connection; the Proteox code doesn't use
 DECS's magnet commands.
 
 ### The Proteox (oi.DECS)

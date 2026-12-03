@@ -5,7 +5,8 @@ measurements). The lab PC is offline, so the environment is built on a PC with i
 checked there, and copied.
 
 **Keep the lab PC's current environment** until the new one has run a real measurement: it is the one known to
-work with every instrument today.
+work with every instrument today. (December 2026: the current one is `qcodes-2026`, qcodes 0.52; the new one is
+`qcodes-2026-12`, qcodes 0.63, built on the laptop and not yet tried with the instruments.)
 
 ## What runs where
 
@@ -18,17 +19,20 @@ work with every instrument today.
 ## The packages
 
 `requirements.txt` (in the repository's top folder) lists them, at versions known to work together (the
-laptop's environment, November 2026, Python 3.10). Things to know about them:
+laptop's `qcodes-2026-12`, December 2026: the newest versions then, except where it says why not). Things to
+know about them:
 
-- **Python 3.10** (3.10 to 3.12 are fine; decs_visa needs 3.13 or older).
+- **Python 3.12** (qcodes 0.63 and plottr 0.18 need 3.12 or newer; decs_visa needs 3.13 or older).
 - **`zhinst-core` must match the LabOne version on the MFLI** (version 26.1.x goes with LabOne 26.01). The safe
   choice is the version in the lab PC's current environment (`pip show zhinst-core` there), which is known to
-  work with this MFLI; change the line in `requirements.txt` if it differs.
+  work with this MFLI; change the line in `requirements.txt` if it differs. `zhinst-qcodes` and
+  `zhinst-toolkit` are held at the versions used with the MFLI so far (0.7.0 and 1.3.0): newer ones can only be
+  checked on the MFLI itself.
 - **`pydantic` version 2** (the settings and descriptions use it; version 1 won't work).
 - **`autobahn` exactly 24.4.2, and `python-dotenv`**: what decs_visa's server needs (its own `requirements.txt`
   also lists `pyvisa` and `pyvisa-py`, but only for its example client). So decs_visa runs in the measurement
   environment too, and `config/station_config.yaml` needs no `python` setting for it.
-- **`PyVISA` 1.15**: qcodes 0.52 asks for a version below 1.16.
+- **`PyVISA` 1.16**: qcodes 0.63 asks for a version below 1.17.
 - `pandas` is needed by the pre-flight check (its filter settling table), not only for analysis.
 - `scipy` and `PyVISA-sim` are only for the tests; `broadbean` only for `Samples.from_broadbean`.
 - **`git`** (installed with conda below), to keep the code's history on the lab PC too.
@@ -36,8 +40,8 @@ laptop's environment, November 2026, Python 3.10). Things to know about them:
 ## Building it (on a PC with internet)
 
 ```
-conda create -n qcodes-2026 python=3.10 git
-conda activate qcodes-2026
+conda create -n qcodes-2026-12 python=3.12 git
+conda activate qcodes-2026-12
 pip install -r requirements.txt
 ```
 
@@ -52,18 +56,25 @@ With `conda-pack`, which copies a whole environment as one file:
 
 ```
 conda install -n base -c conda-forge conda-pack           (once, on the PC with internet)
-conda pack -n qcodes-2026 -o qcodes-2026.zip --format zip
+conda pack -n qcodes-2026-12 -o qcodes-2026-12.zip --format zip
 ```
 
-On the lab PC:
+(About 15 minutes on the laptop, and a 1 GB zip.) On the lab PC:
 
-1. Unzip it into a new folder in Anaconda's `envs` folder, e.g. `C:\Users\<lab user>\anaconda3\envs\qcodes-2026`
-   (the folder name is the environment's name).
+1. Unzip it into a new folder in Anaconda's `envs` folder, e.g.
+   `C:\Users\<lab user>\anaconda3\envs\qcodes-2026-12` (the folder name is the environment's name). Leave the
+   old environment's folder as it is.
 2. Run `Scripts\conda-unpack.exe` in that folder, once: it fixes the paths inside the environment.
-3. `conda activate qcodes-2026`, then from the `scripts` folder `python tests/run_all.py` again.
+3. `conda activate qcodes-2026-12`, then from the `scripts` folder `python tests/run_all.py` again.
 4. A first measurement on the dummy device (part A of the lab test plan) before anything on a real device.
+5. For `qcodes-2026-12` (new versions of everything except the MFLI's packages and decs_visa's autobahn), also
+   check each instrument once: the iPS connects and reads the field (if it doesn't: edit 2, below); the MFLI;
+   the AWG, with a pulsed measurement on the dummy device (PyVISA 1.16); `python proteox_check.py`; and
+   `plottr-inspectr` on the new data (see "plottr on the lab PC" below). Until all of that works, the old
+   environment is the one to measure with.
 
-The edits to the iPS driver travel with the packed environment, since they are files inside it.
+The edits to the iPS driver travel with the packed environment, since they are files inside it. So do
+`gadget.bat` and its `.pth` file (InSpectra Gadget, below): on the lab PC they do nothing.
 
 ## The Mercury iPS driver: local edits
 
@@ -94,7 +105,27 @@ new file: don't copy an old file over a newer one, as the rest of the driver cha
 project class for the iPS, like the AWG's in `instruments/awg5204.py`, would make the edits unnecessary; it is
 on the list, to be checked with the magnet.)
 
-The lab PC's current driver is older than 0.52 (it has no `heater_switch`); the code works with both.
+Older copies of the driver have no `heater_switch` parameter (the lab PC's, November 2026); the code works with
+both.
+
+## InSpectra Gadget (analysis, on the laptop)
+
+qcodes++'s offline plotter, with the `.db` loader being added to it in a copy of qcodes++ ([roadmap.md](roadmap.md)),
+runs in this environment too. qcodes++ is not pip-installed here (its requirements would change this
+environment's packages); two small files in the environment point at the copy instead:
+
+- `Lib\site-packages\qcodespp_checkout.pth`: one line, the folder of the qcodes++ copy (the folder that holds
+  the `qcodespp` package folder). Python then finds qcodes++ from any folder.
+- `Scripts\gadget.bat`: starts Gadget with this environment's Python:
+  ```
+  @echo off
+  "%~dp0..\python.exe" -m qcodespp.cli offline_plotting %*
+  ```
+
+Then, with the environment active, from any folder: `gadget` (or `gadget --folder FOLDER`). The first start
+may bring up a Windows firewall prompt (qcodes++ opens a network socket when it starts): Cancel is fine for
+viewing files. Open copies of the databases (opening one also creates `.db-shm` and `.db-wal` files beside it).
+A new environment needs the two files made again.
 
 ## decs_visa, for the Proteox
 
@@ -168,11 +199,11 @@ from it and leave their `169.254.x.x` ones, and the code can no longer find them
 
 **plottr on the lab PC.** If `plottr-inspectr` gives "Fatal error in launcher: Unable to create process using
 ...python.exe", its launcher still points at the laptop's environment (pip's launchers have the full path of
-python.exe written into them: the laptop's `...\envs\qcodes-2026\python.exe`). Run `Scripts\conda-unpack.exe`
+python.exe written into them: the laptop's `...\envs\qcodes-2026-12\python.exe`). Run `Scripts\conda-unpack.exe`
 if it wasn't run; if the error stays, start it with
 `python -c "from plottr.apps.inspectr import script; script()"` instead (the same for `monitr` and
 `autoplot`), or reinstall plottr on the lab PC to make new launchers (e.g. `pip install --no-deps
---force-reinstall plottr-0.15.0-py3-none-any.whl`, with the wheel copied from the laptop).
+--force-reinstall plottr-0.18.3-py3-none-any.whl`, with the wheel copied from the laptop).
 
 If decs_visa ever needs its own environment (e.g. a qcodes update that conflicts with autobahn 24.4.2): create
 one with Python 3.12, `pip install -r requirements.txt` in decs_visa's folder, and set `python` in the `proteox`
