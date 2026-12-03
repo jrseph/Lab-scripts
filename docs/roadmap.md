@@ -108,7 +108,8 @@ features in more detail; this page only lists them.
      python main.py in a console of its own, then answering its confirmation screen from the panel too); notes
      appended to finished runs.
   - Once the viewer/controller panel is finished: **a checklist to work through using it**, like the lab test
-    plans (lab_test_plan_round3.md), on the laptop (simulated) and then in the lab.
+    plans (lab_test_plan_round3.md), on the laptop (simulated) and then in the lab. It also covers a systematic
+    check of everything else (the code, the docs, the new environment qcodes-2026-12), not only the panel.
   - Designed for from the start, built later: a **Live** tab (fast views of unsaved data: video-mode scans while
     tuning, time-resolved current, VNA traces; plottr can't refresh fast enough); controls published as a generic
     list (role, instrument, output, value, time), so a second MFLI, a VNA or Keithleys need no panel code;
