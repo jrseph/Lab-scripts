@@ -164,6 +164,7 @@ from config.user_config import UserConfig
 from config.wiring import Wiring
 from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_metadata,
                            config_metadata, optional_station_metadata)
+from core import status
 from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
 from engine.acquire import Acquisition, Demod, DemodReading, Temperature
@@ -816,7 +817,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
                         set_outer(outer_value)           # (the field: limit check, ramp, wait for HOLD, field check)
                     if outer is field_axis and grpz is not None and field_measured is not None:
                         after_field_step(outer_value)
-                        datasaver.add_result((set_outer, outer_value), (field_measured, grpz.field()))
+                        read_back = (field_measured, grpz.field())
+                        datasaver.add_result((set_outer, outer_value), read_back)
+                        status.saved("line", [(set_outer, outer_value)], [read_back])   # (the panel: core/status.py)
                     if inner.zigzag and line_number % 2 == 1:
                         line = line[::-1]            # every other line backwards: no fly-back between lines
                 # (made here, once the outer value has been reached, so its clock covers only this line)
@@ -853,11 +856,16 @@ def run_sweep(station, exp, sweep: Sweep, *,
                         setpoints.append((set_outer, outer_value))
                     if shift_column is not None:
                         setpoints.append((shift_column, gate_now["shift"]))
-                    values = [pair for reading in readings for pair in reading.read()]
-                    values += [(column, held[control]) for control, column in event_columns.items()]
+                    read = [pair for reading in readings for pair in reading.read()]
+                    as_set = [(column, held[control]) for control, column in event_columns.items()]  # (by events)
+                    values = read + as_set
                     if inner is field_axis and field_measured is not None:
-                        values.append((field_measured, grpz.field()))
+                        read_back = (field_measured, grpz.field())
+                        values.append(read_back)
+                        read = read + [read_back]
                     datasaver.add_result(*setpoints, *values)
+                    # (the panel, core/status.py: only references, never waited for; the events' values are set ones)
+                    status.saved("point", setpoints + as_set if as_set else setpoints, read)
                     points_saved += 1
 
         completed = True

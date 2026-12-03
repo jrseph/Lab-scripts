@@ -45,6 +45,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Optional
 
+from core import status
 from core.safety import UserAbort
 
 
@@ -99,14 +100,18 @@ class ConsoleAsker(Asker):
     def answer(self, question: Question) -> str:
         if question.message:
             print(question.message)
-        while True:
-            reply = input(question.prompt).strip()
-            if question.options is None:
-                return reply
-            reply = reply.lower()
-            if reply in question.options:
-                return reply
-            print(_please_type(question.options))
+        status.question(question)               # (the panel shows it while it waits: core/status.py)
+        try:
+            while True:
+                reply = input(question.prompt).strip()
+                if question.options is None:
+                    return reply
+                reply = reply.lower()
+                if reply in question.options:
+                    return reply
+                print(_please_type(question.options))
+        finally:
+            status.question(None)
 
     def tell(self, message: str) -> None:
         print(message)

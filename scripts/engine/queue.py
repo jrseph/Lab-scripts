@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from config.user_config import UserConfig
-from core import ask, safety
+from core import ask, safety, status
 from core.safety import run_cleanup
 from core.setup_mfli import apply_lockin_config
 from core.utils import duration_text
@@ -84,6 +84,7 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
             result = results[number - 1]
             config = UserConfig(mfli=setting.config, mips=magnet)
             logging.info(f"Measurement {number} of {len(queue)}: {sweep.dataset_name()}")
+            status.measurement(number, "running")          # (for the panel: core/status.py)
             start = _clock.perf_counter()
             result.status = "stopped"
             safety.reset_run_record()
@@ -100,6 +101,7 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
             except BaseException as e:
                 reason = "Ctrl+C" if isinstance(e, KeyboardInterrupt) else f"{type(e).__name__}: {e}"
                 result.status = f"stopped ({reason})"
+                status.results(results, upto=number)
                 if isinstance(e, Exception) and reconnector is not None and not safety.left_safe():
                     _make_safe_again(station, sweep, config, wiring, voltage_steps, device_limits, awg_lines,
                                      reconnector, number)
@@ -109,7 +111,9 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
             finally:
                 result.seconds = _clock.perf_counter() - start
             result.status, result.run_id = "completed", run_id
+            status.results(results, upto=number)
     finally:
+        status.results(results)                        # (the ones never started: skipped)
         with answering():
             ask.tell(format_results(results, log_file))
     return results

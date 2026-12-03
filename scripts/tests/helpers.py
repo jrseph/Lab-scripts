@@ -18,6 +18,7 @@ for _path in (SCRIPTS, HERE):
 logging.basicConfig(level=logging.CRITICAL)
 # The tests never touch this PC's own records (the wiring record, core/run_lock.py's lock): a folder of their own
 os.environ["LAB_SCRIPTS_STATE_DIR"] = tempfile.mkdtemp(prefix="lab_scripts_tests_")
+os.environ["LAB_SCRIPTS_SIMULATED_DIR"] = tempfile.mkdtemp(prefix="lab_scripts_tests_simulated_")   # (not yours)
 
 from config.mfli_config import MFLIConfig  # noqa: E402
 from config.mips_config import MiPSConfig  # noqa: E402
