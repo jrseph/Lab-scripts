@@ -80,7 +80,9 @@ def test_a_row_per_measurement_with_the_changed_settings_marked():
         assert row.changed == {c for c, s in plan_view.SETTING_OF.items() if s in m["changed"]}
         assert set(plan_view.COLUMNS) <= set(row.cells), "every column filled"
     pulsed = plan_view.rows(data_for(examples("pulses")))
-    assert all(row.cells["pulse"] and row.tips["pulse"] == row.cells["pulse"] for row in pulsed)
+    assert all(row.cells["pulse"] for row in pulsed)
+    assert all(row.tips["pulse"].startswith(("Pulse '", "Pulse on", "Swept: ")) and "\n" in row.tips["pulse"]
+               for row in pulsed), "under hover: the pulse's full description, over several lines"
 
 
 def test_what_each_measurement_sweeps_holds_and_acquires():
@@ -89,6 +91,8 @@ def test_what_each_measurement_sweeps_holds_and_acquires():
     assert field_map["sweeps"] == "B -0.1 to 0.1 T (401 values) x V_g 0.4 to 0.6 V (2001 values)", field_map["sweeps"]
     assert field_map["holds"] == "V_sd = 5e-06 V"
     assert field_map["acquires"] == "lock-in: dI/dV, X, Y, R, phase; B as read back", field_map["acquires"]
+    assert field_map["ends at"].startswith("V_g ") and "; if it completes: B " in field_map["ends at"], \
+        field_map["ends at"]
     assert rows[1].cells["sweeps"].endswith("(3 values), there and back x V_sd -0.002 to 0.002 V (81 values)")
     timed = plan_view.rows(data_for(examples("against_time")))
     assert timed[0].cells["sweeps"] == "t 0 to 1800 s, every 1 s" and timed[0].cells["acquires"] == "T_mc (fridge)"

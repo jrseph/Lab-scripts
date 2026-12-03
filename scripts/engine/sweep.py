@@ -464,6 +464,21 @@ class Sweep(BaseModel):
             parts.append(f"pulse {self.pulse}")
         return f"{self.name} | {', '.join(parts)}" if parts else self.name
 
+    def end_text(self) -> str:
+        """Where this measurement leaves its controls, e.g. "V_g 0.4 V; if it completes: B 0 T, heater off". The gate
+        goes to its end value however the measurement ends; the field and the fridge only if it completes (after a
+        stop the magnet holds where it is and the heater is left as it is). The bias always ends at 0 V with its
+        output off, so it isn't listed. "" if `end` gives nothing (the controls are left as they are)."""
+        def text(control, value):
+            return "heater off" if value == OFF else f"{SHORT.get(control, control)} {value:g} {UNITS[control]}"
+        later = ("field_z", *FRIDGE_CONTROLS)              # (only if the measurement completes)
+        always = [text(control, value) for control, value in self.end.items() if control not in later]
+        completed = [text(control, value) for control, value in self.end.items() if control in later]
+        parts = [", ".join(always)] if always else []
+        if completed:
+            parts.append("if it completes: " + ", ".join(completed))
+        return "; ".join(parts)
+
 
 def acquire_in_every(queue: list, acquire_always: list) -> list:
     """The measurements of `queue`, each also acquiring what is in `acquire_always` (main.py), after its own

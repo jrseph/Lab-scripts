@@ -469,6 +469,9 @@ def format_preflight(reports: list[Preflight]) -> str:
                                                                "as they are)"))
         if report.sweep.events:
             lines.append("     events: " + "; ".join(e.describe() for e in sorted(report.sweep.events, key=lambda e: e.time)))
+        ends = report.sweep.end_text()
+        if ends:
+            lines.append(f"     ends at: {ends}")
         control = report.sweep.fridge_control()
         if control is not None:
             values = report.sweep.values_of(control)

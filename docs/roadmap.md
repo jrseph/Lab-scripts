@@ -88,13 +88,11 @@ features in more detail; this page only lists them.
   2b. ~~One program at a time~~ (a run lock, safety.md; done 2026-12-02), and main.py's `operator`.
   2c. ~~The check on its own~~: `python main.py --check` (and `--json FILE`, which the Plan tab reads; done
      2026-12-02; engine/check.py, the same check a real run does first).
-  3. **The panel's Plan and Pulses tabs** (no run needed). Done 2026-12-02: `python panel.py`, the Plan tab without
-     the timeline (the table, problems and warnings, summary and finish time, wiring, banner); to do: the user's
-     verdict on the look, the timeline, the Pulses tab (low priority while the lines are unattenuated).
-     On every save of main.py or my_setup/, the check
-     (confirmation table, warnings, durations and finish time, the wiring and whether it matches the last
-     confirmed, a timeline of every control through the queue) and each pulse as the gate sees it. While a run is
-     going, a banner: this is NOT what it is running (see Run), and whether the files changed since it started.
+  3. **The panel's Plan and Pulses tabs** (no run needed). Done 2026-12-02: `python panel.py`, the Plan tab (the
+     table, problems and warnings, summary and finish time, wiring, banner); 2026-12-03: an "ends at" column (also in
+     the console's check), and each pulse's full description under hover. The timeline was dropped (2026-12-03:
+     nothing the table doesn't show). To do: the user's verdict on the look (a pulsed queue not yet seen in the
+     panel); the Pulses tab (each pulse as the gate sees it; low priority while the lines are unattenuated).
   4. ~~The Run and Log tabs~~ (done 2026-12-02: core/status.py publishes, gui/run_view.py shows; the values are the
      last SAVED, with when). Was: (read-only) the engine publishes its status (each measurement's state with the error
      if it stopped, progress, every control's last set and read value with its age, a pending question, the log),

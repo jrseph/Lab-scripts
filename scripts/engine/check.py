@@ -28,7 +28,7 @@ from engine.preflight import preflight_queue
 from engine.sweep import SHORT, TIME, UNITS, acquire_in_every
 from pulses.settings import setting_of, unit_of
 
-CHECK_VERSION = 2          # check_data's layout: raised whenever it changes, so a reader can tell
+CHECK_VERSION = 3          # check_data's layout: raised whenever it changes, so a reader can tell
 
 
 @dataclass
@@ -117,6 +117,17 @@ def _acquires(sweep, lockin: dict) -> list[str]:
     return found
 
 
+def _pulse_detail(pulse) -> str | None:
+    """Everything worked out for a measurement's pulse, in a few lines (its shape step by step, the line, what the AWG
+    plays): AwgPlan.describe(). A swept pulse: what is swept, then the first value's plan."""
+    if pulse is None:
+        return None
+    if hasattr(pulse, "describe"):
+        return pulse.describe()
+    plans = list(getattr(pulse, "plans", {}).values())
+    return f"Swept: {pulse.ranges()}. The first value:\n" + plans[0].describe() if plans else pulse.summary()
+
+
 def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) -> dict:
     """The check as data (JSON-ready), from the same objects as check_text: what the panel's Plan tab shows."""
     measurements = []
@@ -141,6 +152,8 @@ def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) 
             "preset": s.preset,
             "settled": settled_percent(values["order"], values["settle"]),
             "pulse": pulse.summary() if pulse is not None else None,
+            "pulse_detail": _pulse_detail(pulse),
+            "ends": sweep.end_text(),
             "problems": list(report.problems),
             "warnings": list(report.warnings),
         })

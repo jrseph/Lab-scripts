@@ -52,7 +52,11 @@ HEADER_TIPS = {
     "time constant": "The time constant of the lock-in's low-pass filter.",
     "filter order": "The order of the lock-in's low-pass filter (1 to 8).",
     "settling": "How long each point waits, in filter time constants, and how far the filter has settled by then.",
-    "pulse": "The AWG pulse played during this measurement (only during it).",
+    "pulse": "The AWG pulse played during this measurement (only during it). Hover a cell for all of it: its shape step "
+             "by step, the line, what the AWG plays.",
+    "ends at": "Where the measurement leaves its controls (its end). The gate goes there however it ends; the field and "
+               "the fridge only if it completes (after a stop, the magnet holds where it is and the heater is left as it "
+               "is). The bias always ends at 0 V with its output off.",
     "check": "Problems stop the queue from starting; warnings don't. Hover a cell for them; the full check is below.",
 }
 

@@ -21,7 +21,7 @@ from core.utils import duration_text
 SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 COLUMNS = ["#", "measurement", "sweeps", "holds", "acquires", "points", "duration", "frequency", "excitation",
-           "time constant", "filter order", "settling", "pulse", "check"]
+           "time constant", "filter order", "settling", "pulse", "ends at", "check"]
 HEADERS = {"sweeps": "sweeps\n(outer x inner)", "holds": "holds", "acquires": "acquires\n(at each point)",
            "frequency": "lock-in\nfrequency", "excitation": "lock-in excitation\n(at the device)",
            "time constant": "lock-in filter\ntime constant", "filter order": "lock-in filter\norder",
@@ -72,6 +72,7 @@ def rows(data: dict) -> list[Row]:
         else:
             cells.update({column: "-" for column in SETTING_OF})
         cells["pulse"] = m["pulse"] or ""
+        cells["ends at"] = m.get("ends") or "-"
         cells["check"] = _check_cell(m["problems"], m["warnings"])
         row = Row(cells=cells, problems=list(m["problems"]), warnings=list(m["warnings"]),
                   changed={column for column, setting in SETTING_OF.items() if setting in changed and m["uses_lockin"]})
@@ -88,7 +89,9 @@ def rows(data: dict) -> list[Row]:
         if m["preset"]:
             row.tips["frequency"] = f"preset {m['preset']}"
         if m["pulse"]:
-            row.tips["pulse"] = m["pulse"]
+            row.tips["pulse"] = m.get("pulse_detail") or m["pulse"]
+        if not m.get("ends"):
+            row.tips["ends at"] = "end gives nothing: the controls are left as they are"
         if m["seconds_by"]:
             row.tips["duration"] = "\n".join(f"{name}: {duration_text(seconds)}"
                                              for name, seconds in m["seconds_by"].items() if seconds >= 0.5)

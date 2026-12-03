@@ -192,7 +192,7 @@ the panel, and plottr-inspectr (the saved data, live). The panel's tabs (agreed 
 
 | Tab | Shows | Needs a run? |
 |---|---|---|
-| Plan | the queue as written in the files, checked on every save: the confirmation table, warnings, durations and finish time, the wiring, a timeline of every control. During a run, a banner: NOT what is running | no |
+| Plan | the queue as written in the files, checked on every save: the confirmation table, warnings, durations and finish time, the wiring, where each measurement leaves its controls. During a run, a banner: NOT what is running. (A timeline of every control was considered and dropped, 2026-12-03: it showed nothing the table doesn't, once "ends at" was added) | no |
 | Pulses | each pulse as the gate sees it, on every save | no |
 | Run | what the running queue is doing: each measurement's state (with the error if it stopped) and progress, the controls held, the values last SAVED at a point (set and read) with when, the last message, a question waiting in the console; or another program using the instruments, or a run that ended without finishing | yes |
 | Log | the run's log lines | yes |
