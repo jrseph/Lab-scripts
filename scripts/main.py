@@ -59,6 +59,7 @@ extra_metadata = {
     "field": None,   # T. Field set by hand on the iPS (e.g. for an IV at constant field): type the number, e.g. 0.5.
                      # Leave None if there's no field: then nothing is stored (an empty cell when filtering).
     "notes": "",     # anything worth knowing later, e.g. "gate excitation: 25 kHz triangle, 100 mVpp"
+                     # (notes AFTER a run: python note.py RUN_ID "text", or the panel's Add a note...)
     "wafer": wafer_name if wafer_name else "unknown",
     "chip": chip_name if chip_name else "unknown",
     "device": device_name if device_name else "unknown",

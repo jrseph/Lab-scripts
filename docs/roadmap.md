@@ -109,7 +109,9 @@ features in more detail; this page only lists them.
      tab's Start buttons open python main.py, or --simulate, in a console window of its own, kept open after the
      run; safety.md, "Starting from the panel"); ~~the confirmation screen from the panel~~ (done 2026-12-03: shown
      in full in the Run tab, Start the queue / q, for any run read key by key). Lab check: Start, then the
-     confirmation screen answered from the panel, in the lab. Next: notes appended to finished runs.
+     confirmation screen answered from the panel, in the lab. ~~Notes appended to finished runs~~ (done
+     2026-12-03: metadata `notes_after_run`, a line with the time per note; python note.py and the Run tab's Add a
+     note...; the notes before a run stay main.py's `notes`).
   - Once the viewer/controller panel is finished: **a checklist to work through using it**, like the lab test
     plans (lab_test_plan_round3.md), on the laptop (simulated) and then in the lab. It also covers a systematic
     check of everything else (the code, the docs, the new environment qcodes-2026-12), not only the panel.

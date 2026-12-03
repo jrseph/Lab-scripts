@@ -11,7 +11,8 @@ instrument (docs/design.md, "How this leads to a GUI").
   Run     what a run is doing, from the status it publishes (core/status.py) and the run lock (gui/run_view.py says
           which run, and what to say: running, another program using the instruments, ended WITHOUT finishing,
           ended). Real and simulated runs. Its controls send the run commands it acts on (stop now, stop after this
-          measurement, an answer to its question); Make safe... opens make_safe.py in a window of its own.
+          measurement, an answer to its question); Make safe... opens make_safe.py in a window of its own; Add a
+          note... saves a note with the selected measurement's data (core/notes.py, as python note.py does).
   Log     that run's log file, as the console shows it (or everything in it).
 
 Each check runs in a process of its own (gui/plan_check.py: main.py is only read, never run), so the window never
@@ -71,6 +72,9 @@ START_TIPS = {
     "simulated": "Opens  python main.py --simulate  in a console window of its own: the same, on simulated "
                  "instruments (nothing is connected), into a database of its own.",
 }
+NOTE_TIP = ("Adds a note to run {run_id} (the measurement selected below), saved with its data with the time it is "
+            "added: its metadata 'notes_after_run', shown in plottr-inspectr. Notes are only ever added, never changed. "
+            "Any run:  python note.py RUN_ID \"text\".")
 START_REAL_QUESTION = ("Start the queue on the REAL instruments?\n\npython main.py opens in a window of its own. It "
                        "checks your files again as they are then, connects the instruments and asks its start-up "
                        "questions, then shows its confirmation screen (in the Run tab too): nothing moves before that "
@@ -460,6 +464,9 @@ class RunTab(QtWidgets.QWidget):
         self.stop_after = QtWidgets.QPushButton("Stop after this measurement", clicked=self.ask_stop_after)
         self.make_safe = QtWidgets.QPushButton("Make safe... (the real instruments)", clicked=self.ask_make_safe)
         self.open_make_safe = None         # set by the main window: opens make_safe.py in a window of its own
+        # A note after the run, on the measurement selected in the queue (core/notes.py); ask_text(label): (text, ok)
+        self.add_note = QtWidgets.QPushButton("Add a note...", clicked=self.ask_note)
+        self.ask_text = lambda label: QtWidgets.QInputDialog.getMultiLineText(self, "Add a note", label)
         self.feedback = QtWidgets.QLabel(wordWrap=True)
         self.feedback.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.pending = None                # (id, what, sent at) of the last command, until the run says what it did
@@ -482,9 +489,12 @@ class RunTab(QtWidgets.QWidget):
         controls.addWidget(self.stop_now)
         controls.addWidget(self.stop_after)
         controls.addWidget(self.make_safe)
+        controls.addWidget(self.add_note)
         controls.addWidget(self.feedback, stretch=1)
         layout.addLayout(controls)
         layout.addWidget(split, stretch=1)
+        self.queue.itemSelectionChanged.connect(self.show_note_button)
+        self.show_note_button()
 
     # ---------------------------------------------------------------- the controls
 
@@ -525,6 +535,41 @@ class RunTab(QtWidgets.QWidget):
             self._send("cancel_stop_after", "Don't stop after this measurement")
         else:
             self._send("stop_after", "Stop after this measurement")
+
+    # ---------------------------------------------------------------- a note after the run (core/notes.py)
+
+    def selected_row(self) -> int | None:
+        rows = [index.row() for index in self.queue.selectionModel().selectedRows()]
+        return min(rows) if rows else None
+
+    def show_note_button(self) -> None:
+        if self.situation is None:
+            entry, why = None, "No run to add a note to."
+        else:
+            entry, why = run_view.note_target(self.situation, self.selected_row())
+        self.add_note.setEnabled(why is None)
+        self.add_note.setToolTip(why or NOTE_TIP.format(run_id=entry["run_id"]))
+
+    def ask_note(self) -> None:
+        entry, why = run_view.note_target(self.situation, self.selected_row()) if self.situation else (None, "")
+        if why is not None:
+            self.feedback.setText(f"Add a note: {why or 'no run to add a note to.'}")
+            self.feedback.setStyleSheet("")
+            return
+        text, ok = self.ask_text(f"Run {entry['run_id']}: {entry['name']}\n\nSaved with the run's data (its metadata "
+                                 f"'notes_after_run'), with the time it is added. Notes are only ever added: a "
+                                 f"correction is a new note.")
+        if not ok or not text.strip():
+            return
+        from core.notes import add_note
+        try:
+            line = add_note(self.situation.status["database"], entry["run_id"], text, expected_name=entry["name"])
+        except ValueError as e:
+            self.feedback.setText(f"Add a note: NOT added. {e}")
+            self.feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};")
+            return
+        self.feedback.setText(f"Note added to run {entry['run_id']}: {line}")
+        self.feedback.setStyleSheet("")
 
     # ---------------------------------------------------------------- answering a question
 
@@ -699,6 +744,7 @@ class RunTab(QtWidgets.QWidget):
                 item = self.values.item(r, age)
                 if item is not None and item.text() != row["age"]:
                     item.setText(row["age"])
+        self.show_note_button()
 
 
 class LogTab(QtWidgets.QWidget):

@@ -138,7 +138,7 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
     log_file = setup_logging(database_path, show_debug=show_debug, keep_logs_days=keep_logs_days,
                              label="[SIMULATED] " if lab is not None else "")
     status.follow_log()
-    status.stage("checking", log_file=log_file)
+    status.stage("checking", log_file=log_file, database=os.path.abspath(database_path))   # (the panel's notes)
     if from_panel:
         logging.info("Started with the panel's Start button: this window is the run's console.")
     if lab is not None:

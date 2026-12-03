@@ -184,6 +184,26 @@ def why_no_make_safe(real_holder: Optional[dict], still_open: bool, can_open_con
     return None
 
 
+def note_target(situation: Situation, row: Optional[int]) -> tuple[Optional[dict], Optional[str]]:
+    """The queue entry (core/status.py's) a note from the panel would go to, the one in the selected `row` of the
+    queue table, or why there is none: (entry, None) or (None, why). The note goes into the database the run used
+    (its status says which), checked against the dataset's name (core/notes.add_note)."""
+    status = situation.status or {}
+    queue = status.get("queue") or []
+    if not queue:
+        return None, "No run to add a note to. (Any run: python note.py RUN_ID \"text\".)"
+    if not status.get("database"):
+        return None, "This run's status doesn't say which database it used: use  python note.py RUN_ID \"text\"."
+    if row is None or not 0 <= row < len(queue):
+        return None, "Select a measurement in the queue below (one with a run id)."
+    entry = queue[row]
+    if entry.get("run_id") is None:
+        if entry.get("status") == "running":
+            return None, f"Measurement {entry.get('number')} is running: a note can be added here once it has ended."
+        return None, f"Measurement {entry.get('number')} has no run id: it hasn't started."
+    return entry, None
+
+
 QUEUE_COLUMNS = ["#", "measurement", "status", "progress", "run id", "started", "ended"]
 
 

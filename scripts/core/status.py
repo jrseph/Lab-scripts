@@ -121,7 +121,8 @@ class Publisher:
         now = time.time()
         self.data = {"version": STATUS_VERSION, "program": program, "operator": operator, "simulated": simulated,
                      "process": os.getpid(), "started": _stamp(now), "started_unix": now, "updated_unix": now,
-                     "stage": "starting", "log_file": None, "plan": None, "queue": [], "current": None,
+                     "stage": "starting", "log_file": None, "database": None, "plan": None, "queue": [],
+                     "current": None,
                      "now": None, "question": None, "values": {}, "ended": None, "ended_how": None,
                      "outcome": None, "stoppable": False, "stop_after": None, "commands": [], "last_answer": None}
         # The latest point (and line) saved, for the writer: each set by ONE assignment (no lock on this path, which
