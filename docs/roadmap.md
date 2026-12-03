@@ -79,7 +79,13 @@ features in more detail; this page only lists them.
 - **Time-resolved acquisition** (single-shot readout; covers MFLI DAQ streaming):
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md).
-- **Keithley sourcemeters, a VNA:** when needed.
+- **Keithley sourcemeters, a VNA:** when needed. The panel is ready for them (it follows the parts of a description,
+  and each instrument brings its own group of settings and setup lines: design.md). What the ENGINE still needs
+  for e.g. VNA reflectometry (S11 against frequency, no lock-in, gate or bias): array acquisitions (below); an
+  acquisition class for the instrument (engine/acquire.py: one more class); a measurement with no swept control
+  (a single trace: today a Sweep needs one or two axes); and its controls (e.g. a Keithley's voltage, the VNA's
+  power) added to the controls the engine knows (today a fixed list: V_sd, V_g, field_z, T_mc, P_mc, time and the
+  pulse's settings), with their limits and safe order.
 - **The control panel (GUI)**, the current focus: a control panel, not a builder (the rules and the panels:
   [design.md](design.md), "How this leads to a GUI"). The steps, in order:
   1. ~~Settings out of `main.py`~~ into `my_setup/`, and the run itself into `engine/run.py` (done 2026-12-02).
@@ -90,9 +96,11 @@ features in more detail; this page only lists them.
      2026-12-02; engine/check.py, the same check a real run does first).
   3. **The panel's Plan and Pulses tabs** (no run needed). Done 2026-12-02: `python panel.py`, the Plan tab (the
      table, problems and warnings, summary and finish time, wiring, banner); 2026-12-03: an "ends at" column (also in
-     the console's check), and each pulse's full description under hover. The timeline was dropped (2026-12-03:
-     nothing the table doesn't show). To do: the user's verdict on the look (a pulsed queue not yet seen in the
-     panel); the Pulses tab (each pulse as the gate sees it; low priority while the lines are unattenuated).
+     the console's check), each pulse's full description under hover, and the panel made general (its columns are
+     the parts of a description; each instrument's settings and setup only when the queue uses it; design.md). The
+     timeline was dropped (2026-12-03: nothing the table doesn't show). To do: the user's verdict on the look (a
+     pulsed queue not yet seen in the panel); the Pulses tab (each pulse as the gate sees it; low priority while the
+     lines are unattenuated).
   4. ~~The Run and Log tabs~~ (done 2026-12-02: core/status.py publishes, gui/run_view.py shows; the values are the
      last SAVED, with when). Was: (read-only) the engine publishes its status (each measurement's state with the error
      if it stopped, progress, every control's last set and read value with its age, a pending question, the log),

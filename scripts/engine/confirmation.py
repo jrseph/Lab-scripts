@@ -1,6 +1,7 @@
 """
-The one confirmation screen before a queue starts: what is connected, the setup, each measurement's
-lock-in settings (changes marked), its pulse if it has one, the pre-flight check, and the total time.
+The one confirmation screen before a queue starts: the setup and each measurement's lock-in settings (changes
+marked; both only when a measurement uses the MFLI), the magnet and the fridge (when used), each pulse, the
+pre-flight check (each measurement, where it leaves its controls, its duration), and the total time.
 Enter starts, q quits.
 
     text = confirmation_text(wiring=..., magnet=..., names=..., settings=..., reports=...)
@@ -19,20 +20,23 @@ def confirmation_text(*, wiring, magnet, names: list[str], settings: list, repor
                       unattended: bool = False, unattended_answers: dict | None = None,
                       fridge: str | None = None, title: str = "READY TO START", extra: list | None = None) -> str:
     """fridge: one line about the Proteox (connected, its temperature; or why not), or None to leave it out.
-    title, extra: for  python main.py --check  (engine/check.py): its own title, and lines after the wiring's."""
+    title, extra: for  python main.py --check  (engine/check.py): its own title, and lines about the wiring (shown
+    after it). The wiring and the lock-in's settings only appear if a measurement uses the MFLI."""
     uses_magnet = any("mips" in report.instruments for report in reports)
-    first = settings[0].values if settings else {}
-    setup = ", ".join(f"{name} {first[name]!r}" for name in SETUP if name in first)
-    lines = ["", "=" * 30 + f" {title} " + "=" * 30,
-             f"  Wiring: {wiring.describe()}",
-             *(extra or []),
-             f"  Lock-in inputs and outputs (first measurement; later changes are listed in the table): {setup}"]
+    used = [report.sweep.uses_mfli() for report in reports] if len(reports) == len(names) else None
+    uses_mfli = any(used) if used is not None else True
+    lines = ["", "=" * 30 + f" {title} " + "=" * 30]
+    if uses_mfli:
+        first = settings[0].values if settings else {}
+        setup = ", ".join(f"{name} {first[name]!r}" for name in SETUP if name in first)
+        lines += [f"  Wiring: {wiring.describe()}", *(extra or []),
+                  f"  Lock-in inputs and outputs (first measurement; later changes are listed in the table): {setup}"]
     if uses_magnet and magnet is not None:
         lines.append(f"  Magnet: ramp rate {magnet.ramp_rate:g} T/min, limit +/-{magnet.max_field_z:g} T")
     if fridge:
         lines.append(f"  Fridge: {fridge}")
-    used = [report.sweep.uses_mfli() for report in reports] if len(reports) == len(names) else None
-    lines += ["", "  Lock-in settings for each measurement:", format_settings(names, settings, used)]
+    if uses_mfli:
+        lines += ["", "  Lock-in settings for each measurement:", format_settings(names, settings, used)]
     pulsed = [(number, report.swept or report.pulse) for number, report in enumerate(reports, start=1)
               if report.swept is not None or report.pulse is not None]
     if pulsed:

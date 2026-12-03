@@ -197,6 +197,15 @@ the panel, and plottr-inspectr (the saved data, live). The panel's tabs (agreed 
 | Run | what the running queue is doing: each measurement's state (with the error if it stopped) and progress, the controls held, the values last SAVED at a point (set and read) with when, the last message, a question waiting in the console; or another program using the instruments, or a run that ended without finishing | yes |
 | Log | the run's log lines | yes |
 
+The panel follows the parts of a description, not particular instruments (2026-12-03): the Plan table's columns
+are what each measurement sweeps, holds, acquires, what plays during it (a pulse), where it leaves its controls,
+its points and duration; each instrument's settings come as a group of columns written by the instrument's side
+(engine/check.py's check_data: "groups", e.g. the lock-in's from config/settings.panel_group), and the setup to
+check as lines ("setup", e.g. the MFLI's wiring), both only for the instruments the queue uses. So a queue
+without the lock-in (a VNA, a Keithley, the fridge alone) shows no lock-in columns, and a new instrument needs no
+panel code: only its group and setup lines. The confirmation screen does the same (the wiring and the lock-in's
+table only when the MFLI is used).
+
 A Live tab (fast views of unsaved data) comes later. The panel asks for the run's status at most twice a
 second; the engine never waits for it, so a fast measurement is never slowed by drawing. The steps are in
 [roadmap.md](roadmap.md).

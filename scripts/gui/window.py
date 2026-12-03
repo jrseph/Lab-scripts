@@ -38,28 +38,6 @@ PROBLEM_COLOUR = QtGui.QColor(180, 0, 0)
 WARNING_COLOUR = QtGui.QColor(150, 90, 0)
 BANNER_STYLE = "background: #fff3c4; border: 1px solid #c9a227; padding: 4px;"
 
-HEADER_TIPS = {
-    "measurement": "Its name in the queue. Hover a cell for its full dataset name.",
-    "sweeps": "The controls swept, outer axis first, with their range and number of values.",
-    "holds": "The controls held at one value for the whole measurement (events on a time axis change them).",
-    "acquires": "What is read and saved at each point.",
-    "duration": "Only the predictable waits: lock-in settling, voltage and magnet ramps, pauses, the AWG, and the "
-                "minimum stable time at each temperature. NOT the time the fridge takes to reach each temperature, "
-                "nor talking to the instruments. Hover a cell for where the time goes.",
-    "frequency": "The lock-in's oscillator frequency (DC: the current is measured directly). * marks a lock-in "
-                 "setting that changed from the measurement before.",
-    "excitation": "The lock-in's AC excitation amplitude (peak), at the device: the divider is applied for you.",
-    "time constant": "The time constant of the lock-in's low-pass filter.",
-    "filter order": "The order of the lock-in's low-pass filter (1 to 8).",
-    "settling": "How long each point waits, in filter time constants, and how far the filter has settled by then.",
-    "pulse": "The AWG pulse played during this measurement (only during it). Hover a cell for all of it: its shape step "
-             "by step, the line, what the AWG plays.",
-    "ends at": "Where the measurement leaves its controls (its end). The gate goes there however it ends; the field and "
-               "the fridge only if it completes (after a stop, the magnet holds where it is and the heater is left as it "
-               "is). The bias always ends at 0 V with its output off.",
-    "check": "Problems stop the queue from starting; warnings don't. Hover a cell for them; the full check is below.",
-}
-
 PLACEHOLDERS = {
     "Pulses": "Each pulse as the gate sees it, redrawn whenever you save: to come.\n\n"
               "Until then:  python preview_pulse.py <name>",
@@ -133,10 +111,9 @@ class PlanTab(QtWidgets.QWidget):
         self.setup_form = QtWidgets.QFormLayout(self.setup)
         self.setup_labels = {}         # label -> the QLabel showing its value
 
-        self.table = QtWidgets.QTableWidget(0, len(plan_view.COLUMNS))
-        self.table.setHorizontalHeaderLabels([plan_view.HEADERS.get(column, column) for column in plan_view.COLUMNS])
-        for column, tip in HEADER_TIPS.items():
-            self.table.horizontalHeaderItem(plan_view.COLUMNS.index(column)).setToolTip(tip)
+        self.table = QtWidgets.QTableWidget(0, 0)
+        self.columns = []              # the table's columns now (gui/plan_view.columns: they follow the queue)
+        self.set_columns(plan_view.columns({}))
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
         self.table.verticalHeader().hide()
@@ -342,6 +319,16 @@ class PlanTab(QtWidgets.QWidget):
         self.table.setRowCount(0)
         self.details.setPlainText(text)
 
+    def set_columns(self, columns: list) -> None:
+        """The table's columns (gui/plan_view.Column), with their headers and hover texts; nothing if unchanged."""
+        if [column.key for column in columns] == [column.key for column in self.columns]:
+            return
+        self.columns = list(columns)
+        self.table.setColumnCount(len(columns))
+        self.table.setHorizontalHeaderLabels([column.header for column in columns])
+        for c, column in enumerate(columns):
+            self.table.horizontalHeaderItem(c).setToolTip(column.tip)
+
     def show_setup(self, lines: list) -> None:
         """The Setup box: one row per (label, text, worth a second look); the value in bold if worth it."""
         while self.setup_form.rowCount():
@@ -367,18 +354,19 @@ class PlanTab(QtWidgets.QWidget):
         self.summary.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};" if bad else "")
         self.show_setup(plan_view.setup_lines(data))
         table = plan_view.rows(data)
+        self.set_columns(plan_view.columns(data))
         self.table.setRowCount(len(table))
         bold = QtGui.QFont()
         bold.setBold(True)
         for r, row in enumerate(table):
-            for c, column in enumerate(plan_view.COLUMNS):
-                text = row.cells.get(column, "")
-                item = QtWidgets.QTableWidgetItem(text + (" *" if column in row.changed else ""))
-                if column in row.changed:
+            for c, column in enumerate(self.columns):
+                key = column.key
+                item = QtWidgets.QTableWidgetItem(row.cells.get(key, "") + (" *" if key in row.changed else ""))
+                if key in row.changed:
                     item.setFont(bold)
-                if column in row.tips:
-                    item.setToolTip(row.tips[column])
-                if column == "check":
+                if key in row.tips:
+                    item.setToolTip(row.tips[key])
+                if key == "check":
                     if row.problems:
                         item.setForeground(PROBLEM_COLOUR)
                     elif row.warnings:

@@ -7,6 +7,8 @@ Checked:
   - what the Plan shows, from the check's data (gui/plan_view.py): a row per measurement, changed lock-in settings
     marked, problems and warnings, the summary with the finish time; the banner while a run is going, and which
     files changed since it started;
+  - only the instruments a queue uses: no lock-in columns or MFLI setup for a queue that doesn't use the MFLI
+    (in the window too), "-" (and why) for a measurement that doesn't use an instrument the others do;
   - a finished check's result: read once, then gone (an old one is never shown as new); a wrong version refused;
   - the window, with real checks in a process of their own: main.py's queue; a typo in the files (the table is
     cleared, the error shown); a check that hangs (stopped at the time limit); a save during a check (checked again
@@ -72,16 +74,18 @@ def wait_for(tab, checks: int, seconds: float = 120) -> None:
 def test_a_row_per_measurement_with_the_changed_settings_marked():
     data = data_for(examples("maps"))
     rows = plan_view.rows(data)
+    keys = [column.key for column in plan_view.columns(data)]
     assert len(rows) == len(data["measurements"]) == len(examples("maps"))
     assert [row.cells["measurement"] for row in rows] == [m["title"] for m in data["measurements"]]
     marked = [(row.cells["#"], sorted(row.changed)) for row in rows if row.changed]
     assert marked, "the maps examples change the lock-in between measurements"
     for row, m in zip(rows, data["measurements"]):
-        assert row.changed == {c for c, s in plan_view.SETTING_OF.items() if s in m["changed"]}
-        assert set(plan_view.COLUMNS) <= set(row.cells), "every column filled"
+        group = next(group for group in m["groups"] if group["name"] == "lock-in")
+        assert row.changed == {f"lock-in/{item['key']}" for item in group["columns"] if item["changed"]}
+        assert set(keys) <= set(row.cells), "every column filled"
     pulsed = plan_view.rows(data_for(examples("pulses")))
-    assert all(row.cells["pulse"] for row in pulsed)
-    assert all(row.tips["pulse"].startswith(("Pulse '", "Pulse on", "Swept: ")) and "\n" in row.tips["pulse"]
+    assert all(row.cells["during"].startswith("pulse '") for row in pulsed), [row.cells["during"] for row in pulsed]
+    assert all(row.tips["during"].startswith(("Pulse '", "Pulse on", "Swept: ")) and "\n" in row.tips["during"]
                for row in pulsed), "under hover: the pulse's full description, over several lines"
 
 
@@ -99,9 +103,41 @@ def test_what_each_measurement_sweeps_holds_and_acquires():
     assert timed[2].cells["holds"] == "V_g = 0.5 V, V_sd = 0 V (+2 events)", timed[2].cells["holds"]
     assert timed[2].tips["holds"].startswith("Events (on the time axis): at ")
     current = plan_view.rows(data_for([s for s in examples("basic_sweeps") if s.lockin == "current"]))
-    assert current[0].cells["acquires"].startswith("lock-in: I, ") and current[0].cells["frequency"] == "DC"
-    headers = [plan_view.HEADERS.get(c, c) for c in plan_view.SETTING_OF]
-    assert all(header.startswith("lock-in") for header in headers), headers
+    assert current[0].cells["acquires"].startswith("lock-in: I, ") and current[0].cells["lock-in/frequency"] == "DC"
+    lockin = [column for column in plan_view.columns(data_for(main.queue)) if column.key.startswith("lock-in/")]
+    assert [column.key for column in lockin] == ["lock-in/frequency", "lock-in/amplitude", "lock-in/time_constant",
+                                                 "lock-in/order", "lock-in/settle"], lockin
+    assert all(column.header.startswith("lock-in") and column.tip for column in lockin), lockin
+
+
+def test_only_the_instruments_a_queue_uses():
+    """A queue that doesn't use the MFLI (the fridge's temperature against time): no lock-in columns, no setup to
+    check, nothing about the wiring or the lock-in in the check. With one that does: the lock-in's columns, "-" for
+    the other (saying why), and the MFLI's setup."""
+    heating = [sweep for sweep in examples("against_time") if not sweep.uses_mfli()][:1]
+    assert heating, "examples/against_time.py has a measurement that doesn't use the MFLI"
+    data = data_for(heating)
+    assert [column.key for column in plan_view.columns(data)] == \
+        [column.key for column in plan_view.BEFORE + plan_view.AFTER], "only the description's parts"
+    assert plan_view.setup_lines(data) == [] and data["measurements"][0]["groups"] == []
+    assert "Lock-in" not in data["text"] and "Wiring" not in data["text"], data["text"]
+    mixed = data_for(heating + [main.queue[0]])
+    rows = plan_view.rows(mixed)
+    lockin = [column.key for column in plan_view.columns(mixed) if column.key.startswith("lock-in/")]
+    assert len(lockin) == 5
+    assert all(rows[0].cells[key] == "-" and rows[0].tips[key].startswith("This measurement doesn't use the lock-in")
+               for key in lockin), rows[0].cells
+    assert rows[1].cells["lock-in/frequency"] != "-" and "Lock-in settings for each measurement" in mixed["text"]
+    assert [label for label, _, _ in plan_view.setup_lines(mixed)] == ["Wiring", "Dividers", "Current preamp",
+                                                                      "On this PC"]
+    tab = PlanTab(poll=False)                                    # the window's table follows: columns, Setup box
+    tab.show_data(data)
+    assert tab.table.columnCount() == len(plan_view.BEFORE + plan_view.AFTER) and tab.setup.isHidden()
+    tab.show_data(mixed)
+    assert tab.table.columnCount() == len(plan_view.BEFORE + plan_view.AFTER) + 5 and not tab.setup.isHidden()
+    header = [column.key for column in tab.columns].index("lock-in/order")
+    assert tab.table.horizontalHeaderItem(header).text() == "lock-in filter\norder"
+    assert tab.table.horizontalHeaderItem(header).toolTip().startswith("The order of the lock-in's low-pass filter")
 
 
 def test_the_setup_shows_the_preamp_sensitivity_and_who_uses_it():
@@ -178,7 +214,8 @@ def test_the_plan_tab_shows_main_pys_queue():
     wait_for(tab, 1)
     assert tab.status.text().startswith("Checked at"), tab.status.text()
     assert tab.table.rowCount() == len(main.queue), tab.details.toPlainText()[-1500:]
-    assert tab.table.item(0, plan_view.COLUMNS.index("measurement")).text() == main.queue[0].name
+    measurement = [column.key for column in tab.columns].index("measurement")
+    assert tab.table.item(0, measurement).text() == main.queue[0].name
     assert "QUEUE CHECK (nothing connected)" in tab.details.toPlainText()
     assert tab.setup_labels["Wiring"].text().startswith("V_sd = ") and not tab.setup.isHidden()
 
@@ -190,12 +227,13 @@ def test_changed_settings_bold_and_problems_coloured_in_the_window():
     data = data_for(examples("maps") + [too_high])
     tab.show_data(data)
     rows = plan_view.rows(data)
-    assert tab.table.rowCount() == len(rows)
+    keys = [column.key for column in tab.columns]
+    assert tab.table.rowCount() == len(rows) and keys == [column.key for column in plan_view.columns(data)]
     for r, row in enumerate(rows):
-        for column in row.changed:
-            item = tab.table.item(r, plan_view.COLUMNS.index(column))
-            assert item.font().bold() and item.text().endswith(" *"), (r, column, item.text())
-    check = tab.table.item(len(rows) - 1, plan_view.COLUMNS.index("check"))
+        for key in row.changed:
+            item = tab.table.item(r, keys.index(key))
+            assert item.font().bold() and item.text().endswith(" *"), (r, key, item.text())
+    check = tab.table.item(len(rows) - 1, keys.index("check"))
     assert check.text().startswith("1 problem") and check.foreground().color().red() > 100
     assert check.toolTip().startswith("PROBLEM: ")
 

@@ -4,10 +4,16 @@ plain Python: gui/window.py only puts it on screen. (So it can be tested without
 
     watched_files()               main.py and my_setup/*.py: the files the Plan follows
     summary(data, now)            one line: measurements, duration, finish time, instruments, problems
+    columns(data)                 the table's columns for this check
     rows(data)                    the table: one Row per measurement
-    setup_lines(data)             the setup to check before starting: wiring, dividers, the preamp's sensitivity
+    setup_lines(data)             the setup to check before starting (e.g. the MFLI's wiring, the preamp's sensitivity)
     read_result(...)              what a finished check gave: its data, or why it failed
     banner(holder_info, mtimes)   the line shown while a run is going (None: no run)
+
+Nothing here names an instrument. The table's columns are the parts of a description (what a measurement sweeps,
+holds, acquires, what plays during it, where it leaves its controls...), plus a group of columns for each
+instrument whose settings the check gives (engine/check.py: "groups", e.g. the lock-in's), only when the queue uses
+it. So a queue that doesn't use the lock-in shows no lock-in columns, and a new instrument needs nothing new here.
 """
 
 import datetime
@@ -20,15 +26,40 @@ from core.utils import duration_text
 
 SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-COLUMNS = ["#", "measurement", "sweeps", "holds", "acquires", "points", "duration", "frequency", "excitation",
-           "time constant", "filter order", "settling", "pulse", "ends at", "check"]
-HEADERS = {"sweeps": "sweeps\n(outer x inner)", "holds": "holds", "acquires": "acquires\n(at each point)",
-           "frequency": "lock-in\nfrequency", "excitation": "lock-in excitation\n(at the device)",
-           "time constant": "lock-in filter\ntime constant", "filter order": "lock-in filter\norder",
-           "settling": "lock-in settling\nper point"}
-# The lock-in setting behind each lock-in column (a changed one is marked *, as on the confirmation screen)
-SETTING_OF = {"frequency": "frequency", "excitation": "amplitude", "time constant": "time_constant",
-              "filter order": "order", "settling": "settle"}
+
+@dataclass(frozen=True)
+class Column:
+    key: str            # a part of the description (e.g. "sweeps"), or "<instrument group>/<setting>" (e.g. "lock-in/order")
+    header: str
+    tip: str = ""       # under hover on the header
+
+
+# The parts of a description, before and after the instruments' own columns
+BEFORE = [
+    Column("#", "#"),
+    Column("measurement", "measurement", "Its name in the queue. Hover a cell for its full dataset name."),
+    Column("sweeps", "sweeps\n(outer x inner)", "The controls swept, outer axis first, with their range and number of "
+                                                "values."),
+    Column("holds", "holds", "The controls held at one value for the whole measurement (events on a time axis change "
+                             "them)."),
+    Column("acquires", "acquires\n(at each point)", "What is read and saved at each point."),
+    Column("points", "points"),
+    Column("duration", "duration", "Only the predictable waits: lock-in settling, voltage and magnet ramps, pauses, the "
+                                   "AWG, and the minimum stable time at each temperature. NOT the time the fridge takes "
+                                   "to reach each temperature, nor talking to the instruments. Hover a cell for where "
+                                   "the time goes."),
+]
+AFTER = [
+    Column("during", "during\n(e.g. a pulse)", "What plays during this measurement besides the sweep, only during it: so "
+                                               "far an AWG pulse. Hover a cell for all of it (a pulse: its shape step by "
+                                               "step, the line, what the AWG plays)."),
+    Column("ends at", "ends at", "Where the measurement leaves its controls (its end). The gate goes there however it "
+                                 "ends; the field and the fridge only if it completes (after a stop, the magnet holds "
+                                 "where it is and the heater is left as it is). The bias always ends at 0 V with its "
+                                 "output off."),
+    Column("check", "check", "Problems stop the queue from starting; warnings don't. Hover a cell for them; the full "
+                             "check is below."),
+]
 
 
 def watched_files() -> list[str]:
@@ -36,11 +67,30 @@ def watched_files() -> list[str]:
     return [os.path.join(SCRIPTS, "main.py")] + sorted(glob.glob(os.path.join(SCRIPTS, "my_setup", "*.py")))
 
 
+def _instrument_columns(data: dict) -> dict[str, list[Column]]:
+    """{group name: its columns}, for every instrument group any measurement has, in the order they first appear."""
+    found: dict[str, list[Column]] = {}
+    for m in data.get("measurements", []):
+        for group in m.get("groups", []):
+            known = found.setdefault(group["name"], [])
+            for item in group["columns"]:
+                key = f"{group['name']}/{item['key']}"
+                if all(column.key != key for column in known):
+                    known.append(Column(key, item["header"], item.get("header_tip", "")))
+    return found
+
+
+def columns(data: dict) -> list[Column]:
+    """The table's columns: the description's parts, with each instrument's group between the duration and what plays
+    during the measurement."""
+    return BEFORE + [column for group in _instrument_columns(data).values() for column in group] + AFTER
+
+
 @dataclass
 class Row:
-    cells: dict                                   # column -> text
+    cells: dict                                   # column key -> text
     changed: set = field(default_factory=set)     # the columns whose setting changed from the measurement before
-    tips: dict = field(default_factory=dict)      # column -> more, shown under hover
+    tips: dict = field(default_factory=dict)      # column key -> more, shown under hover
     problems: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
 
@@ -54,42 +104,48 @@ def _check_cell(problems: list, warnings: list) -> str:
     return ", ".join(parts) or "OK"
 
 
+def _fill_groups(row: Row, m: dict, groups: dict[str, list[Column]], absent: dict[str, str]) -> None:
+    """The instrument groups' cells of one row: its own settings, or "-" for an instrument it doesn't use."""
+    present = {group["name"]: {item["key"]: item for item in group["columns"]} for group in m.get("groups", [])}
+    for name, group_columns in groups.items():
+        items = present.get(name)
+        for column in group_columns:
+            item = items.get(column.key.split("/", 1)[1]) if items is not None else None
+            if item is None:
+                row.cells[column.key] = "-"
+                row.tips[column.key] = absent.get(name) or f"This measurement doesn't use the {name}."
+                continue
+            row.cells[column.key] = item["text"]
+            if item.get("changed"):
+                row.changed.add(column.key)
+            if item.get("tip"):
+                row.tips[column.key] = item["tip"]
+
+
 def rows(data: dict) -> list[Row]:
+    groups = _instrument_columns(data)
+    absent = {group["name"]: group.get("absent", "") for m in data.get("measurements", [])
+              for group in m.get("groups", [])}
     table = []
     for m in data.get("measurements", []):
-        v, changed = m["lockin"], set(m["changed"])
-        cells = {"#": str(m["number"]), "measurement": m["title"], "sweeps": " x ".join(m["sweeps"]),
-                 "holds": ", ".join(m["holds"]) + (f" (+{len(m['events'])} event{'s' if len(m['events']) != 1 else ''})"
-                                                   if m["events"] else ""),
-                 "acquires": "; ".join(m["acquires"]), "points": str(m["points"]),
-                 "duration": duration_text(m["seconds"]) if m["seconds"] is not None else "not estimated"}
-        if m["uses_lockin"]:
-            dc = v["frequency"] == 0
-            cells.update({"frequency": "DC" if dc else f"{v['frequency']:g} Hz",
-                          "excitation": "-" if dc else f"{v['amplitude'] * 1e6:g} uV",
-                          "time constant": f"{v['time_constant']:g} s", "filter order": str(v["order"]),
-                          "settling": f"{v['settle']:g} tc ({m['settled']})"})
-        else:
-            cells.update({column: "-" for column in SETTING_OF})
-        cells["pulse"] = m["pulse"] or ""
-        cells["ends at"] = m.get("ends") or "-"
-        cells["check"] = _check_cell(m["problems"], m["warnings"])
-        row = Row(cells=cells, problems=list(m["problems"]), warnings=list(m["warnings"]),
-                  changed={column for column, setting in SETTING_OF.items() if setting in changed and m["uses_lockin"]})
+        events = len(m["events"])
+        during = m.get("during", [])
+        row = Row(cells={"#": str(m["number"]), "measurement": m["title"], "sweeps": " x ".join(m["sweeps"]),
+                         "holds": ", ".join(m["holds"]) + (f" (+{events} event{'s' if events != 1 else ''})"
+                                                           if events else ""),
+                         "acquires": "; ".join(m["acquires"]), "points": str(m["points"]),
+                         "duration": duration_text(m["seconds"]) if m["seconds"] is not None else "not estimated",
+                         "during": "; ".join(item["text"] for item in during),
+                         "ends at": m.get("ends") or "-",
+                         "check": _check_cell(m["problems"], m["warnings"])},
+                  problems=list(m["problems"]), warnings=list(m["warnings"]))
+        _fill_groups(row, m, groups, absent)
         row.tips["measurement"] = f"Dataset name: {m['name']}"
         row.tips["sweeps"] = "\n".join(m["sweeps"])
-        if m["events"]:
+        if events:
             row.tips["holds"] = "Events (on the time axis): " + "; ".join(m["events"])
-        if not m["uses_lockin"]:
-            row.tips.update({column: "This measurement doesn't use the lock-in (its settings carry on to the next)"
-                             for column in SETTING_OF})
-        others = sorted(set(m["changed"]) - set(SETTING_OF.values()))
-        if others:
-            row.tips["settling"] = "Also changed: " + ", ".join(f"{name} {v[name]!r}" for name in others)
-        if m["preset"]:
-            row.tips["frequency"] = f"preset {m['preset']}"
-        if m["pulse"]:
-            row.tips["pulse"] = m.get("pulse_detail") or m["pulse"]
+        if during:
+            row.tips["during"] = "\n\n".join(item.get("detail") or item["text"] for item in during)
         if not m.get("ends"):
             row.tips["ends at"] = "end gives nothing: the controls are left as they are"
         if m["seconds_by"]:
@@ -122,27 +178,9 @@ def summary(data: dict, now: datetime.datetime) -> str:
 
 
 def setup_lines(data: dict) -> list[tuple[str, str, bool]]:
-    """The setup to check before starting, as (label, text, whether it is worth a second look): the wiring, the
-    dividers, the current preamp's sensitivity (a wrong one scales the data wrongly), the wiring record."""
-    setup = data.get("setup")
-    if not setup:
-        return []
-    roles = ", ".join(f"{role} = {output}" for role, output in setup["roles"].items())
-    roles += f"   (preset '{setup['preset']}')" if setup["preset"] else "   (written out in my_setup/device.py)"
-    dividers = ", ".join(f"{output} {divider:g}" for output, divider in setup["dividers"].items())
-    readers = setup["reads_sigin"]
-    if readers:
-        which = (f"measurement{'s' if len(readers) != 1 else ''} {', '.join(map(str, readers))} read{'s' if len(readers) == 1 else ''} "
-                 f"the current through it (sigin)")
-        sensitivity = (f"{setup['amp_sensitivity']:g} A/V" if setup["amp_sensitivity"] is not None else "NOT SET")
-        preamp = (f"{sensitivity}   ({which}: it must match the gain set on the preamp, or every current and "
-                  f"dI/dV is scaled wrongly. amp_sensitivity in my_setup/device.py)")
-    else:
-        preamp = "not used: no measurement reads sigin (the lock-in reads its current input, currin)"
-    return [("Wiring", roles, True),
-            ("Dividers", f"{dividers}   (V at the output / V at the device)", True),
-            ("Current preamp", preamp, bool(readers)),
-            ("On this PC", data["wiring_record"], data["wiring_record"].startswith("CHANGED"))]
+    """The setup to check before starting, as (label, text, whether it is worth a second look), for the instruments
+    the queue uses (engine/check.py: "setup"; e.g. the MFLI's wiring, dividers and the preamp's sensitivity)."""
+    return [(line["label"], line["text"], bool(line["important"])) for line in data.get("setup", [])]
 
 
 def read_result(code: int, out_path: str, errors: str, timed_out: bool, timeout_s: float, version: int):

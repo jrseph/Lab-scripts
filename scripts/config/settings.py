@@ -159,6 +159,43 @@ def settled_percent(order: int, settle: float) -> str:
     return reached[-1] if reached else "<50%"
 
 
+# The lock-in settings the panel's Plan tab shows as columns: (name in `lockin`, the column's header, its hover text)
+PANEL_COLUMNS = [
+    ("frequency", "lock-in\nfrequency", "The lock-in's oscillator frequency (DC: the current is measured directly). * "
+                                        "marks a lock-in setting that changed from the measurement before."),
+    ("amplitude", "lock-in excitation\n(at the device)", "The lock-in's AC excitation amplitude (peak), at the device: the "
+                                                        "divider is applied for you."),
+    ("time_constant", "lock-in filter\ntime constant", "The time constant of the lock-in's low-pass filter."),
+    ("order", "lock-in filter\norder", "The order of the lock-in's low-pass filter (1 to 8)."),
+    ("settle", "lock-in settling\nper point", "How long each point waits, in filter time constants, and how far the "
+                                              "filter has settled by then."),
+]
+
+
+def panel_group(s: Settings) -> dict:
+    """One measurement's lock-in settings as the panel's Plan tab shows them: a group of columns (engine/check.py's
+    check_data), each with its text, whether it changed from the measurement before, and more under hover."""
+    v = s.values
+    dc = v["frequency"] == 0
+    texts = {"frequency": "DC" if dc else f"{v['frequency']:g} Hz",
+             "amplitude": "-" if dc else f"{v['amplitude'] * 1e6:g} uV",
+             "time_constant": f"{v['time_constant']:g} s",
+             "order": str(v["order"]),
+             "settle": f"{v['settle']:g} tc ({settled_percent(v['order'], v['settle'])})"}
+    tips = {}
+    if s.preset:
+        tips["frequency"] = f"preset {s.preset}"
+    others = sorted(set(s.changed) - set(texts))
+    if others:
+        tips["settle"] = "Also changed: " + ", ".join(f"{name} {v[name]!r}" for name in others)
+    return {"name": "lock-in",
+            "absent": "This measurement doesn't use the lock-in (its settings carry on to the next).",
+            "values": {name: value.item() if hasattr(value, "item") else value for name, value in v.items()},
+            "columns": [{"key": key, "header": header, "header_tip": header_tip, "text": texts[key],
+                         "changed": key in s.changed, "tip": tips.get(key)}
+                        for key, header, header_tip in PANEL_COLUMNS]}
+
+
 def format_settings(names: list[str], settings: list[Settings], used: Optional[list[bool]] = None) -> str:
     """One row per measurement; * marks a value that changed from the measurement before. used: whether each
     measurement uses the lock-in (one that doesn't is listed as such; its settings still carry forward)."""

@@ -72,7 +72,9 @@ def test_the_text_and_the_data_come_from_the_check_a_real_run_does_first():
     for row, report in zip(data["measurements"], checked.reports):
         assert row["name"] == report.sweep.dataset_name() and row["name"] in text
         assert row["points"] == report.points and abs(row["seconds"] - report.total_seconds) < 1e-9
-        assert row["pulse"] is not None and row["pulse"] in text, "every pulse example's pulse, in both"
+        (pulse,) = row["during"]                                       # every pulse example's pulse, in both
+        assert pulse["text"].startswith("pulse ") and pulse["text"][len("pulse "):] in text, pulse["text"]
+        assert row["groups"][0]["name"] == "lock-in" and row["ends"], "its lock-in settings and where it ends"
     assert abs(data["total_seconds"] - sum(r.total_seconds for r in checked.reports)) < 1e-6
     assert data["instruments"] == ["awg", "mfli"]
 
@@ -101,14 +103,19 @@ def test_a_problem_and_a_setting_that_cant_be_understood():
 
 
 def test_the_wiring_is_compared_with_the_one_confirmed_on_this_pc():
+    def on_this_pc(data):
+        return {line["label"]: line for line in data["setup"]}["On this PC"]
     _, text, data = check()
-    assert data["wiring_record"].startswith("no record of the wiring on this PC yet"), data["wiring_record"]
+    record = on_this_pc(data)
+    assert record["text"].startswith("no record of the wiring on this PC yet") and not record["important"], record
     save_record(resolve_wiring("standard", {"sigout": 1000}), STEPS, confirmed="2026-12-01 10:00")
     _, text, data = check()
-    assert data["wiring_record"] == "matches the wiring confirmed on this PC on 2026-12-01 10:00", data["wiring_record"]
-    assert f"Wiring on this PC: {data['wiring_record']}" in text
+    record = on_this_pc(data)
+    assert record["text"] == "matches the wiring confirmed on this PC on 2026-12-01 10:00", record
+    assert f"Wiring on this PC: {record['text']}" in text
     _, _, data = check(wiring="aux_dc_add", dividers={"sigout": 1000})
-    assert data["wiring_record"].startswith("CHANGED since the wiring confirmed on 2026-12-01 10:00"), data
+    record = on_this_pc(data)
+    assert record["text"].startswith("CHANGED since the wiring confirmed on 2026-12-01 10:00") and record["important"]
 
 
 def a_main_py(execution_block: str, settings_changes: str = "") -> str:

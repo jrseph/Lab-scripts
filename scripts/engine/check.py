@@ -10,6 +10,13 @@ Checking a queue WITHOUT connecting anything: step 1 of  python main.py, and all
 --check needs no database_path, takes no lock (core/run_lock.py: a queue can be checked while another runs), writes
 no log file and connects nothing. Its durations assume the gate and the field start at 0 V and 0 T: a real run
 works them out again from where they are, once connected.
+
+check_data follows the parts of a description, not particular instruments, so the panel shows any kind of
+measurement the same way: for each measurement, what it sweeps, holds, acquires, what plays during it (a pulse),
+where it leaves its controls, its points and duration; then each instrument's settings as a group of columns
+("groups", only for the instruments it uses: so far the lock-in's, config/settings.panel_group); and for the queue,
+the setup to check before starting ("setup", lines for the instruments it uses: so far the MFLI's wiring). A new
+instrument adds its group and its setup lines here; the panel needs nothing new.
 """
 
 import datetime
@@ -17,7 +24,7 @@ import json
 import os
 from dataclasses import dataclass
 
-from config.settings import magnet_settings, resolve_settings, settled_percent
+from config.settings import magnet_settings, panel_group, resolve_settings
 from config.user_config import UserConfig
 from config.wiring import resolve_wiring
 from config.wiring_state import load_record, same_cabling
@@ -28,7 +35,7 @@ from engine.preflight import preflight_queue
 from engine.sweep import SHORT, TIME, UNITS, acquire_in_every
 from pulses.settings import setting_of, unit_of
 
-CHECK_VERSION = 3          # check_data's layout: raised whenever it changes, so a reader can tell
+CHECK_VERSION = 4          # check_data's layout: raised whenever it changes, so a reader can tell
 
 
 @dataclass
@@ -85,11 +92,6 @@ def check_text(checked: Checked, *, unattended: bool, unattended_answers: dict) 
                              extra=[f"  Wiring on this PC: {wiring_record_text(checked.wiring)}"]) + "\n" + START_NOTE
 
 
-def _plain(value):
-    """A value as plain JSON (numpy numbers as Python ones)."""
-    return value.item() if hasattr(value, "item") else value
-
-
 def _axis_text(axis) -> str:
     """What one axis sweeps, e.g. "V_g 0.4 to 0.6 V (101 values)", "t 0 to 600 s, every 2 s"."""
     name = SHORT.get(axis.control, axis.control)
@@ -117,23 +119,62 @@ def _acquires(sweep, lockin: dict) -> list[str]:
     return found
 
 
-def _pulse_detail(pulse) -> str | None:
-    """Everything worked out for a measurement's pulse, in a few lines (its shape step by step, the line, what the AWG
-    plays): AwgPlan.describe(). A swept pulse: what is swept, then the first value's plan."""
-    if pulse is None:
-        return None
+def _pulse_detail(pulse) -> str:
+    """Everything worked out for a pulse, in a few lines (its shape step by step, the line, what the AWG plays):
+    AwgPlan.describe(). A swept pulse: what is swept, then the first value's plan."""
     if hasattr(pulse, "describe"):
         return pulse.describe()
     plans = list(getattr(pulse, "plans", {}).values())
     return f"Swept: {pulse.ranges()}. The first value:\n" + plans[0].describe() if plans else pulse.summary()
 
 
+def _during(report) -> list[dict]:
+    """What plays during the measurement besides the sweep, each as one line ("text") and in full ("detail"). So far
+    its AWG pulse, if it has one."""
+    pulse = report.swept or report.pulse
+    return [] if pulse is None else [{"text": f"pulse {pulse.summary()}", "detail": _pulse_detail(pulse)}]
+
+
+def _groups(sweep, settings) -> list[dict]:
+    """The settings of each instrument this measurement uses, as the Plan tab's columns (one group per instrument; see
+    config/settings.panel_group for the layout). So far the lock-in's, whenever the MFLI is used."""
+    return [panel_group(settings)] if sweep.uses_mfli() else []
+
+
+def _setup(checked: Checked) -> list[dict]:
+    """The setup to check before starting (the Plan tab's Setup box), as lines {"label", "text", "important"}, for the
+    instruments the queue uses. So far the MFLI's: what each of its outputs is, the dividers, the current preamp's
+    sensitivity (a wrong one scales every current wrongly), and the wiring record on this PC."""
+    uses = [report.sweep.uses_mfli() for report in checked.reports]
+    if not any(uses):
+        return []
+    wiring = checked.wiring
+    roles = ", ".join(f"{role} = {getattr(wiring, role).label}" for role in ("V_sd", "V_ac", "V_g")
+                      if getattr(wiring, role) is not None)
+    roles += f"   (preset '{wiring.preset}')" if wiring.preset else "   (written out in my_setup/device.py)"
+    dividers = ", ".join(f"{output} {float(divider):g}" for output, divider in wiring.dividers.items())
+    readers = [number for number, (s, used) in enumerate(zip(checked.settings, uses), start=1)
+               if used and s.values.get("input") == "sigin"]
+    if readers:
+        which = (f"measurement{'s' if len(readers) != 1 else ''} {', '.join(map(str, readers))} "
+                 f"read{'s' if len(readers) == 1 else ''} the current through it (sigin)")
+        sensitivity = f"{wiring.amp_sensitivity:g} A/V" if wiring.amp_sensitivity is not None else "NOT SET"
+        preamp = (f"{sensitivity}   ({which}: it must match the gain set on the preamp, or every current and dI/dV is "
+                  f"scaled wrongly. amp_sensitivity in my_setup/device.py)")
+    else:
+        preamp = "not used: no measurement reads sigin (the lock-in reads its current input, currin)"
+    record = wiring_record_text(wiring)
+    return [{"label": "Wiring", "text": roles, "important": True},
+            {"label": "Dividers", "text": f"{dividers}   (V at the output / V at the device)", "important": True},
+            {"label": "Current preamp", "text": preamp, "important": bool(readers)},
+            {"label": "On this PC", "text": record, "important": record.startswith("CHANGED")}]
+
+
 def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) -> dict:
-    """The check as data (JSON-ready), from the same objects as check_text: what the panel's Plan tab shows."""
+    """The check as data (JSON-ready), from the same objects as check_text: what the panel's Plan tab shows (see the
+    module docstring for its layout)."""
     measurements = []
     for number, (sweep, s, report) in enumerate(zip(checked.queue, checked.settings, checked.reports), start=1):
-        pulse = report.swept or report.pulse
-        values = s.values
         measurements.append({
             "number": number,
             "title": sweep.name,
@@ -141,38 +182,24 @@ def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) 
             "sweeps": [_axis_text(axis) for axis in sweep.axes],                 # outer first
             "holds": [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in sweep.hold.items()],
             "events": [event.describe() for event in sorted(sweep.events, key=lambda e: e.time)],
-            "acquires": _acquires(sweep, values),
+            "acquires": _acquires(sweep, s.values),
+            "during": _during(report),
+            "ends": sweep.end_text(),
             "points": int(report.points),
             "seconds": None if report.total_seconds is None else float(report.total_seconds),
             "seconds_by": {name: float(seconds) for name, seconds in report.seconds.items()},
             "instruments": sorted(report.instruments),
-            "uses_lockin": bool(sweep.uses_mfli()),
-            "lockin": {name: _plain(value) for name, value in values.items()},
-            "changed": sorted(s.changed),
-            "preset": s.preset,
-            "settled": settled_percent(values["order"], values["settle"]),
-            "pulse": pulse.summary() if pulse is not None else None,
-            "pulse_detail": _pulse_detail(pulse),
-            "ends": sweep.end_text(),
+            "groups": _groups(sweep, s),
             "problems": list(report.problems),
             "warnings": list(report.warnings),
         })
     known = [m["seconds"] for m in measurements if m["seconds"] is not None]
-    wiring = checked.wiring
     return {
         "version": CHECK_VERSION,
         "checked_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "ok": checked.ok,
         "error": None,
-        "wiring": wiring.describe(),
-        "wiring_record": wiring_record_text(wiring),
-        "setup": {"roles": {role: getattr(wiring, role).label for role in ("V_sd", "V_ac", "V_g")
-                            if getattr(wiring, role) is not None},
-                  "preset": wiring.preset,
-                  "dividers": {output: float(divider) for output, divider in wiring.dividers.items()},
-                  "amp_sensitivity": wiring.amp_sensitivity,
-                  "reads_sigin": [m["number"] for m in measurements                 # (the preamp's sensitivity
-                                  if m["uses_lockin"] and m["lockin"].get("input") == "sigin"]},  # scales their data)
+        "setup": _setup(checked),
         "unattended": bool(unattended),
         "unattended_answers": dict(unattended_answers or {}),
         "total_seconds": float(sum(known)),
