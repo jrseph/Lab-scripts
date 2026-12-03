@@ -6,7 +6,11 @@ or talks to an instrument (docs/design.md, "How this leads to a GUI").
           one of those files is saved, or any other file the check read (gui/plan_check.files_read: e.g.
           config/wiring_presets.py, a file the queue imports, the wiring record). While a run is going, a banner
           says this is NOT what it is running.
-  Pulses, Run, Log: to come (docs/roadmap.md).
+  Pulses  to come (docs/roadmap.md).
+  Run     what a run is doing, from the status it publishes (core/status.py) and the run lock (gui/run_view.py says
+          which run, and what to say: running, another program using the instruments, ended WITHOUT finishing,
+          ended). Real and simulated runs; read only (the console starts, answers and stops a run).
+  Log     that run's log file, as the console shows it (or everything in it).
 
 Each check runs in a process of its own (gui/plan_check.py: main.py is only read, never run), so the window never
 waits for it, and a mistake in the files can't take the window down: it shows the error, with its file and line.
@@ -21,7 +25,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 
 from core import run_lock
 from engine.check import CHECK_VERSION
-from gui import plan_view
+from gui import plan_view, run_view
 
 POLL_FILES_MS = 1000           # how often the files are looked at for a new save
 POLL_RUN_MS = 2000             # how often the run lock is looked at (core/run_lock.holder())
@@ -52,11 +56,10 @@ HEADER_TIPS = {
 PLACEHOLDERS = {
     "Pulses": "Each pulse as the gate sees it, redrawn whenever you save: to come.\n\n"
               "Until then:  python preview_pulse.py <name>",
-    "Run": "What a running queue is doing (each measurement's state, progress, every control's last value): to come.\n\n"
-           "Until then: the console where python main.py runs.",
-    "Log": "The running queue's log: to come.\n\n"
-           "Until then: the console, and the log file next to the database (<database name>_logs).",
 }
+POLL_STATUS_MS = 500           # how often the run's status (core/status.py) is looked at
+SITUATION_COLOURS = {"running": "#e3f1e3", "other program": "#fff3c4", "ended abnormally": "#f8d7d7",
+                     "version": "#f8d7d7"}
 
 
 class PlanTab(QtWidgets.QWidget):
@@ -272,19 +275,181 @@ class PlanTab(QtWidgets.QWidget):
         self.details.setPlainText(data.get("text", ""))
 
 
+def _table(columns: list[str]) -> QtWidgets.QTableWidget:
+    table = QtWidgets.QTableWidget(0, len(columns))
+    table.setHorizontalHeaderLabels(columns)
+    table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+    table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+    table.verticalHeader().hide()
+    table.horizontalHeader().setStretchLastSection(True)
+    return table
+
+
+def _fill(table: QtWidgets.QTableWidget, columns: list[str], rows: list[dict]) -> None:
+    """Fill the table; its columns are sized to the contents only the first time it has any (after that, they keep
+    the widths they have, e.g. as the user set them)."""
+    first = table.rowCount() == 0
+    table.setRowCount(len(rows))
+    for r, row in enumerate(rows):
+        for c, column in enumerate(columns):
+            text, tip = row.get(column, ""), row.get("tip", "")
+            item = table.item(r, c)
+            if item is None:
+                item = QtWidgets.QTableWidgetItem(text)
+                table.setItem(r, c, item)
+            elif item.text() != text:          # (changed in place: nothing is rebuilt under the mouse)
+                item.setText(text)
+            if item.toolTip() != tip:
+                item.setToolTip(tip)
+    if first and rows:
+        table.resizeColumnsToContents()
+
+
+class RunTab(QtWidgets.QWidget):
+    """What a run is doing (gui/run_view.py says which run, and what to say about it). Read only: the console is
+    where a run is started, answered and stopped."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        larger = self.font()
+        larger.setPointSizeF(larger.pointSizeF() + 1)
+        self.title = QtWidgets.QLabel("Looking for a run...", wordWrap=True)
+        self.title.setFont(larger)
+        self.title.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.detail = QtWidgets.QLabel(wordWrap=True)
+        self.detail.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.now = QtWidgets.QLabel(wordWrap=True)
+        self.now.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.question = QtWidgets.QLabel(wordWrap=True)
+        self.question.setStyleSheet(BANNER_STYLE)
+        self.question.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.question.hide()
+        self.queue = _table(run_view.QUEUE_COLUMNS)
+        self.values = _table(run_view.VALUE_COLUMNS)
+        self.shown = None                  # what the tables show now (show_situation)
+        split = QtWidgets.QSplitter(QtCore.Qt.Vertical)
+        for label, table in (("The queue:", self.queue),
+                             ("The values last SAVED at a point (set, then read), with when: not what an output does "
+                              "between points, e.g. during a ramp:", self.values)):
+            box = QtWidgets.QWidget()
+            box_layout = QtWidgets.QVBoxLayout(box)
+            box_layout.setContentsMargins(0, 0, 0, 0)
+            box_layout.addWidget(QtWidgets.QLabel(label))
+            box_layout.addWidget(table)
+            split.addWidget(box)
+        layout = QtWidgets.QVBoxLayout(self)
+        for widget in (self.title, self.detail, self.now, self.question):
+            layout.addWidget(widget)
+        layout.addWidget(split, stretch=1)
+
+    def show_situation(self, situation, now_unix: float) -> None:
+        colour = SITUATION_COLOURS.get(situation.kind)
+        self.title.setStyleSheet(f"background: {colour}; padding: 4px;" if colour else "padding: 4px;")
+        self.title.setText(("SIMULATED. " if situation.simulated else "") + situation.title)
+        status = situation.status or {}
+        detail = situation.detail
+        if situation.kind == "running" and status.get("stage") != "running":
+            detail = f"Stage: {status.get('stage')}." + (" " + detail if detail else "")
+        self.detail.setText(detail)
+        self.detail.setVisible(bool(detail))
+        now = status.get("now")
+        self.now.setText(f"Last message ({now['at']}): {now['text']}" if now else "")
+        self.now.setVisible(bool(now))
+        asked = status.get("question") if situation.kind == "running" else None
+        if asked:
+            message = "\n".join(line for line in (asked.get("message") or "").splitlines() if line.strip())
+            if len(message) > 600:
+                message = "..." + message[-600:]
+            self.question.setText(f"Waiting for an answer IN THE CONSOLE (since {asked['since']}): "
+                                  f"{asked['prompt'].strip()}\n{message}")
+        self.question.setVisible(bool(asked))
+        queue = run_view.queue_rows(status) if status else []
+        values = run_view.value_rows(status, now_unix) if status else []
+        shown = (queue, [{k: v for k, v in row.items() if k != "age"} for row in values])
+        if shown != self.shown:            # rebuilt only when something changed (a tooltip being read stays put)
+            self.shown = shown
+            _fill(self.queue, run_view.QUEUE_COLUMNS, queue)
+            _fill(self.values, run_view.VALUE_COLUMNS, values)
+        else:                              # otherwise only the ages move on
+            age = run_view.VALUE_COLUMNS.index("age")
+            for r, row in enumerate(values):
+                item = self.values.item(r, age)
+                if item is not None and item.text() != row["age"]:
+                    item.setText(row["age"])
+
+
+class LogTab(QtWidgets.QWidget):
+    """The run's log, as the console shows it (or everything in the file, with "Full detail")."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.path = None
+        self.reader = run_view.LogReader(None)
+        self.where = QtWidgets.QLabel("No log yet.", wordWrap=True)
+        self.where.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.full = QtWidgets.QCheckBox("Full detail (everything in the log file: every step, the libraries' messages)")
+        self.full.toggled.connect(lambda _: self.follow(self.path, restart=True))
+        self.text = QtWidgets.QPlainTextEdit(readOnly=True)
+        self.text.setFont(QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont))
+        self.text.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)
+        self.text.setMaximumBlockCount(20000)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(self.where)
+        layout.addWidget(self.full)
+        layout.addWidget(self.text, stretch=1)
+
+    def follow(self, path, restart: bool = False) -> None:
+        """Show the log at `path` (a new path or restart: from its start), then what is new in it."""
+        if path != self.path or restart:
+            self.path = path
+            self.reader = run_view.LogReader(path, full=self.full.isChecked())
+            self.text.clear()
+            self.where.setText(f"The log file: {path}" if path else "No log yet.")
+        lines = self.reader.read_new()
+        if lines:
+            bar = self.text.verticalScrollBar()
+            at_end = bar.value() >= bar.maximum() - 2
+            self.text.appendPlainText("\n".join(lines))
+            if at_end:
+                bar.setValue(bar.maximum())
+
+
 class MainWindow(QtWidgets.QMainWindow):
-    def __init__(self, poll: bool = True):
+    def __init__(self, poll: bool = True, sources=None):
         super().__init__()
         self.setWindowTitle("Lab panel")
         self.resize(1200, 750)
+        self.sources = sources            # (label, folder) to look for runs in; None: run_view.sources()
         self.tabs = QtWidgets.QTabWidget()
         self.plan = PlanTab(poll=poll)
+        self.run = RunTab()
+        self.log = LogTab()
         self.tabs.addTab(self.plan, "Plan")
         for name, text in PLACEHOLDERS.items():
             label = QtWidgets.QLabel(text, alignment=QtCore.Qt.AlignCenter)
             label.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
             self.tabs.addTab(label, name)
+        self.tabs.addTab(self.run, "Run")
+        self.tabs.addTab(self.log, "Log")
         self.setCentralWidget(self.tabs)
+        self.situation = None
+        if poll:
+            QtCore.QTimer(self, interval=POLL_STATUS_MS, timeout=self.poll_status).start()
+            self.poll_status()
+
+    def poll_status(self) -> None:
+        """Look at each source's run lock and status, and show what is going on (gui/run_view.py)."""
+        found = []
+        for label, folder in (self.sources if self.sources is not None else run_view.sources()):
+            try:
+                holder = run_lock.holder(folder)
+            except OSError:
+                return                    # (busy for an instant: look again next time, keeping what is shown)
+            found.append((label, holder, run_view.read_status(folder)))
+        now = datetime.datetime.now().timestamp()
+        self.situation = run_view.look(found, now)
+        self.run.show_situation(self.situation, now)
+        self.log.follow((self.situation.status or {}).get("log_file"))
 
 
 def main() -> int:

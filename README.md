@@ -50,7 +50,7 @@ The details of each module are in its docstring (the text at the top of each `.p
 ```
 scripts/
     main.py               what to measure: the queue (run this file)
-    panel.py              the control panel (a window: the queue checked on every save)
+    panel.py              the control panel (a window: the queue checked on every save, what a run is doing, its log)
     my_setup/             your settings: device.py (data, sample, wiring, limits, magnet, fridge),
                           lockin.py, pulses.py
     make_safe.py          every output safely to 0 V / off, e.g. before re-cabling

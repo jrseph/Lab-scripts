@@ -38,8 +38,8 @@ class RunInProgress(RuntimeError):
     """Another program is using the instruments."""
 
 
-def lock_path() -> str:
-    return os.path.join(state_folder(), LOCK_FILE)
+def lock_path(folder: Optional[str] = None) -> str:
+    return os.path.join(folder or state_folder(), LOCK_FILE)
 
 
 def _try_lock(fd: int) -> bool:
@@ -134,11 +134,13 @@ def held(program: str, operator: str = ""):
             os.close(fd)
 
 
-def holder() -> Optional[dict]:
-    """Who holds the lock now (what its file says), or None if nobody does. Changes nothing."""
-    if not os.path.exists(lock_path()):
+def holder(folder: Optional[str] = None) -> Optional[dict]:
+    """Who holds the lock now (what its file says), or None if nobody does. Changes nothing. folder: another state
+    folder's lock (e.g. the simulated lab's), instead of this PC's."""
+    path = lock_path(folder)
+    if not os.path.exists(path):
         return None
-    fd = os.open(lock_path(), os.O_RDWR | getattr(os, "O_BINARY", 0))
+    fd = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
     try:
         if _try_lock(fd):
             _unlock(fd)

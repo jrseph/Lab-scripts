@@ -14,7 +14,8 @@ features in more detail; this page only lists them.
   a REAL run** (you'd see READY TO START: type q). (A main.py copied between 2026-12-02's commits refuses instead.)
   The panel's check is safe either way: it only reads main.py's settings (`gui/plan_check.py`).
   **Also until then, the run lock doesn't protect anything on the lab PC:** its old main.py doesn't take the lock,
-  so make_safe.py is NOT refused during a queue started there, and the panel's banner doesn't show that run.
+  so make_safe.py is NOT refused during a queue started there, and the panel's banner doesn't show that run. Nor
+  does it publish its status, so the panel's Run and Log tabs stay empty for it.
 
 - **Setting the mixing chamber with new values** (round 3, T1, T3, T4, T4b): the setpoint read-back was made
   patient after round 3. A long queue with `T_mc` as the outer axis (as run on 2026-12-01) also covers T4b.
@@ -88,16 +89,17 @@ features in more detail; this page only lists them.
      (confirmation table, warnings, durations and finish time, the wiring and whether it matches the last
      confirmed, a timeline of every control through the queue) and each pulse as the gate sees it. While a run is
      going, a banner: this is NOT what it is running (see Run), and whether the files changed since it started.
-  4. **The Run and Log tabs** (read-only): the engine publishes its status (each measurement's state with the error
+  4. ~~The Run and Log tabs~~ (done 2026-12-02: core/status.py publishes, gui/run_view.py shows; the values are the
+     last SAVED, with when). Was: (read-only) the engine publishes its status (each measurement's state with the error
      if it stopped, progress, every control's last set and read value with its age, a pending question, the log),
      at most twice a second, never waiting for the panel. Console still the master.
   5. **The panel's controls:** stop, stop after this measurement, make safe (no run going), answering questions;
      each logged. Later: starting a run from the panel; notes appended to finished runs.
   - Designed for from the start, built later: a **Live** tab (fast views of unsaved data: video-mode scans while
     tuning, time-resolved current, VNA traces; plottr can't refresh fast enough); controls published as a generic
-    list (role, instrument, output, value, time), so a second MFLI, a VNA or Keithleys need no panel code; the
-    last status also written to a file (after a crash, the panel shows the last known state); a version number in
-    the status (panel and run from different code); adding measurements to a running queue (each checked first).
+    list (role, instrument, output, value, time), so a second MFLI, a VNA or Keithleys need no panel code;
+    ~~the last status kept in a file~~ (done: after a crash the Run tab shows the last known state); ~~a version
+    number in the status~~ (done); adding measurements to a running queue (each checked first).
   - Low priority: setting a control by hand through the code's ramps and limits (`python set.py V_g 0.3`); people
     will tune with LabOne anyway.
   - Alongside: **array acquisitions** (a whole trace per point, with QCoDeS's `ParameterWithSetpoints`), for
