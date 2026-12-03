@@ -19,7 +19,7 @@ Checked:
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, NoSleep, keyboard, no_waiting, refused, run_tests, saved_data, temporary_experiment
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
 from qcodes.instrument import ChannelList, Instrument, InstrumentChannel  # noqa: E402
 import zhinst.core.errors as zi_errors  # noqa: E402
@@ -237,7 +237,7 @@ QUEUE = [Sweep(name=f"iv_{n}", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3
 
 def run(network, unattended=True, can_reconnect=True, prepare=None):
     settings = resolve_settings([s.lockin for s in QUEUE], lockin={**SETUP, **LOCKIN}, lockin_presets={})
-    station = qc.Station()
+    station = Station()
     station.mfli = connected_mfli(settings[0].config, network)
     if prepare:
         prepare(station.mfli)

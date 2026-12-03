@@ -25,7 +25,7 @@ import numpy as np
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, refused, run_tests, saved_data, temporary_experiment
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
 
 from config.wiring import resolve_wiring  # noqa: E402
@@ -65,7 +65,7 @@ class FakeFridge:
 def simulate(sweep, fridge=None, mfli=True, prepare=None, config=None):
     """Run a sweep on simulated instruments. Returns (outcome, engine's waits in s, dataset or None, the MFLI)."""
     cfg = config or fixed_config()
-    station = qc.Station()
+    station = Station()
     lockin = FakeMFLI(cfg.mfli)
     if mfli:
         station.mfli = lockin
@@ -332,7 +332,7 @@ def test_the_fridge_for_a_run():
     none_yet.close()
     assert none_yet.reader.stopped and none_yet.proteox.closed
     with keyboard():
-        assert connect_fridge(qc.Station()) is None, "no 'proteox' in the station's config: not connected, no error"
+        assert connect_fridge(Station()) is None, "no 'proteox' in the station's config: not connected, no error"
 
 
 def test_the_background_reader_gives_fresh_readings_with_their_time():

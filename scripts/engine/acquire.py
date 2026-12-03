@@ -38,7 +38,7 @@ import math
 from typing import Annotated, ClassVar, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from qcodes import Parameter
+from qcodes.parameters import Parameter
 
 from instruments.proteox import READINGS
 from measurements.instrument_helpers.mfli import MFLIReadout

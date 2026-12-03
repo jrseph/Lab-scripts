@@ -22,7 +22,7 @@ import signal
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, STEPS, keyboard, no_waiting, run_tests, saved_data, temporary_experiment
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
 
 from config.settings import magnet_settings, resolve_settings  # noqa: E402
@@ -83,7 +83,7 @@ def run(queue=QUEUE, prepare=None, unattended=False, answers=None, magnet=None):
     """Run a queue on a simulated MFLI (and magnet). Returns (outcome, results, the MFLI, what each set-up saw);
     results is None if the queue raised (the summary was still shown)."""
     settings = resolve_settings([s.lockin for s in queue], lockin={**SETUP, **LOCKIN}, lockin_presets=PRESETS)
-    station = qc.Station()
+    station = Station()
     station.mfli = FakeMFLI(settings[0].config)
     station.mips = FakeMiPS(FakeGRPZ(**(magnet or {})))
     if prepare:
@@ -221,7 +221,7 @@ def test_a_measurement_without_the_lock_in_gets_no_settings_and_leaves_the_outpu
             return {"fridge_T_mc_start": 0.0125}
     heating = Sweep(name="heating", axes=[Axis(control="time", every=1.0, duration=5)], acquire=[Temperature("T_mc")])
     settings = resolve_settings([None, None], lockin={**SETUP, **LOCKIN}, lockin_presets=PRESETS)
-    station = qc.Station()
+    station = Station()
     station.mfli = FakeMFLI(settings[0].config)
     station.mfli.auxouts[0]._offset = 0.4
     commands_when_applied = []         # how many MFLI commands had been sent when settings were applied

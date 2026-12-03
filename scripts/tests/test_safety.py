@@ -19,7 +19,7 @@ import signal
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import STEPS, LIMITS, fixed_config, no_waiting, run_tests, temporary_experiment
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 import qcodes.dataset.measurements as qc_measurements  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
 
@@ -45,7 +45,7 @@ def ctrl_c():
 def iv_sweep(prepare=None):
     """An IV sweep through the engine. Returns (outcome, simulated MFLI, the dataset or None)."""
     cfg = fixed_config()
-    station = qc.Station()
+    station = Station()
     station.mfli = FakeMFLI(cfg.mfli)
     if prepare:
         prepare(station.mfli)

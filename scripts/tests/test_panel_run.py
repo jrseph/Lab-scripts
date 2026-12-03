@@ -190,7 +190,7 @@ def test_the_window_shows_a_live_run_then_the_same_run_ended():
             status.plan({"measurements": [{"number": 1, "title": "IV", "name": "IV | V_g = 0.5 V", "points": 10,
                                            "seconds": 10.0}]})
             status.measurement(1, "running")
-            from qcodes import Parameter
+            from qcodes.parameters import Parameter
             status.saved("point", [(Parameter("V_sd", unit="V"), 1e-3)], [(Parameter("I", unit="A"), 1e-9)])
             publisher.write()
             window.poll_status()

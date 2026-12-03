@@ -111,7 +111,7 @@ def test_an_error_that_stops_the_run_is_logged():
 
 
 def test_a_measurement_on_the_console():
-    import qcodes as qc
+    from qcodes.station import Station
     from qcodes.dataset import initialise_or_create_database_at, load_or_create_experiment
     from config.wiring import resolve_wiring
     from core.utils import lin
@@ -126,7 +126,7 @@ def test_a_measurement_on_the_console():
     initialise_or_create_database_at(db)
     exp = load_or_create_experiment("logs", sample_name="simulated")
     cfg = fixed_config()
-    station = qc.Station()
+    station = Station()
     station.mfli = FakeMFLI(cfg.mfli)
     run_sweep(station, exp, Sweep(name="IV_sweep", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 5))],
                                   hold={"V_g": 0.5}, end={"V_g": 0.0}),

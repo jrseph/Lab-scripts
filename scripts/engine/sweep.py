@@ -156,7 +156,7 @@ from typing import Optional
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from qcodes import Parameter
+from qcodes.parameters import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 

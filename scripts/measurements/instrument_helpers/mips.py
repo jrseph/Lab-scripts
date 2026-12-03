@@ -9,7 +9,7 @@ by a QCoDeS validator, rather than by the driver's set_new_field_limits().
 import time
 import logging
 
-from qcodes import Parameter
+from qcodes.parameters import Parameter
 from qcodes.validators import Numbers
 
 from config.mips_config import MiPSConfig

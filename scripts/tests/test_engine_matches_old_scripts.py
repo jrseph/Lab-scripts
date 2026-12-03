@@ -37,7 +37,7 @@ sys.path.insert(0, os.path.dirname(HERE))   # the scripts folder
 sys.path.insert(0, HERE)                    # the simulated instruments
 logging.basicConfig(level=logging.CRITICAL)
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 from qcodes.dataset import initialise_or_create_database_at, load_or_create_experiment, load_by_id  # noqa: E402
 
 from config.wiring import resolve_wiring  # noqa: E402
@@ -92,7 +92,7 @@ def observe(call, wiring=W_STD, freq=79.0, prepare=None, inputs=(), magnet=None)
     """Run `call(station, config)` on fresh simulated instruments and return everything observable."""
     cfg = fixed_config(freq)
     clock.t = 0.0
-    station = qc.Station()
+    station = Station()
     station.mfli = simulated_mfli(cfg, wiring)
     station.mips = FakeMiPS(FakeGRPZ(**(magnet or {})))
     if prepare:

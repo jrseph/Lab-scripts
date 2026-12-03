@@ -2,7 +2,7 @@ import time
 import logging
 import numpy as np
 
-from qcodes import Parameter
+from qcodes.parameters import Parameter
 from qcodes.validators import Numbers
 
 from config.mfli_config import MFLIConfig

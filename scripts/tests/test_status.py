@@ -26,7 +26,7 @@ import numpy as np
 import helpers  # noqa: F401  (sets up the import path, and a state folder of the tests' own)
 from helpers import refused, run_tests
 
-from qcodes import Parameter  # noqa: E402
+from qcodes.parameters import Parameter  # noqa: E402
 
 import main  # noqa: E402
 from core import ask, status  # noqa: E402

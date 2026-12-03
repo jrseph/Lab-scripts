@@ -17,7 +17,7 @@ import numpy as np
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, run_tests, saved_data, temporary_experiment
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 
 from config.wiring import resolve_wiring  # noqa: E402
 from core.utils import lin  # noqa: E402
@@ -69,7 +69,7 @@ def simulate(sweep, wiring_name="standard", freq=79.0, config=None):
     Each magnet ramp is also put in the MFLI's events, as ("mips: ramp", target), so the order can be checked."""
     wiring, routing = WIRINGS[wiring_name]
     cfg = config or fixed_config(freq)
-    station = qc.Station()
+    station = Station()
     station.mfli = FakeMFLI(cfg.mfli, **routing)
     station.mfli.sigouts[0]._add = wiring.V_sd.kind == "aux_add"
     station.mips = FakeMiPS(FakeGRPZ())

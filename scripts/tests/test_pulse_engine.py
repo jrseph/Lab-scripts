@@ -26,7 +26,7 @@ import numpy as np
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, fixed_config, keyboard, no_waiting, run_tests, saved_data, temporary_experiment
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
 
 from config.wiring import resolve_wiring  # noqa: E402
@@ -84,7 +84,7 @@ def run(sweep, awg=None, interrupt_at=None, connect_awg=True):
     mfli = FakeMFLI(cfg.mfli)
     awg = awg or FakeAWG()
     awg.events = mfli.events
-    station = qc.Station()
+    station = Station()
     station.mfli = mfli
     if connect_awg:
         station.awg = awg
@@ -209,7 +209,7 @@ def test_an_awg_output_on_is_caught_before_the_queue_starts():
     lines = {1: {"gate": "V_g", "tee_tau": 1.1e-3}, 3: {"tee_tau": None}}       # channel 3: not to a gate
     awg = FakeAWG()
     awg.submodules["ch1"].on = awg.submodules["ch3"].on = 1
-    station = qc.Station()                                       # the queue doesn't use the AWG: connected to check
+    station = Station()                                          # the queue doesn't use the AWG: connected to check
     with keyboard("q") as (prompts, printed):
         refused(lambda: check_awg_at_start(station, lines, connect=lambda: awg), "AWG output was on", UserAbort)
     assert any("AWG output ON on channel 1 (V_g)" in line for line in printed) and awg.submodules["ch1"].on == 1
@@ -225,10 +225,10 @@ def test_an_awg_output_on_is_caught_before_the_queue_starts():
     def unreachable():
         raise TimeoutError("VISA timeout")
     with keyboard() as (prompts, printed):
-        check_awg_at_start(qc.Station(), lines, connect=unreachable)
+        check_awg_at_start(Station(), lines, connect=unreachable)
     assert not prompts and not [line for line in printed if line.strip()], "unreachable: taken to be off, silently"
     asked = []
-    check_awg_at_start(qc.Station(), {}, connect=lambda: asked.append(1))
+    check_awg_at_start(Station(), {}, connect=lambda: asked.append(1))
     assert not asked, "no AWG line to a gate: not even connected"
 
 

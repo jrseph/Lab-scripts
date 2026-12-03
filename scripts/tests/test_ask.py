@@ -19,7 +19,7 @@ import re
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, SCRIPTS, STEPS, fixed_config, keyboard, no_waiting, refused, run_tests, temporary_experiment
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 
 from config.wiring import resolve_wiring  # noqa: E402
 import config.wiring_state as ws  # noqa: E402
@@ -41,7 +41,7 @@ GATE_TRACE = Sweep(name="gt", axes=[Axis(control="V_g", values=[1.0, 2.0])], hol
 def gate_trace(gate_at=7.5, bias_on_at=None):
     """A gate trace with the gate starting OUTSIDE its limits (-6, 6). Returns (outcome, mfli)."""
     cfg = fixed_config()
-    station = qc.Station()
+    station = Station()
     station.mfli = FakeMFLI(cfg.mfli)
     station.mfli.auxouts[0]._offset = gate_at
     if bias_on_at is not None:

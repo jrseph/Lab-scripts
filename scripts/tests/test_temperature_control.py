@@ -31,7 +31,7 @@ import numpy as np
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, refused, run_tests, saved_data, temporary_experiment
 
-import qcodes as qc  # noqa: E402
+from qcodes.station import Station  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
 
 from config.wiring import resolve_wiring  # noqa: E402
@@ -102,7 +102,7 @@ def simulate(sweep, fridge=None, settle=QUICK, limits=FRIDGE_LIMITS, answers=(),
     answers: typed at the keyboard; unattended: a dict of answers set in advance (then nobody is at the keyboard).
     A simulated iPS too (its ramps on their own clock); fridge.grpz is set to it."""
     cfg = fixed_config()
-    station = qc.Station()
+    station = Station()
     station.mfli = lockin = FakeMFLI(cfg.mfli)
     station.mips = FakeMiPS(FakeGRPZ())
     if fridge is not None:
