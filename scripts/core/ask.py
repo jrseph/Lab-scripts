@@ -43,6 +43,7 @@ THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is t
 
 import builtins
 import logging
+import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Optional
@@ -101,6 +102,17 @@ def _input_is_pythons_own() -> bool:
     return isinstance(builtins.input, type(len)) and getattr(builtins.input, "__module__", None) == "builtins"
 
 
+PLAIN_INPUT = "LAB_SCRIPTS_PLAIN_INPUT"
+
+
+def plain_input_asked() -> bool:
+    """The way back to plain typing, if reading key by key ever misbehaves in a terminal: in that console,
+        set LAB_SCRIPTS_PLAIN_INPUT=1          (then python main.py as usual)
+    and every question is typed with input(), as before 2026-12-03 (the panel can then only show them; type-ahead
+    is no longer thrown away). Anything but empty or 0 counts."""
+    return os.environ.get(PLAIN_INPUT, "").strip() not in ("", "0")
+
+
 # Answered only in the console, even during a run (starting a queue from the panel is a later step)
 CONSOLE_ONLY = ("start_queue",)
 
@@ -113,12 +125,13 @@ class ConsoleAsker(Asker):
     (core/keyboard.py) instead of input(): keys pressed before the question appeared are thrown away, so type-ahead
     never answers it; and the panel can answer it too (not the CONSOLE_ONLY ones), whichever comes first. A panel
     answer is checked by the run (core/status.py: still this question, one of its options), printed here, and logged.
-    Anywhere else (not a run, Spyder's console, a pipe, the tests' own input()): input(), as always.
+    Anywhere else (not a run, Spyder's console, a pipe, the tests' own input()), or with LAB_SCRIPTS_PLAIN_INPUT=1
+    set in that console (plain_input_asked): input(), as always.
     """
     keys = None              # (the tests: a stand-in keyboard for core/keyboard.read_line)
 
     def _reads_keys(self) -> bool:
-        return (status.publishing_now() and _input_is_pythons_own()
+        return (status.publishing_now() and _input_is_pythons_own() and not plain_input_asked()
                 and (self.keys is not None or keyboard.is_console()))
 
     def answer(self, question: Question) -> str:

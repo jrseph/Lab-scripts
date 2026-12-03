@@ -98,9 +98,12 @@ features in more detail; this page only lists them.
      make_safe.py --keep-open in a console of its own, only when the real instruments are free); ~~answering
      questions from the panel~~ (done 2026-12-03: read key by key in a real console, core/keyboard.py; type-ahead
      thrown away; the confirmation screen console-only). Lab check: answering, Backspace and Ctrl+C at a question
-     in the Anaconda Prompt, VS Code's terminal and Windows Terminal. Next: starting a run from the panel (opening
+     in the Anaconda Prompt, VS Code's terminal and Windows Terminal (if it misbehaves: `set
+     LAB_SCRIPTS_PLAIN_INPUT=1` brings back plain typing; safety.md). Next: starting a run from the panel (opening
      python main.py in a console of its own, then answering its confirmation screen from the panel too); notes
      appended to finished runs.
+  - Once the viewer/controller panel is finished: **a checklist to work through using it**, like the lab test
+    plans (lab_test_plan_round3.md), on the laptop (simulated) and then in the lab.
   - Designed for from the start, built later: a **Live** tab (fast views of unsaved data: video-mode scans while
     tuning, time-resolved current, VNA traces; plottr can't refresh fast enough); controls published as a generic
     list (role, instrument, output, value, time), so a second MFLI, a VNA or Keithleys need no panel code;
@@ -124,6 +127,10 @@ features in more detail; this page only lists them.
   replace them with a project class in `instruments/`, as was done for the AWG, so a new environment works as
   installed.
 - **decs_visa's command list edit** (lab_pc_environment.md, step 5): undo it if DECS is updated to 1.7 or later.
+- **plottr in qcodes-2026:** plottr 0.15 passes `read_only` to QCoDeS's `load_by_id` on Python 3.11 or newer, which
+  qcodes 0.52 refuses, so its plot windows fail in qcodes-2026 (Python 3.12); the old qcodes-plottr-env (Python 3.10)
+  works, and is what plottr is run from. Being sorted out together with viewing .db files in qcodes++'s offline
+  plotter (2026-12-03).
 - **The Python version in the notes:** requirements.txt and lab_pc_environment.md say the laptop's environment is
   Python 3.10, but qcodes-2026 there is 3.12 (within the 3.10 to 3.12 they allow; the panel's Stop was checked on
   3.12). Correct the note, and check `python --version` on the lab PC.

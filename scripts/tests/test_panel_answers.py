@@ -187,6 +187,19 @@ def test_typed_as_always_when_not_a_run_or_input_is_replaced():
     assert typed == ["P1: ", "P2: "]
 
 
+def test_the_way_back_to_plain_typing():
+    """LAB_SCRIPTS_PLAIN_INPUT=1 (in the run's console): questions typed with input(), as before."""
+    asker = ConsoleAsker()
+    with a_run(Keys()):
+        try:
+            for value, reads_keys in (("", True), ("0", True), ("1", False), ("yes", False)):
+                os.environ[ask.PLAIN_INPUT] = value
+                assert asker._reads_keys() is reads_keys, (value, reads_keys)
+        finally:
+            os.environ.pop(ask.PLAIN_INPUT, None)
+        assert asker._reads_keys()
+
+
 def test_ctrl_c_at_a_question_and_stop_now_during_one():
     def ctrl_c(signum, frame):
         raise KeyboardInterrupt

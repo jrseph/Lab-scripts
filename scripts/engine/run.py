@@ -140,6 +140,9 @@ def _run(*, lab, lock, database_path, show_debug, keep_logs_days, experiment_nam
         logging.info(lab.describe())
     if lock.unfinished:
         logging.warning(lock.unfinished)
+    if ask.plain_input_asked():
+        logging.info(f"{ask.PLAIN_INPUT} is set: questions are typed as before (the panel can show them, not answer "
+                     f"them).")
     if not queue:
         logging.info("The queue is empty: add measurements to `queue` in main.py.")
         status.outcome("the queue is empty: nothing was run")

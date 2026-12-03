@@ -144,8 +144,8 @@ def why_no_answer(situation: Situation) -> Optional[str]:
     if question.get("id") == "start_queue":
         return "The confirmation screen: press Enter (or type q) in the run's console."
     if not question.get("answerable_from_panel"):
-        return ("Answer it in the run's console (it can only take answers from the panel when it runs in a real "
-                "Windows console, e.g. the Anaconda Prompt or VS Code's terminal).")
+        return ("Answer it in the run's console (it takes answers from the panel only when it runs in a real Windows "
+                "console, e.g. the Anaconda Prompt or VS Code's terminal, without LAB_SCRIPTS_PLAIN_INPUT set).")
     return None
 
 

@@ -85,6 +85,9 @@ of its options; it prints "Answered from the panel: r" in the console and logs i
 appeared are thrown away, so type-ahead never answers a safety question. The confirmation screen (Enter to start)
 is answered in the console only. Anywhere else (Spyder's console, a pipe), questions are typed as always, and the
 panel says to answer them in the console. With a question read key by key, Stop now works during it too.
+**The way back to plain typing**, if reading key by key ever misbehaves in a terminal: in that console,
+`set LAB_SCRIPTS_PLAIN_INPUT=1`, then `python main.py` as usual. Every question is then typed as before (the panel
+shows them but can't answer them, and type-ahead is no longer thrown away); the log says so at the start.
 
 **Stop after this measurement** (the panel's button, or `python stop_after.py` from another console; `--cancel` to
 go on after all) lets the running measurement finish normally, then skips the rest. Every request is logged by the
