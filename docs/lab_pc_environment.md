@@ -43,7 +43,7 @@ pip install -r requirements.txt
 
 Then, still on that PC:
 
-1. **The iPS driver** (next section): make the three edits in the new environment's copy.
+1. **The iPS driver** (next section): make edits 2 and 3 in the new environment's copy.
 2. **The tests**, from the `scripts` folder: `python tests/run_all.py`. All must pass.
 
 ## Copying it to the lab PC (offline)
@@ -65,28 +65,34 @@ On the lab PC:
 
 The edits to the iPS driver travel with the packed environment, since they are files inside it.
 
-## The Mercury iPS driver: three edits
+## The Mercury iPS driver: local edits
 
 QCoDeS's driver assumes a three-axis magnet; ours has only Z. The installed copy of
 
     <environment>\Lib\site-packages\qcodes\instrument_drivers\oxford\MercuryiPS_VISA.py
 
-has three edits, compared with the unmodified qcodes 0.52.0 (checked 2026-11-23, on the laptop's copy):
+is edited by hand. In qcodes 0.63 (the upgraded environment, 2026-12-03) each edit is marked `LOCAL EDIT` in
+the file:
 
-1. **The address check is commented out** (the block that refuses an address not ending in `SOCKET`). It was
-   for the old serial address; the iPS is now on Ethernet (`...::7020::SOCKET`), so it is no longer needed.
-2. **The creation of the GRPX / GRPY / GRPZ supplies is wrapped in try/except** (in `OxfordMercuryiPS.__init__`,
-   the loop `for grp in ["GRPX", "GRPY", "GRPZ"]`), so the missing X and Y don't stop the connection.
-   **Needed.**
+1. **The address check: no longer edited.** It refuses an address not ending in `SOCKET`, and was commented
+   out for the old serial address; the iPS is now on Ethernet (`...::7020::SOCKET`), so it stays as it is.
+2. **The creation of the GRPX / GRPY / GRPZ supplies is wrapped in try/except** (in `OxfordMercuryiPS.__init__`;
+   in qcodes 0.63 three separate blocks, each wrapped; in 0.52 one loop, `for grp in ["GRPX", "GRPY", "GRPZ"]`),
+   so a supply that can't be created is skipped with a warning. Kept as on the lab PC. But creating a supply
+   doesn't talk to the iPS, and the next line (`self._target_vector = FieldVector(x=self.GRPX.field(), ...)`)
+   reads all three, so a supply that really can't be created still stops the connection there (checked on
+   QCoDeS's simulated iPS, qcodes 0.52 and 0.63 alike). If a new environment doesn't connect to the magnet,
+   look at that line first.
 3. **The two pulse-tube temperature parameters are commented out** (`pt1_temp`, `pt2_temp`). This iPS has no
    such sensors: it answers `N/A`, which the driver can't read as a number (`ValueError: could not convert
    string to float: 'N/'`), so every snapshot, at the start of each magnet measurement's dataset, logs a warning
    for each. **Needed** (to keep the logs clean). `magnet_temp` works: leave it in (checked on the lab PC,
    2026-11-25). The laptop's older environment has all three commented out; that works too.
 
-A fresh environment (or updating qcodes) replaces that file and loses all three: the iPS then fails to connect.
-Copy them from the old environment's file, or the laptop's. (A project class for the iPS, like the AWG's in
-`instruments/awg5204.py`, would make the edits unnecessary; it is on the list, to be checked with the magnet.)
+A fresh environment (or updating qcodes) replaces that file and loses the edits. Make them again by hand in the
+new file: don't copy an old file over a newer one, as the rest of the driver changes between versions. (A
+project class for the iPS, like the AWG's in `instruments/awg5204.py`, would make the edits unnecessary; it is
+on the list, to be checked with the magnet.)
 
 The lab PC's current driver is older than 0.52 (it has no `heater_switch`); the code works with both.
 
