@@ -65,6 +65,19 @@ makes them safe: the bias outputs to 0 V and off first, then the AWG outputs off
 it before touching cables, or after anything unexpected. Step sizes come from the wiring last confirmed on
 this PC (small, cautious steps if there is none). If the outputs' roles aren't known, the AWG goes last.
 
+## Stopping from the panel
+
+The panel's **Stop now** (python panel.py, Run tab) is Ctrl+C: the run raises the same signal in its own process,
+so the same handler, cleanup and guards apply. It acts only while a measurement is running and no question is waiting
+in the console (a question waits for a typed line, which a signal can't end: answer it, or press Ctrl+C there), and
+only ONCE: while a stop is under way (from the panel, or Ctrl+C in the console) a further one is refused, because a
+second Ctrl+C can cut a long cleanup step short (e.g. hold the magnet where it is instead of ramping it to its end
+value). A deliberate second Ctrl+C in the console still does that, as before.
+
+**Stop after this measurement** (the panel's button, or `python stop_after.py` from another console; `--cancel` to
+go on after all) lets the running measurement finish normally, then skips the rest. Every request is logged by the
+run, including the ones it doesn't act on, and why (core/status.py).
+
 ## One program at a time
 
 Only one program uses the instruments at a time: `python main.py`, `make_safe.py`, `awg_check.py`,

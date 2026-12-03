@@ -90,6 +90,12 @@ def moved() -> bool:
     return _ctrl_c["moved"]
 
 
+def stopping() -> bool:
+    """Whether a stop is under way in this measurement: Ctrl+C was pressed (or raised as Ctrl+C, e.g. by the panel's
+    Stop now: core/status.py). A further one would be a SECOND Ctrl+C (see the module docstring)."""
+    return _ctrl_c["pressed"]
+
+
 def mark_made_safe() -> None:
     """Everything was made safe after all (e.g. once a lost instrument was connected again: engine/queue.py)."""
     _ctrl_c.update(cleanup_ran=True, cleanup_not_done=[])

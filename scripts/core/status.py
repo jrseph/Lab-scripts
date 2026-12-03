@@ -15,6 +15,14 @@ and read at a point, not what an output is doing between points (e.g. during a r
 
 The file stays after the run: with the run lock free (core/run_lock.py) and "stage" not "ended", the run ended
 without finishing (a crash, its window closed), and this is its last known state.
+
+COMMANDS from the panel (gui/run_view.send_command): a small file, COMMAND_FILE, next to the status, naming the run
+(its process and start time) and sent less than COMMAND_MAX_AGE_S ago; the writer's thread looks for it each time,
+acts on it once, says what it did in the status ("commands"), logs it, and removes it:
+    stop               as Ctrl+C: SIGINT raised in this process (the same handler, cleanup and guards as Ctrl+C;
+                       it wakes a wait at once), and only while a measurement is running (engine/queue.py says when)
+    stop_after         the queue stops once the running measurement has ended (the rest skipped)
+    cancel_stop_after  go on after all
 """
 
 import datetime
@@ -22,13 +30,18 @@ import json
 import logging
 import math
 import os
+import signal
 import threading
 import time
 from contextlib import contextmanager
 from typing import Optional
 
+from core import safety
+
 STATUS_FILE = "run_status.json"
-STATUS_VERSION = 1             # the file's layout: raised whenever it changes, so the panel can tell
+STATUS_VERSION = 2             # the file's layout: raised whenever it changes, so the panel can tell
+COMMAND_FILE = "run_command.json"    # a command from the panel (stop, stop after this measurement), next to it
+COMMAND_MAX_AGE_S = 30.0       # an older command is ignored (e.g. one left from before)
 WRITE_EVERY_S = 0.5
 QUIET_FAILURES = 20            # failed writes in a row (e.g. the panel reading at that instant) before saying so
 
@@ -36,6 +49,48 @@ QUIET_FAILURES = 20            # failed writes in a row (e.g. the panel reading 
 def status_path(folder: Optional[str] = None) -> str:
     from config.wiring_state import state_folder
     return os.path.join(folder or state_folder(), STATUS_FILE)
+
+
+# ---------------------------------------------------------------- for those looking at a run (the panel, stop_after.py)
+
+def read_status(folder: str) -> Optional[dict]:
+    """The status file in `folder` (None if there is none, or it can't be read right now: try again later)."""
+    try:
+        with open(os.path.join(folder, STATUS_FILE), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def send_command(folder: str, status: dict, command: str, sender: str = "the panel") -> tuple[bool, str]:
+    """Leave `command` for the run whose status this is (it acts on it: Publisher.check_commands). (True, its id)
+    once it is there; (False, why) if it couldn't be written (then nothing was sent)."""
+    import uuid
+    ident = uuid.uuid4().hex
+    data = {"id": ident, "command": command, "process": status.get("process"),
+            "started_unix": status.get("started_unix"), "sent_unix": time.time(), "from": sender}
+    path = os.path.join(folder, COMMAND_FILE)
+    try:
+        with open(path + ".part", "w", encoding="utf-8") as f:
+            json.dump(data, f)
+    except OSError as e:
+        return False, f"it couldn't be written ({e})"
+    pause = threading.Event()
+    for _ in range(25):                                 # (the run reading the file this instant: again, briefly)
+        try:
+            os.replace(path + ".part", path)
+            return True, ident
+        except PermissionError:
+            pause.wait(0.02)
+        except OSError as e:
+            return False, f"it couldn't be written ({e})"
+    return False, "the file was busy: try again"
+
+
+def acknowledgement(status: dict, ident: str) -> Optional[dict]:
+    """What the run said it did with the command `ident` (None: not received yet)."""
+    return next((c for c in status.get("commands", []) if c.get("id") == ident), None)
 
 
 def _stamp(unix: float) -> str:
@@ -64,11 +119,17 @@ class Publisher:
                      "process": os.getpid(), "started": _stamp(now), "started_unix": now, "updated_unix": now,
                      "stage": "starting", "log_file": None, "plan": None, "queue": [], "current": None,
                      "now": None, "question": None, "values": {}, "ended": None, "ended_how": None,
-                     "outcome": None}
-        self._saved = {}               # slot -> (setpoints, readings, unix time): the latest, for the writer
+                     "outcome": None, "stoppable": False, "stop_after": None, "commands": []}
+        # The latest point (and line) saved, for the writer: each set by ONE assignment (no lock on this path, which
+        # runs at every point and could be interrupted at any moment by a stop)
+        self._last_point = self._last_line = None       # (setpoints, readings, unix time)
         self._points = 0               # points saved in the current measurement
         self._values = {}              # (the writer's own) name -> {"value", "unit", "kind", "unix"}
         self._failures = 0
+        self._handled = set()          # the ids of the commands already handled
+        self.stoppable = False         # a measurement is running: "stop" may act now (engine/queue.py sets it)
+        self.stop_after = None         # {"asked": "hh:mm:ss"}: stop once the running measurement has ended
+        self.stopped_from_panel = False
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="run status", daemon=True)
 
@@ -79,10 +140,12 @@ class Publisher:
             self.data.update(fields)
 
     def saved(self, slot: str, setpoints, readings) -> None:
-        with self.lock:
-            self._saved[slot] = (setpoints, readings, time.time())
-            if slot == "point":
-                self._points += 1
+        saved = (setpoints, readings, time.time())
+        if slot == "point":
+            self._last_point = saved
+            self._points += 1
+        else:
+            self._last_line = saved
 
     def plan(self, data: dict) -> None:
         with self.lock:
@@ -100,7 +163,7 @@ class Publisher:
                 entry.update(status=status, started=_stamp(time.time()))
             self.data["current"] = number
             self._points = 0
-            self._saved.clear()
+            self._last_point = self._last_line = None
 
     def results(self, results: list, upto: Optional[int] = None) -> None:
         """Each measurement's status as engine/queue.py's results say (the first `upto` of them; None: all)."""
@@ -121,9 +184,16 @@ class Publisher:
     # ---------------------------------------------------------------- the writer (its own thread)
 
     def _snapshot(self) -> dict:
-        with self.lock:
+        if not self.lock.acquire(timeout=2):
+            raise TimeoutError("the status is busy")                     # (written next time)
+        try:
             data = json.loads(json.dumps(self.data, default=str))       # a copy the run can't change under us
-            saved, points = list(self._saved.values()), self._points
+        finally:
+            self.lock.release()
+        saved = [s for s in (self._last_line, self._last_point) if s is not None]
+        data.update(stoppable=self.stoppable, stop_after=self.stop_after,
+                    stopping=bool(self.stoppable and (self.stopped_from_panel or safety.stopping())))
+        points = self._points
         for setpoints, readings, unix in saved:
             for kind, pairs in (("set", setpoints), ("read", readings)):
                 for parameter, value in pairs:
@@ -153,8 +223,74 @@ class Publisher:
                                 f"goes on, and it is tried again every {WRITE_EVERY_S:g} s.")
             return False
 
+    # ---------------------------------------------------------------- commands from the panel (the writer's thread)
+
+    def check_commands(self) -> None:
+        """Act on a command the panel left in COMMAND_FILE (gui/run_view.send_command), once, if it is meant for this
+        run and recent; say what was done in the status ("commands"), and remove the file."""
+        path = os.path.join(os.path.dirname(self.path), COMMAND_FILE)
+        try:
+            with open(path, encoding="utf-8") as f:
+                command = json.load(f)
+        except (OSError, ValueError):
+            return                                     # (none, or being written right now: next time)
+        ident = command.get("id")
+        if ident not in self._handled:
+            self._handled.add(ident)
+            now = time.time()
+            if str(command.get("process")) != str(os.getpid()) or \
+                    abs(float(command.get("started_unix", 0)) - self.data["started_unix"]) > 1e-3:
+                done = "ignored: it was meant for another run"
+            elif now - float(command.get("sent_unix", 0)) > COMMAND_MAX_AGE_S:
+                done = f"ignored: it was sent more than {COMMAND_MAX_AGE_S:g} s ago"
+            else:
+                done = self._act(command.get("command"))
+            if done.startswith(("not done", "ignored")):      # (the ones acted on are logged as they are)
+                logging.warning(f"A '{command.get('command')}' from {command.get('from', 'the panel')} was not acted "
+                                f"on: {done}.")
+            with self.lock:
+                self.data["commands"] = (self.data["commands"] + [{"id": ident, "command": command.get("command"),
+                                                                   "received": _stamp(now)[11:], "done": done}])[-10:]
+        try:
+            os.remove(path)
+        except OSError:
+            pass                                       # (the panel reading it this instant: next time)
+
+    def _act(self, command) -> str:
+        """Carry out one command; what was done, in words. Every request is logged before it is acted on."""
+        if command == "stop":
+            if not self.stoppable:
+                return "not done: no measurement is running (to stop now, press Ctrl+C in the run's console)"
+            if self.stopped_from_panel or safety.stopping():
+                # A second stop would be a second Ctrl+C: during the cleanup it can cut a long step short (e.g. hold
+                # the magnet where it is), which a click from someone impatient must never do
+                return "not done: already stopping (the measurement is returning everything to a safe state)"
+            if self.data.get("question") is not None:  # (the console waits for a line: a signal can't end that)
+                return "not done: a question is waiting in the console: answer it there, or press Ctrl+C there"
+            logging.warning("Stop asked from the panel: stopping as with Ctrl+C (the measurement returns everything "
+                            "to a safe state, then the queue stops).")
+            if self.stoppable:                         # (checked again just before: never once the queue has ended)
+                self.stopped_from_panel = True
+                signal.raise_signal(signal.SIGINT)     # the same handler as Ctrl+C, in the run's own process only
+                return "stopping, as with Ctrl+C"
+            return "not done: the measurement had just ended"
+        if command == "stop_after":
+            logging.warning("Asked from the panel: stop once this measurement has ended (the rest of the queue is "
+                            "skipped).")
+            self.stop_after = {"asked": _stamp(time.time())[11:]}
+            return "will stop once this measurement has ended"
+        if command == "cancel_stop_after":
+            logging.warning("Asked from the panel: don't stop after this measurement after all.")
+            self.stop_after = None
+            return "will go on with the queue"
+        return f"ignored: unknown command {command!r}"
+
     def _loop(self) -> None:
         while not self._stop.wait(WRITE_EVERY_S):     # (Event.wait, not time.sleep: real time, even when simulated)
+            try:
+                self.check_commands()
+            except Exception as e:                     # (never reaches the run)
+                logging.warning(f"A command from the panel couldn't be read ({type(e).__name__}: {e}).")
             self.write()
 
     def start(self) -> None:
@@ -164,15 +300,20 @@ class Publisher:
     def finish(self, how: str) -> None:
         """The run has ended (`how`: from an exception, e.g. "Ctrl+C"; or "normally", and then the outcome the run
         gave, e.g. "quit at the confirmation screen"): the last write, and the thread stops. Measurements that never
-        started are "not started"."""
+        started are "not started". Never hangs: a busy status is written as it is."""
+        self.stoppable = False
         self._stop.set()
         self._thread.join(timeout=5)
-        with self.lock:
+        got = self.lock.acquire(timeout=2)
+        try:
             how = self.data.get("outcome") or how if how == "normally" else how
             for entry in self.data["queue"]:
                 if entry["status"] == "waiting":
                     entry["status"] = "not started"
-        self.update(stage="ended", ended=_stamp(time.time()), ended_how=how, current=None, question=None)
+            self.data.update(stage="ended", ended=_stamp(time.time()), ended_how=how, current=None, question=None)
+        finally:
+            if got:
+                self.lock.release()
         pause = threading.Event()
         for _ in range(20):                    # the last state matters: try for a second if the panel is reading
             if self.write():
@@ -262,6 +403,22 @@ def measurement(number: int, status: str) -> None:
 def results(results: list, upto: Optional[int] = None) -> None:
     if _current is not None:
         _current.results(results, upto)
+
+
+def stoppable(running: bool) -> None:
+    """engine/queue.py: True while a measurement runs (only then may a stop from the panel act), False after it."""
+    if _current is not None:
+        _current.stoppable = running
+
+
+def stop_after_asked() -> bool:
+    """Whether the panel asked to stop once the running measurement has ended (engine/queue.py looks before each)."""
+    return _current is not None and _current.stop_after is not None
+
+
+def stopped_from_panel() -> bool:
+    """Whether a stop (as Ctrl+C) came from the panel (for how the run ended)."""
+    return _current is not None and _current.stopped_from_panel
 
 
 def saved(slot: str, setpoints, readings) -> None:

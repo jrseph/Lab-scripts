@@ -54,6 +54,7 @@ scripts/
     my_setup/             your settings: device.py (data, sample, wiring, limits, magnet, fridge),
                           lockin.py, pulses.py
     make_safe.py          every output safely to 0 V / off, e.g. before re-cabling
+    stop_after.py         the running queue stops after its running measurement (from another console)
     preview_pulse.py      see a pulse before using it
     awg_check.py          bench check of the AWG with a scope
     proteox_check.py      check the connection to the Proteox (read-only)

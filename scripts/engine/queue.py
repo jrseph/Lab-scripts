@@ -81,6 +81,10 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
 
     try:
         for number, (sweep, setting) in enumerate(zip(queue, settings), start=1):
+            if number > 1 and status.stop_after_asked():  # (asked from the panel: core/status.py)
+                logging.warning(f"Stopping after measurement {number - 1}, as asked from the panel: the rest of the "
+                                f"queue is skipped.")
+                break
             result = results[number - 1]
             config = UserConfig(mfli=setting.config, mips=magnet)
             logging.info(f"Measurement {number} of {len(queue)}: {sweep.dataset_name()}")
@@ -89,6 +93,7 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
             result.status = "stopped"
             safety.reset_run_record()
             try:
+                status.stoppable(True)                     # (a stop from the panel may act from now...)
                 with answering():
                     if reconnector is not None:              # each instrument it uses answers (connected again if not)
                         reconnector.check(sweep.instruments() - {"proteox"})
@@ -99,7 +104,9 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
                                        pulses=pulses, awg_lines=awg_lines, fridge=fridge,
                                        temperature_settle=temperature_settle)
             except BaseException as e:
-                reason = "Ctrl+C" if isinstance(e, KeyboardInterrupt) else f"{type(e).__name__}: {e}"
+                status.stoppable(False)
+                reason = (("Stop from the panel, as Ctrl+C" if status.stopped_from_panel() else "Ctrl+C")
+                          if isinstance(e, KeyboardInterrupt) else f"{type(e).__name__}: {e}")
                 result.status = f"stopped ({reason})"
                 status.results(results, upto=number)
                 if isinstance(e, Exception) and reconnector is not None and not safety.left_safe():
@@ -109,6 +116,7 @@ def run_queue(station, exp, queue: list, settings: list, *, wiring, magnet, volt
                     raise
                 continue
             finally:
+                status.stoppable(False)                    # (...until it has ended, however it ended)
                 result.seconds = _clock.perf_counter() - start
             result.status, result.run_id = "completed", run_id
             status.results(results, upto=number)

@@ -58,6 +58,7 @@ PLACEHOLDERS = {
               "Until then:  python preview_pulse.py <name>",
 }
 POLL_STATUS_MS = 500           # how often the run's status (core/status.py) is looked at
+ACK_WAIT_S = 3.0               # a command the run hasn't confirmed by then: said so (press Ctrl+C in its console)
 SITUATION_COLOURS = {"running": "#e3f1e3", "other program": "#fff3c4", "ended abnormally": "#f8d7d7",
                      "version": "#f8d7d7"}
 
@@ -327,6 +328,18 @@ class RunTab(QtWidgets.QWidget):
         self.queue = _table(run_view.QUEUE_COLUMNS)
         self.values = _table(run_view.VALUE_COLUMNS)
         self.shown = None                  # what the tables show now (show_situation)
+        # The controls: each sends a command the run acts on (core/status.py), and logs. send(command): (ok, id or
+        # why), set by the main window (it knows which folder the run is in); confirm(text): yes or no
+        self.send = None
+        self.confirm = lambda text: QtWidgets.QMessageBox.question(
+            self, "Stop the run?", text, QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No) == QtWidgets.QMessageBox.Yes
+        self.stop_now = QtWidgets.QPushButton("Stop now (as Ctrl+C)", clicked=self.ask_stop_now)
+        self.stop_after = QtWidgets.QPushButton("Stop after this measurement", clicked=self.ask_stop_after)
+        self.feedback = QtWidgets.QLabel(wordWrap=True)
+        self.feedback.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.pending = None                # (id, what, sent at) of the last command, until the run says what it did
+        self.situation = None
         split = QtWidgets.QSplitter(QtCore.Qt.Vertical)
         for label, table in (("The queue:", self.queue),
                              ("The values last SAVED at a point (set, then read), with when: not what an output does "
@@ -340,9 +353,80 @@ class RunTab(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         for widget in (self.title, self.detail, self.now, self.question):
             layout.addWidget(widget)
+        controls = QtWidgets.QHBoxLayout()
+        controls.addWidget(self.stop_now)
+        controls.addWidget(self.stop_after)
+        controls.addWidget(self.feedback, stretch=1)
+        layout.addLayout(controls)
         layout.addWidget(split, stretch=1)
 
+    # ---------------------------------------------------------------- the controls
+
+    def ask_stop_now(self) -> None:
+        if not self.confirm("Stop the run now?\n\nThe running measurement returns everything to a safe state, exactly "
+                            "as with Ctrl+C in its console; then the queue stops, and the rest are skipped."):
+            return
+        why = run_view.why_no_stop(self.situation) if self.situation else run_view.STOP_REASONS["not running"]
+        if why is not None:                # (it changed while the question was open)
+            self.feedback.setText(f"Stop now: not sent. {why}")
+            self.feedback.setStyleSheet("")
+            return
+        self._send("stop", "Stop now")
+
+    def ask_stop_after(self) -> None:
+        status = (self.situation.status or {}) if self.situation else {}
+        if status.get("stop_after"):
+            self._send("cancel_stop_after", "Don't stop after this measurement")
+        else:
+            self._send("stop_after", "Stop after this measurement")
+
+    def _send(self, command: str, what: str) -> None:
+        if self.send is None:
+            return
+        ok, ident = self.send(command)
+        now = datetime.datetime.now()
+        if ok:
+            self.pending = (ident, what, now.timestamp())
+            self.feedback.setText(f"{what}: sent at {now:%H:%M:%S}, waiting for the run to confirm...")
+            self.feedback.setStyleSheet("")
+        else:
+            self.pending = None
+            self.feedback.setText(f"{what}: NOT sent ({ident}). Press Ctrl+C in the run's console to stop it now.")
+            self.feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};")
+
+    def _show_controls(self, situation, now_unix: float) -> None:
+        status = situation.status or {}
+        why = run_view.why_no_stop(situation)
+        self.stop_now.setEnabled(why is None)
+        self.stop_now.setToolTip(why or "The running measurement returns everything to a safe state, as with Ctrl+C; "
+                                        "then the queue stops.")
+        running = situation.kind == "running" and status.get("stage") == "running"
+        self.stop_after.setEnabled(running)
+        self.stop_after.setText("Don't stop after this measurement" if status.get("stop_after")
+                                else "Stop after this measurement")
+        self.stop_after.setToolTip("The queue stops once the running measurement has ended; the rest are skipped."
+                                   if running else run_view.STOP_REASONS["not running"])
+        if self.pending is not None:
+            ident, what, sent = self.pending
+            answer = run_view.acknowledgement(status, ident)
+            if answer is not None:
+                self.pending = None
+                self.feedback.setText(f"{what}: {answer['done']} (received {answer['received']}).")
+                self.feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};" if answer["done"].startswith(
+                    ("not done", "ignored")) else "")
+            elif situation.kind != "running":
+                self.pending = None
+                self.feedback.setText(f"{what}: the run ended before it received this.")
+                self.feedback.setStyleSheet("")
+            elif now_unix - sent > ACK_WAIT_S:
+                self.pending = None
+                self.feedback.setText(f"{what}: NOT received by the run after {ACK_WAIT_S:g} s. Press Ctrl+C in the "
+                                      f"run's console to stop it now.")
+                self.feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};")
+
     def show_situation(self, situation, now_unix: float) -> None:
+        self.situation = situation
+        self._show_controls(situation, now_unix)
         colour = SITUATION_COLOURS.get(situation.kind)
         self.title.setStyleSheet(f"background: {colour}; padding: 4px;" if colour else "padding: 4px;")
         self.title.setText(("SIMULATED. " if situation.simulated else "") + situation.title)
@@ -433,9 +517,18 @@ class MainWindow(QtWidgets.QMainWindow):
         self.tabs.addTab(self.log, "Log")
         self.setCentralWidget(self.tabs)
         self.situation = None
+        self.run.send = self.send_command
         if poll:
             QtCore.QTimer(self, interval=POLL_STATUS_MS, timeout=self.poll_status).start()
             self.poll_status()
+
+    def send_command(self, command: str) -> tuple[bool, str]:
+        """Send `command` to the run shown now, in the folder it came from (gui/run_view.send_command)."""
+        situation = self.situation
+        if situation is None or situation.status is None:
+            return False, "no run is shown"
+        folders = dict(self.sources if self.sources is not None else run_view.sources())
+        return run_view.send_command(folders[situation.source], situation.status, command)
 
     def poll_status(self) -> None:
         """Look at each source's run lock and status, and show what is going on (gui/run_view.py)."""

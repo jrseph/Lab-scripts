@@ -93,8 +93,10 @@ features in more detail; this page only lists them.
      last SAVED, with when). Was: (read-only) the engine publishes its status (each measurement's state with the error
      if it stopped, progress, every control's last set and read value with its age, a pending question, the log),
      at most twice a second, never waiting for the panel. Console still the master.
-  5. **The panel's controls:** stop, stop after this measurement, make safe (no run going), answering questions;
-     each logged. Later: starting a run from the panel; notes appended to finished runs.
+  5. **The panel's controls:** ~~stop now, stop after this measurement~~ (done 2026-12-03: commands the run acts
+     on, as Ctrl+C, once; stop_after.py is the console's twin; safety.md); to do: make safe (no run going: make_safe.py in a console of its own), answering
+     questions from the panel (the console waits for a line: the question must be answerable from either). Later:
+     starting a run from the panel; notes appended to finished runs.
   - Designed for from the start, built later: a **Live** tab (fast views of unsaved data: video-mode scans while
     tuning, time-resolved current, VNA traces; plottr can't refresh fast enough); controls published as a generic
     list (role, instrument, output, value, time), so a second MFLI, a VNA or Keithleys need no panel code;
@@ -118,6 +120,9 @@ features in more detail; this page only lists them.
   replace them with a project class in `instruments/`, as was done for the AWG, so a new environment works as
   installed.
 - **decs_visa's command list edit** (lab_pc_environment.md, step 5): undo it if DECS is updated to 1.7 or later.
+- **The Python version in the notes:** requirements.txt and lab_pc_environment.md say the laptop's environment is
+  Python 3.10, but qcodes-2026 there is 3.12 (within the 3.10 to 3.12 they allow; the panel's Stop was checked on
+  3.12). Correct the note, and check `python --version` on the lab PC.
 - **Move `measurements/instrument_helpers/`** to a clearer place (it holds the MFLI outputs and readout, the
   magnet and the fridge control, used by the engine).
 - **Optional:** make the code an installable package (`pip install -e .`).

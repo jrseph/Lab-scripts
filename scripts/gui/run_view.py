@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from typing import Optional
 
 from core import run_lock
-from core.status import STATUS_FILE, STATUS_VERSION
+from core import status as status_module
+from core.status import STATUS_VERSION
 from core.utils import duration_text
 
 STALE_S = 15.0         # a running run that hasn't rewritten its status for this long is said to be quiet
@@ -38,14 +39,7 @@ def sources() -> list[tuple[str, str]]:
     return [("real", state_folder()), ("simulated", FOLDER)]
 
 
-def read_status(folder: str) -> Optional[dict]:
-    """The status file in `folder` (None if there is none, or it can't be read right now: try again later)."""
-    try:
-        with open(os.path.join(folder, STATUS_FILE), encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+read_status = status_module.read_status          # (core/status.py: stop_after.py reads it too)
 
 
 @dataclass
@@ -55,6 +49,7 @@ class Situation:
     detail: str = ""                  # a second line (what to do, or what it is doing)
     status: Optional[dict] = None     # the run to show (None: nothing to show)
     simulated: bool = False
+    source: str = ""                  # the label of the source it came from (commands go to that folder)
 
 
 def _who(info: dict) -> str:
@@ -89,6 +84,8 @@ def judge(holder: Optional[dict], status: Optional[dict], now_unix: float) -> Si
 def look(found: list[tuple[str, Optional[dict], Optional[dict]]], now_unix: float) -> Situation:
     """found: (label, lock holder, status) for each source. The situation to show (see the module docstring)."""
     judged = [(label, judge(holder, status, now_unix)) for label, holder, status in found]
+    for label, situation in judged:
+        situation.source = label
     for wanted in ("running", "other program", "version", "ended abnormally"):
         for label, situation in judged:                    # (the real folder first)
             if situation.kind == wanted:
@@ -97,6 +94,34 @@ def look(found: list[tuple[str, Optional[dict], Optional[dict]]], now_unix: floa
     if ended:
         return max(ended, key=lambda s: s.status.get("updated_unix", 0))
     return Situation("none", "No run on this PC yet.")
+
+
+# ---------------------------------------------------------------- the panel's controls (commands to the run)
+
+STOP_REASONS = {"not running": "No queue is running.",
+                "not started": "Not started yet: to quit, type q in the run's console.",
+                "stopping": "Stopping: the measurement is returning everything to a safe state.",
+                "question": "A question is waiting in the run's console: answer it there, or press Ctrl+C there.",
+                "between": "Between two measurements: try again in a moment, or press Ctrl+C in the run's console."}
+
+
+def why_no_stop(situation: Situation) -> Optional[str]:
+    """Why "Stop now" can't be used at the moment (None: it can). The run checks again when the stop arrives."""
+    status = situation.status or {}
+    if situation.kind != "running":
+        return STOP_REASONS["not running"]
+    if status.get("stage") != "running":
+        return STOP_REASONS["not started"]
+    if status.get("stopping"):                           # (a second stop would be a second Ctrl+C)
+        return STOP_REASONS["stopping"]
+    if status.get("question"):
+        return STOP_REASONS["question"]
+    if not status.get("stoppable"):
+        return STOP_REASONS["between"]
+    return None
+
+
+send_command, acknowledgement = status_module.send_command, status_module.acknowledgement   # (core/status.py)
 
 
 QUEUE_COLUMNS = ["#", "measurement", "status", "progress", "run id", "started", "ended"]

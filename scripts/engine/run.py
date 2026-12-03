@@ -252,10 +252,16 @@ def _run(*, lab, lock, database_path, show_debug, keep_logs_days, experiment_nam
                             awg_lines=awg_lines, fridge=fridge, reconnector=Reconnector(station),
                             temperature_settle=temperature_settle)
         done = sum(result.status == "completed" for result in results)
-        status.outcome(f"finished: {done} of {len(results)} completed")
+        last = max((n for n, r in enumerate(results, start=1) if r.status != "skipped"), default=0)
+        if status.stop_after_asked() and last < len(results):
+            status.outcome(f"stopped after measurement {last}, as asked from the panel: {done} of {len(results)} "
+                           f"completed, the rest skipped")
+        else:
+            status.outcome(f"finished: {done} of {len(results)} completed")
     except KeyboardInterrupt:
         logging.info("Queue stopped by Ctrl+C: the remaining measurements were skipped.")
-        status.outcome("stopped by Ctrl+C: the remaining measurements were skipped")
+        status.outcome("stopped from the panel (as Ctrl+C): the remaining measurements were skipped"
+                       if status.stopped_from_panel() else "stopped by Ctrl+C: the remaining measurements were skipped")
         return 1
     except UserAbort as e:
         logging.info(f"Queue stopped ({e}): the remaining measurements were skipped.")
