@@ -5,8 +5,9 @@ The check the panel's Plan tab shows: main.py's queue and settings, checked as  
     python -m gui.plan_check OUT.json [--main PATH]        (from the scripts folder; PATH: default main.py here)
 
 main.py is IMPORTED here, never run: whatever its last lines say (an older main.py may not know --check, and would
-then start a real run), only its settings are read. The panel runs this in a process of its own, so a mistake in
-the files (or a slow import) can never take the window down.
+then start a real run), only its settings are read. Whether its last line passes the command line on to run_main is
+read from its code too ("passes_command_line": the panel's Start buttons need it). The panel runs this in a process
+of its own, so a mistake in the files (or a slow import) can never take the window down.
 
 Exit code 0: OUT.json written (the check may still have found problems: see its "ok"). Anything else: the files
 couldn't be read (e.g. a typo in my_setup/device.py); the traceback, with its file and line, is on stderr, and
@@ -33,6 +34,24 @@ def load_main(path: str):
     sys.modules["main"] = module
     spec.loader.exec_module(module)
     return module
+
+
+def passes_command_line(path: str) -> bool:
+    """Whether main.py hands what was typed on to run_main (command_line=..., as the repository's main.py does). An
+    older main.py ignores e.g. --simulate (the oldest would start a REAL run, without the run lock), so the panel's
+    Start buttons are refused for it. Read from its code (its syntax tree), never by running it."""
+    import ast
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            tree = ast.parse(f.read(), filename=path)
+    except (OSError, SyntaxError, ValueError):
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
+            if name == "run_main" and any(keyword.arg == "command_line" for keyword in node.keywords):
+                return True
+    return False
 
 
 def files_read(main_path: str) -> dict:
@@ -77,6 +96,7 @@ def main(argv=None) -> int:
         except ValueError as e:
             data = error_data(str(e))
     data["files_read"] = files_read(args.main)
+    data["passes_command_line"] = passes_command_line(args.main)
     write_json(args.out, data)
     return 0
 

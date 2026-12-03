@@ -15,7 +15,8 @@ features in more detail; this page only lists them.
   The panel's check is safe either way: it only reads main.py's settings (`gui/plan_check.py`).
   **Also until then, the run lock doesn't protect anything on the lab PC:** its old main.py doesn't take the lock,
   so make_safe.py is NOT refused during a queue started there, and the panel's banner doesn't show that run. Nor
-  does it publish its status, so the panel's Run and Log tabs stay empty for it.
+  does it publish its status, so the panel's Run and Log tabs stay empty for it. The panel's Start buttons refuse
+  it (it doesn't pass on what is typed after python main.py, so it would ignore --simulate).
 
 - **The new environment, `qcodes-2026-12`** (qcodes 0.63, plottr 0.18, matplotlib 3.11, pandas 3, numpy 2.5;
   built and tested on the laptop 2026-12-03): pack it and take it with the code once the panel has been tried in
@@ -104,8 +105,9 @@ features in more detail; this page only lists them.
      questions from the panel~~ (done 2026-12-03: read key by key in a real console, core/keyboard.py; type-ahead
      thrown away; the confirmation screen console-only). Lab check: answering, Backspace and Ctrl+C at a question
      in the Anaconda Prompt, VS Code's terminal and Windows Terminal (if it misbehaves: `set
-     LAB_SCRIPTS_PLAIN_INPUT=1` brings back plain typing; safety.md). Next: starting a run from the panel (opening
-     python main.py in a console of its own, then answering its confirmation screen from the panel too); notes
+     LAB_SCRIPTS_PLAIN_INPUT=1` brings back plain typing; safety.md); ~~starting a run~~ (done 2026-12-03: the Plan
+     tab's Start buttons open python main.py, or --simulate, in a console window of its own, kept open after the
+     run; safety.md, "Starting from the panel"). Next: answering the confirmation screen from the panel too; notes
      appended to finished runs.
   - Once the viewer/controller panel is finished: **a checklist to work through using it**, like the lab test
     plans (lab_test_plan_round3.md), on the laptop (simulated) and then in the lab. It also covers a systematic

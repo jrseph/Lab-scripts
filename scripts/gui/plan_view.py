@@ -184,3 +184,33 @@ def banner(holder_info, mtimes: dict) -> str | None:
     if changed:
         text += f" Changed since it started: {', '.join(changed)}."
     return text
+
+
+def why_no_start(simulated: bool, holder_info, checking: bool, data, can_open_console: bool,
+                 opened_at: str | None = None) -> str | None:
+    """Why a Start button (python main.py, or with --simulate) can't be used now; None: it can.
+    holder_info: the lock of the instruments it would use (core/run_lock.holder(): the real ones, or the simulated
+    lab's); checking: a check is running, or a file was saved since the last one; data: the last check's data (None:
+    it failed, or there is none yet); opened_at: "hh:mm:ss" if this panel opened that run and it hasn't started yet.
+    The run checks everything again itself, and refuses if the instruments are in use."""
+    command = "python main.py" + (" --simulate" if simulated else "")
+    if not can_open_console:
+        return f"This panel can only open a console window on Windows: run  {command}  in a terminal."
+    if holder_info is not None and holder_info.get("state") == "running":
+        return (f"Not while {holder_info.get('program', 'another program')} is using the "
+                f"{'simulated ' if simulated else ''}instruments.")
+    if opened_at is not None:
+        return f"{command} was opened at {opened_at}: it shows in the Run tab once it has started."
+    if checking:
+        return "Wait for the check of your latest save."
+    if data is None:
+        return "The files can't be checked (see above): fix them first."
+    if not data.get("passes_command_line"):          # (gui/plan_check.passes_command_line)
+        return ("This main.py is older than the code: its last line doesn't pass on what is typed after python main.py "
+                "(command_line=sys.argv[1:], as in the repository's main.py), so it would ignore --simulate. Start it "
+                "in a terminal, or bring main.py up to date.")
+    if data.get("error") or data.get("problems"):
+        return "The check found problems: nothing would run until they are fixed."
+    if not data.get("measurements"):
+        return "The queue is empty."
+    return None

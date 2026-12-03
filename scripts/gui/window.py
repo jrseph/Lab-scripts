@@ -1,15 +1,17 @@
 """
-The control panel's window (python panel.py): one window, four tabs. It only shows: nothing in it changes a setting
-or talks to an instrument (docs/design.md, "How this leads to a GUI").
+The control panel's window (python panel.py): one window, four tabs. Nothing in it changes a setting or talks to an
+instrument (docs/design.md, "How this leads to a GUI").
 
   Plan    the queue as written in main.py and my_setup/, checked as python main.py --check does, again every time
           one of those files is saved, or any other file the check read (gui/plan_check.files_read: e.g.
           config/wiring_presets.py, a file the queue imports, the wiring record). While a run is going, a banner
-          says this is NOT what it is running.
+          says this is NOT what it is running. Its Start buttons open  python main.py  (or --simulate) in a console
+          window of its own, as if typed there (gui/plan_view.why_no_start: when they can be used).
   Pulses  to come (docs/roadmap.md).
   Run     what a run is doing, from the status it publishes (core/status.py) and the run lock (gui/run_view.py says
           which run, and what to say: running, another program using the instruments, ended WITHOUT finishing,
-          ended). Real and simulated runs; read only (the console starts, answers and stops a run).
+          ended). Real and simulated runs. Its controls send the run commands it acts on (stop now, stop after this
+          measurement, an answer to its question); Make safe... opens make_safe.py in a window of its own.
   Log     that run's log file, as the console shows it (or everything in it).
 
 Each check runs in a process of its own (gui/plan_check.py: main.py is only read, never run), so the window never
@@ -59,6 +61,19 @@ PLACEHOLDERS = {
 }
 POLL_STATUS_MS = 500           # how often the run's status (core/status.py) is looked at
 ACK_WAIT_S = 3.0               # a command the run hasn't confirmed by then: said so (press Ctrl+C in its console)
+START_WAIT_S = 60.0            # a run the panel opened that hasn't started by then: said so (look in its window)
+START_TIPS = {
+    "real": "Opens  python main.py  in a console window of its own, as if typed there: it checks your files again as "
+            "they are then, connects the instruments, asks its start-up questions (answer them there or in the Run "
+            "tab), and shows the confirmation screen: nothing moves before Enter is pressed there. That window is the "
+            "run's console: Ctrl+C there stops it, as always. Don't close it while the run is going (that stops the "
+            "run without its cleanup); it stays open when the run ends.",
+    "simulated": "Opens  python main.py --simulate  in a console window of its own: the same, on simulated "
+                 "instruments (nothing is connected), into a database of its own.",
+}
+START_REAL_QUESTION = ("Start the queue on the REAL instruments?\n\npython main.py opens in a window of its own. It "
+                       "checks your files again as they are then, connects the instruments and asks its start-up "
+                       "questions, then shows its confirmation screen: nothing moves before Enter is pressed there.")
 SITUATION_COLOURS = {"running": "#e3f1e3", "other program": "#fff3c4", "ended abnormally": "#f8d7d7",
                      "version": "#f8d7d7"}
 
@@ -78,6 +93,21 @@ class PlanTab(QtWidgets.QWidget):
         self.main_path, self.timeout_ms = main_path, timeout_ms
         self.checks_done = 0
         self.also_watched = set()      # the other files the last check read (current_mtimes)
+        self.last_data = None          # the last check's data (None: it failed, or there is none yet)
+        # Starting a run: the locks of the real and simulated instruments (from the main window's look at the runs),
+        # and when this panel opened a run there that hasn't started yet: (unix time, "hh:mm:ss")
+        self.holders = {"real": None, "simulated": None}
+        self.opened = {"real": None, "simulated": None}
+        self.open_run = None           # set by the main window: open_run(simulated) -> (ok, why not)
+        self.can_open_console = os.name == "nt"
+        self.confirm = lambda text: QtWidgets.QMessageBox.question(
+            self, "Please confirm", text, QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No) == QtWidgets.QMessageBox.Yes
+        self.start_real = QtWidgets.QPushButton("Start the queue (real instruments)...",
+                                                clicked=lambda: self.ask_start("real"))
+        self.start_simulated = QtWidgets.QPushButton("Start simulated", clicked=lambda: self.ask_start("simulated"))
+        self.start_feedback = QtWidgets.QLabel(wordWrap=True)
+        self.start_feedback.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
 
         self.banner = QtWidgets.QLabel(wordWrap=True)
         self.banner.setStyleSheet(BANNER_STYLE)
@@ -121,7 +151,13 @@ class PlanTab(QtWidgets.QWidget):
         for widget in (self.banner, self.status, self.summary, self.setup):
             layout.addWidget(widget)
         self.setup.hide()
+        start = QtWidgets.QHBoxLayout()
+        start.addWidget(self.start_real)
+        start.addWidget(self.start_simulated)
+        start.addWidget(self.start_feedback, stretch=1)
+        layout.addLayout(start)
         layout.addWidget(split, stretch=1)
+        self.show_start()
 
         self.timeout = QtCore.QTimer(self, singleShot=True, timeout=self.check_timed_out)
         if poll:
@@ -159,11 +195,73 @@ class PlanTab(QtWidgets.QWidget):
         if text is not None:
             self.banner.setText(text)
 
+    # ---------------------------------------------------------------- starting a run (in a console of its own)
+
+    def why_no_start(self, kind: str) -> str | None:
+        """Why the Start button for `kind` ("real" or "simulated") can't be used now (None: it can)."""
+        opened = self.opened.get(kind)
+        return plan_view.why_no_start(kind == "simulated", self.holders.get(kind),
+                                      self.process is not None or self.pending, self.last_data,
+                                      self.can_open_console, opened[1] if opened else None)
+
+    def show_start(self) -> None:
+        for kind, button in (("real", self.start_real), ("simulated", self.start_simulated)):
+            why = self.why_no_start(kind)
+            button.setEnabled(why is None)
+            button.setToolTip(why or START_TIPS[kind])
+
+    def runs_seen(self, found: list, now_unix: float) -> None:
+        """From the main window's look at the runs: found = [(label, lock holder, status), ...]. A run this panel
+        opened counts as started once its status is from after the moment it was opened."""
+        for label, holder, status in found:
+            self.holders[label] = holder
+            opened = self.opened.get(label)
+            if opened is None:
+                continue
+            if (status or {}).get("started_unix", 0) >= opened[0] - 1:
+                self.opened[label] = None
+            elif now_unix - opened[0] > START_WAIT_S:
+                self.opened[label] = None
+                self.start_feedback.setText(f"The run opened at {opened[1]} hasn't started after {START_WAIT_S:g} s: "
+                                            f"look in its window (e.g. another program was using the instruments).")
+                self.start_feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};")
+        self.show_start()
+
+    def ask_start(self, kind: str) -> None:
+        """A Start button: open python main.py (--simulate) in a console window of its own (asked first for the real
+        instruments). The run checks everything again itself."""
+        simulated = kind == "simulated"
+        command = "python main.py" + (" --simulate" if simulated else "")
+        if self.why_no_start(kind) is None and not simulated and not self.confirm(START_REAL_QUESTION):
+            return
+        why = self.why_no_start(kind)                  # (again: it may have changed while the question was open)
+        if why is None and self.open_run is None:
+            why = "this panel can't open it"
+        now = datetime.datetime.now()
+        if why is not None:
+            self.start_feedback.setText(f"{command}: not opened. {why}")
+            self.start_feedback.setStyleSheet("")
+            return
+        ok, problem = self.open_run(simulated)
+        if ok:
+            self.opened[kind] = (now.timestamp(), f"{now:%H:%M:%S}")
+            self.start_feedback.setText(
+                f"{command} opened in a window of its own at {now:%H:%M:%S} (if you can't see it, look in the "
+                f"taskbar). It checks the files again, connects the {'simulated ' if simulated else ''}instruments and "
+                f"asks its start-up questions (answer them there or in the Run tab), then shows its confirmation "
+                f"screen: press Enter IN ITS WINDOW to start. Follow it in the Run tab.")
+            self.start_feedback.setStyleSheet("")
+        else:
+            self.start_feedback.setText(f"{command} couldn't be opened ({problem}): run it in a terminal.")
+            self.start_feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};")
+        self.show_start()
+
     # ---------------------------------------------------------------- the check, in a process of its own
 
     def request_check(self) -> None:
         if self.process is not None:
             self.pending = True
+            self.show_start()
         else:
             self.start_check()
 
@@ -182,6 +280,7 @@ class PlanTab(QtWidgets.QWidget):
         process.errorOccurred.connect(self.check_failed_to_start)
         self.process = process
         self.status.setText("Checking...")
+        self.show_start()
         self.timeout.start(self.timeout_ms)
         process.start()
 
@@ -190,6 +289,7 @@ class PlanTab(QtWidgets.QWidget):
             self.timeout.stop()
             self.process = None
             self.show_failure(f"The check couldn't be started ({sys.executable}).")
+            self.show_start()
 
     def check_timed_out(self) -> None:
         if self.process is not None:
@@ -218,11 +318,13 @@ class PlanTab(QtWidgets.QWidget):
         if self.pending:
             self.pending = False
             self.start_check()
+        self.show_start()
 
     # ---------------------------------------------------------------- showing it
 
     def show_failure(self, text: str) -> None:
         """The files couldn't be checked: no table (an old one would look current), and why."""
+        self.last_data = None
         last = [line for line in text.strip().splitlines() if line.strip()][-1:] or ["?"]
         self.status.setText(f"Checked at {datetime.datetime.now():%H:%M:%S}: the files can't be read.")
         self.summary.setText(last[0])
@@ -248,6 +350,7 @@ class PlanTab(QtWidgets.QWidget):
         self.setup.setVisible(bool(lines))
 
     def show_data(self, data: dict) -> None:
+        self.last_data = data
         now = datetime.datetime.now()
         self.status.setText(f"Checked at {now:%H:%M:%S}, after the last save.")
         self.summary.setText(plan_view.summary(data, now))
@@ -630,6 +733,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.run.open_make_safe = self.open_make_safe
         self.launch = launch_make_safe     # (replaced in the tests: they never open a window)
         self.make_safe_process = None      # the make_safe.py this panel opened (never stopped by the panel)
+        self.plan.open_run = self.open_run
+        self.launch_run = launch_main      # (replaced in the tests)
         if poll:
             QtCore.QTimer(self, interval=POLL_STATUS_MS, timeout=self.poll_status).start()
             self.poll_status()
@@ -657,6 +762,14 @@ class MainWindow(QtWidgets.QMainWindow):
             return False, str(e)
         return True, ""
 
+    def open_run(self, simulated: bool) -> tuple[bool, str]:
+        """python main.py (--simulate) in a console window of its own (the Plan tab has checked it may)."""
+        try:
+            self.launch_run(simulated)
+        except OSError as e:
+            return False, str(e)
+        return True, ""
+
     def poll_status(self) -> None:
         """Look at each source's run lock and status, and show what is going on (gui/run_view.py)."""
         found = []
@@ -669,6 +782,7 @@ class MainWindow(QtWidgets.QMainWindow):
         now = datetime.datetime.now().timestamp()
         self.situation = run_view.look(found, now)
         self.run.show_situation(self.situation, now)
+        self.plan.runs_seen(found, now)
         real = next((holder for label, holder, _ in found if label == "real"), None)
         self.run.show_make_safe(run_view.why_no_make_safe(real, self.make_safe_open(), os.name == "nt"))
         self.log.follow((self.situation.status or {}).get("log_file"))
@@ -680,6 +794,26 @@ def launch_make_safe():
     stops it, and a Ctrl+C in either window can't reach the other."""
     import subprocess
     return subprocess.Popen([sys.executable, "-X", "utf8", "make_safe.py", "--keep-open"], cwd=plan_view.SCRIPTS,
+                            creationflags=subprocess.CREATE_NEW_CONSOLE)
+
+
+def main_command(simulated: bool, keep_open: bool = True) -> str:
+    """The command line launch_main runs: cmd, so the window stays open when the run ends (/k; /c: closes, for the
+    tests). With /s, cmd removes the outer quotes and runs the rest as typed: the window's title, then python."""
+    program = "python main.py" + (" --simulate" if simulated else "")
+    cmd = os.environ.get("COMSPEC") or "cmd.exe"
+    return (f'"{cmd}" /s /{"k" if keep_open else "c"} "title {program} (started from the panel) & '
+            f'"{sys.executable}" -X utf8 main.py{" --simulate" if simulated else ""} --from-panel"')
+
+
+def launch_main(simulated: bool):
+    """python main.py (--simulate) --from-panel in a console window of its own (Windows), as if typed there: that
+    window is the run's console (Ctrl+C there stops it, as always), and it stays open when the run ends, to read its
+    last lines or start again. The panel's environment is passed on as it is. Closing the panel never stops the run;
+    closing that window while it runs stops it as closing any terminal would (without its cleanup: the Run tab then
+    says it ended without finishing)."""
+    import subprocess
+    return subprocess.Popen(main_command(simulated), cwd=plan_view.SCRIPTS,
                             creationflags=subprocess.CREATE_NEW_CONSOLE)
 
 

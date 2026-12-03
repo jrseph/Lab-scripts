@@ -17,6 +17,7 @@ The run holds core/run_lock.py's lock throughout: one program at a time uses the
     python main.py --check                   only step 1, and what would run (engine/check.py): nothing is
                                              connected, no lock is taken, no log is written
     python main.py --check --json FILE       the same, also written as data to FILE (the panel's Plan tab)
+    python main.py --from-panel              (added by the panel's Start buttons: only said in the log)
 """
 
 import argparse
@@ -65,14 +66,14 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
         if not options.simulate:
             with run_lock.held(program, operator) as lock, \
                     status.publishing(program=program, operator=operator, simulated=False):
-                return _run(lab=None, lock=lock, **settings)
+                return _run(lab=None, lock=lock, from_panel=options.from_panel, **settings)
         from simulated.lab import SimulatedLab
         with SimulatedLab(real_time=options.real_time) as lab:
             settings["database_path"] = lab.database_path
             settings["extra_metadata"] = {**extra_metadata, "simulated": True}
             with run_lock.held(program, operator) as lock, \
                     status.publishing(program=program, operator=operator, simulated=True):
-                return _run(lab=lab, lock=lock, **settings)
+                return _run(lab=lab, lock=lock, from_panel=options.from_panel, **settings)
     except run_lock.RunInProgress as e:
         print(f"\n{e}\nNothing has been connected or changed.")
         return 1
@@ -89,6 +90,8 @@ def parse_command_line(command_line) -> argparse.Namespace:
                              "another program uses the instruments)")
     parser.add_argument("--json", metavar="FILE", help="with --check: also write the check as data to FILE (the "
                                                        "panel's Plan tab reads it)")
+    parser.add_argument("--from-panel", action="store_true",
+                        help="added by the panel's Start buttons (python panel.py): only said in the log")
     options = parser.parse_args(list(command_line or []))
     if options.real_time and not options.simulate:
         parser.error("--real-time only goes with --simulate")
@@ -121,12 +124,12 @@ def _check_only(json_path, *, queue, acquire_always, wiring, dividers, amp_sensi
     return 0 if checked.ok else 1
 
 
-def _run(*, lab, lock, database_path, show_debug, keep_logs_days, experiment_name, sample_name, extra_metadata,
-         wiring, dividers, amp_sensitivity, awg_lines, magnet_setup, voltage_steps, device_limits,
+def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_days, experiment_name, sample_name,
+         extra_metadata, wiring, dividers, amp_sensitivity, awg_lines, magnet_setup, voltage_steps, device_limits,
          read_fridge, temperature_settle, lockin, lockin_presets, pulses,
          unattended, unattended_answers, acquire_always, queue):
     """run_main's work. lab: a simulated/lab.py SimulatedLab (a simulated run), or None (the real instruments).
-    lock: the core/run_lock.py lock this run holds."""
+    lock: the core/run_lock.py lock this run holds. from_panel: started by the panel's Start button (logged)."""
     # (status.outcome: how the run ended, for the panel: each return below says it)
     if not database_path.strip():
         print("Set database_path in my_setup/device.py (where the data goes) before the first run.")
@@ -136,6 +139,8 @@ def _run(*, lab, lock, database_path, show_debug, keep_logs_days, experiment_nam
                              label="[SIMULATED] " if lab is not None else "")
     status.follow_log()
     status.stage("checking", log_file=log_file)
+    if from_panel:
+        logging.info("Started with the panel's Start button: this window is the run's console.")
     if lab is not None:
         logging.info(lab.describe())
     if lock.unfinished:

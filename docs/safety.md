@@ -68,6 +68,17 @@ The panel's **Make safe...** button opens it in a window of its own (`python mak
 for Enter before closing), only while no program is using the real instruments; the panel itself still moves
 nothing, and closing the panel never stops it.
 
+## Starting from the panel
+
+The Plan tab's **Start** buttons don't run anything themselves: they open `python main.py` (or `--simulate`) in a
+console window of its own, as if typed there, so a run started this way is the same as one started by hand. It
+checks the files again as they are then, takes the lock (refusing if another program holds it), connects, asks its
+start-up questions, and waits at the confirmation screen; nothing moves before Enter is pressed there. The real one
+asks "are you sure?" first; both can be used only when the panel's last check found no problems, nothing was saved
+since, and nothing holds that lock. The run's log says it was started from the panel. That window is the run's
+console: Ctrl+C there stops the run, and closing it while the run goes stops it without its cleanup (as closing
+any terminal would): use Stop now or Ctrl+C instead.
+
 ## Stopping from the panel
 
 The panel's **Stop now** (python panel.py, Run tab) is Ctrl+C: the run raises the same signal in its own process,
