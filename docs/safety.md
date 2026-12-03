@@ -71,11 +71,20 @@ nothing, and closing the panel never stops it.
 ## Stopping from the panel
 
 The panel's **Stop now** (python panel.py, Run tab) is Ctrl+C: the run raises the same signal in its own process,
-so the same handler, cleanup and guards apply. It acts only while a measurement is running and no question is waiting
-in the console (a question waits for a typed line, which a signal can't end: answer it, or press Ctrl+C there), and
-only ONCE: while a stop is under way (from the panel, or Ctrl+C in the console) a further one is refused, because a
+so the same handler, cleanup and guards apply. It acts only while a measurement is running (and, if a question is waiting,
+only when that question is read key by key: see below; one typed with input() can only be ended by answering it, or
+by Ctrl+C in its console), and only ONCE: while a stop is under way (from the panel, or Ctrl+C in the console) a further one is refused, because a
 second Ctrl+C can cut a long cleanup step short (e.g. hold the magnet where it is instead of ramping it to its end
 value). A deliberate second Ctrl+C in the console still does that, as before.
+
+**Answering a question from the panel.** During a run in a real Windows console (the Anaconda Prompt, VS Code's
+terminal, Windows Terminal), the run reads its questions' answers key by key (core/keyboard.py), so the panel can
+answer them too, whichever comes first: one button per answer, with what it does, and "are you sure?" for every
+answer except the safe one. The run takes a panel answer only for the question still waiting, and only if it is one
+of its options; it prints "Answered from the panel: r" in the console and logs it. Keys pressed BEFORE a question
+appeared are thrown away, so type-ahead never answers a safety question. The confirmation screen (Enter to start)
+is answered in the console only. Anywhere else (Spyder's console, a pipe), questions are typed as always, and the
+panel says to answer them in the console. With a question read key by key, Stop now works during it too.
 
 **Stop after this measurement** (the panel's button, or `python stop_after.py` from another console; `--cancel` to
 go on after all) lets the running measurement finish normally, then skips the rest. Every request is logged by the

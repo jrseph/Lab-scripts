@@ -95,9 +95,12 @@ features in more detail; this page only lists them.
      at most twice a second, never waiting for the panel. Console still the master.
   5. **The panel's controls:** ~~stop now, stop after this measurement~~ (done 2026-12-03: commands the run acts
      on, as Ctrl+C, once; stop_after.py is the console's twin; safety.md); ~~make safe~~ (done 2026-12-03:
-     make_safe.py --keep-open in a console of its own, only when the real instruments are free); to do: answering
-     questions from the panel (the console waits for a line: the question must be answerable from either). Later:
-     starting a run from the panel; notes appended to finished runs.
+     make_safe.py --keep-open in a console of its own, only when the real instruments are free); ~~answering
+     questions from the panel~~ (done 2026-12-03: read key by key in a real console, core/keyboard.py; type-ahead
+     thrown away; the confirmation screen console-only). Lab check: answering, Backspace and Ctrl+C at a question
+     in the Anaconda Prompt, VS Code's terminal and Windows Terminal. Next: starting a run from the panel (opening
+     python main.py in a console of its own, then answering its confirmation screen from the panel too); notes
+     appended to finished runs.
   - Designed for from the start, built later: a **Live** tab (fast views of unsaved data: video-mode scans while
     tuning, time-resolved current, VNA traces; plottr can't refresh fast enough); controls published as a generic
     list (role, instrument, output, value, time), so a second MFLI, a VNA or Keithleys need no panel code;

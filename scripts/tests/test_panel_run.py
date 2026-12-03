@@ -220,7 +220,8 @@ def test_a_question_waiting_in_the_console_is_shown():
     run_simulated(at_the_confirmation_screen)
     kind, simulated, hidden, text = seen[0]
     assert kind == "running" and simulated and not hidden, seen[0][:3]
-    assert text.startswith("Waiting for an answer IN THE CONSOLE") and "Press Enter to start" in text, text[:200]
+    assert text.startswith("A question is waiting (since ") and "answer it IN THE RUN'S CONSOLE" in text, text[:200]
+    assert text.rstrip().endswith("Press Enter to start, or type q to quit:"), text[-200:]
 
 
 SHORT_QUEUE = """

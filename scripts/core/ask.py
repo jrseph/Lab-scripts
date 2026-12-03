@@ -2,7 +2,8 @@
 Every question the code asks during a run goes through here (and the messages that go with them).
 
 Why: so the same safety questions can be answered in different ways, without changing the checks:
-  - at the keyboard (the default): exactly as before;
+  - at the keyboard (the default); during a run in a real console, read key by key, so the panel (python
+    panel.py) can answer too, and keys typed before a question appeared never answer it (ConsoleAsker);
   - unattended (e.g. an overnight queue): a question never blocks the run. It gets the answer decided in
     advance, or else its SAFE answer, which stops that measurement (the queue then goes on with the next, if
     everything was left safe: engine/queue.py); either way it is logged;
@@ -40,12 +41,13 @@ THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is t
     start_queue              the confirmation screen: Enter starts the queue / q quits                  safe: q
 """
 
+import builtins
 import logging
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Optional
 
-from core import status
+from core import keyboard, status
 from core.safety import UserAbort
 
 
@@ -94,24 +96,61 @@ def _please_type(options) -> str:
     return f"--> Please type {', '.join(options[:-1])} or {options[-1]}." if len(options) > 1 else f"--> Please type {options[0]}."
 
 
+def _input_is_pythons_own() -> bool:
+    """input() not replaced (the tests replace it with their own, which must then answer every question)."""
+    return isinstance(builtins.input, type(len)) and getattr(builtins.input, "__module__", None) == "builtins"
+
+
+# Answered only in the console, even during a run (starting a queue from the panel is a later step)
+CONSOLE_ONLY = ("start_queue",)
+
+
 class ConsoleAsker(Asker):
-    """At the keyboard: the message is printed, then the prompt; an answer that isn't an option is asked again."""
+    """
+    At the keyboard: the message is printed, then the prompt; an answer that isn't an option is asked again.
+
+    During a run (core/status.py publishing) in a real Windows console, the keys are read one at a time
+    (core/keyboard.py) instead of input(): keys pressed before the question appeared are thrown away, so type-ahead
+    never answers it; and the panel can answer it too (not the CONSOLE_ONLY ones), whichever comes first. A panel
+    answer is checked by the run (core/status.py: still this question, one of its options), printed here, and logged.
+    Anywhere else (not a run, Spyder's console, a pipe, the tests' own input()): input(), as always.
+    """
+    keys = None              # (the tests: a stand-in keyboard for core/keyboard.read_line)
+
+    def _reads_keys(self) -> bool:
+        return (status.publishing_now() and _input_is_pythons_own()
+                and (self.keys is not None or keyboard.is_console()))
 
     def answer(self, question: Question) -> str:
         if question.message:
             print(question.message)
-        status.question(question)               # (the panel shows it while it waits: core/status.py)
+        by_keys = self._reads_keys()
+        serial = status.ask(question, answerable=by_keys and question.id not in CONSOLE_ONLY)   # (the panel shows it)
         try:
-            while True:
-                reply = input(question.prompt).strip()
-                if question.options is None:
-                    return reply
-                reply = reply.lower()
-                if reply in question.options:
-                    return reply
-                print(_please_type(question.options))
-        finally:
-            status.question(None)
+            reply, by = self._read(question, by_keys, serial)
+        except BaseException:
+            status.question(None)            # (e.g. Ctrl+C at the question: none waits any more)
+            raise
+        status.answered(serial, by, reply)
+        return reply
+
+    def _read(self, question: Question, by_keys: bool, serial) -> tuple[str, str]:
+        while True:
+            if by_keys:
+                source, reply = keyboard.read_line(question.prompt, lambda: status.take_panel_answer(serial),
+                                                   keys=self.keys)
+                by = "the panel" if source == "elsewhere" else "the console"
+            else:
+                reply, by = input(question.prompt), "the console"
+            reply = reply.strip()
+            if by == "the panel":
+                print(f"Answered from the panel: {reply or '(Enter)'}")
+            if question.options is None:
+                return reply, by
+            reply = reply.lower()
+            if reply in question.options:
+                return reply, by
+            print(_please_type(question.options))
 
     def tell(self, message: str) -> None:
         print(message)

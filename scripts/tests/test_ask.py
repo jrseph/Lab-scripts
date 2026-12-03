@@ -171,6 +171,7 @@ def test_a_gui_receives_every_question_with_its_options():
 
 ALLOWED = {   # files that still read the keyboard directly, and why
     "core/ask.py": "the one place questions are asked",
+    "core/keyboard.py": "the console's keys, read one at a time for core/ask.py during a run",
     "awg_check.py": "a bench tool, interactive by nature",
 }
 
@@ -182,7 +183,7 @@ def test_no_keyboard_prompts_left_in_the_code_a_run_uses():
         if relative.startswith("tests/") or relative in ALLOWED:
             continue
         for number, line in enumerate(open(path, encoding="utf-8"), start=1):
-            if re.search(r"(?<![\w.])input\(", line) and not line.lstrip().startswith("#"):
+            if re.search(r"(?<![\w.])input\(|getw?ch\(", line) and not line.lstrip().startswith("#"):
                 found.append(f"{relative}:{number}: {line.strip()}")
     assert not found, "keyboard prompts outside core/ask.py:\n   " + "\n   ".join(found)
 

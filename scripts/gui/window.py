@@ -325,6 +325,18 @@ class RunTab(QtWidgets.QWidget):
         self.question.setStyleSheet(BANNER_STYLE)
         self.question.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
         self.question.hide()
+        # Its answers (one button each), or a box for a typed answer, or why it can only be answered in the console
+        self.answers = QtWidgets.QWidget()
+        self.answers_layout = QtWidgets.QHBoxLayout(self.answers)
+        self.answers_layout.setContentsMargins(0, 0, 0, 0)
+        self.answers.hide()
+        self.answer_buttons = []
+        self.answer_text = QtWidgets.QLineEdit(placeholderText="type the answer here, as you would in the console")
+        self.answer_send = QtWidgets.QPushButton("Send this answer", clicked=self.send_typed_answer)
+        self.answers_note = QtWidgets.QLabel(wordWrap=True)
+        self.question_shown = None         # the number of the question the answers are for
+        self.answer_watch = None           # (question number, what): to say who answered it in the end
+        self.pending_question = None       # the number of the question the last command answered
         self.queue = _table(run_view.QUEUE_COLUMNS)
         self.values = _table(run_view.VALUE_COLUMNS)
         self.shown = None                  # what the tables show now (show_situation)
@@ -332,7 +344,7 @@ class RunTab(QtWidgets.QWidget):
         # why), set by the main window (it knows which folder the run is in); confirm(text): yes or no
         self.send = None
         self.confirm = lambda text: QtWidgets.QMessageBox.question(
-            self, "Stop the run?", text, QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            self, "Please confirm", text, QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
             QtWidgets.QMessageBox.No) == QtWidgets.QMessageBox.Yes
         self.stop_now = QtWidgets.QPushButton("Stop now (as Ctrl+C)", clicked=self.ask_stop_now)
         self.stop_after = QtWidgets.QPushButton("Stop after this measurement", clicked=self.ask_stop_after)
@@ -353,7 +365,7 @@ class RunTab(QtWidgets.QWidget):
             box_layout.addWidget(table)
             split.addWidget(box)
         layout = QtWidgets.QVBoxLayout(self)
-        for widget in (self.title, self.detail, self.now, self.question):
+        for widget in (self.title, self.detail, self.now, self.question, self.answers):
             layout.addWidget(widget)
         controls = QtWidgets.QHBoxLayout()
         controls.addWidget(self.stop_now)
@@ -403,13 +415,67 @@ class RunTab(QtWidgets.QWidget):
         else:
             self._send("stop_after", "Stop after this measurement")
 
-    def _send(self, command: str, what: str) -> None:
+    # ---------------------------------------------------------------- answering a question
+
+    def show_answers(self, situation) -> None:
+        """The answers for the question waiting (rebuilt only when a new one appears)."""
+        asked = (situation.status or {}).get("question") if situation.kind == "running" else None
+        serial = asked.get("serial") if asked else None
+        if serial == self.question_shown:
+            return
+        self.question_shown = serial
+        while self.answers_layout.count():               # (the last question's buttons and spacing)
+            item = self.answers_layout.takeAt(0)
+            if item.widget() is not None:
+                item.widget().hide()
+        for button in self.answer_buttons:
+            button.deleteLater()
+        self.answer_buttons = []
+        if asked is None:
+            self.answers.hide()
+            return
+        why = run_view.why_no_answer(situation)
+        if why is not None:
+            self.answers_note.setText(why)
+            self.answers_layout.addWidget(self.answers_note)
+            self.answers_note.show()
+        elif asked.get("options") is None and asked.get("kind") == "text":
+            self.answer_text.clear()
+            for widget in (self.answer_text, self.answer_send):
+                self.answers_layout.addWidget(widget)
+                widget.show()
+        else:
+            for choice in run_view.choices(asked):
+                button = QtWidgets.QPushButton(choice.label, clicked=lambda _, c=choice: self.answer(c))
+                button.setToolTip("Sent as if typed in the run's console" + (" (you are asked first)" if choice.confirm
+                                                                               else ""))
+                self.answers_layout.addWidget(button)
+                self.answer_buttons.append(button)
+            self.answers_layout.addStretch(0)
+        self.answers.show()
+
+    def answer(self, choice) -> None:
+        asked = ((self.situation.status or {}) if self.situation else {}).get("question") or {}
+        if choice.confirm and not self.confirm(f"Answer this question with  {choice.label}?\n\n"
+                                               f"{asked.get('message', '').strip()}\n{asked.get('prompt', '').strip()}"):
+            return
+        self._send("answer", f"Answer {choice.value or '(Enter)'}", serial=asked.get("serial"), value=choice.value)
+
+    def send_typed_answer(self) -> None:
+        text = self.answer_text.text().strip()
+        asked = ((self.situation.status or {}) if self.situation else {}).get("question") or {}   # (before asking:
+        if text and self.confirm(f"Answer this question with  {text!r}?\n\n"                       # the run refuses
+                                 f"{asked.get('message', '').strip()}\n{asked.get('prompt', '').strip()}"):  # a later one)
+            self._send("answer", f"Answer {text!r}", serial=asked.get("serial"), value=text)
+
+    def _send(self, command: str, what: str, **fields) -> None:
         if self.send is None:
             return
-        ok, ident = self.send(command)
+        ok, ident = self.send(command, **fields)
         now = datetime.datetime.now()
         if ok:
             self.pending = (ident, what, now.timestamp())
+            self.pending_question = fields.get("serial")
             self.feedback.setText(f"{what}: sent at {now:%H:%M:%S}, waiting for the run to confirm...")
             self.feedback.setStyleSheet("")
         else:
@@ -437,6 +503,8 @@ class RunTab(QtWidgets.QWidget):
                 self.feedback.setText(f"{what}: {answer['done']} (received {answer['received']}).")
                 self.feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};" if answer["done"].startswith(
                     ("not done", "ignored")) else "")
+                if answer["done"].startswith("answered"):
+                    self.answer_watch = (self.pending_question, what)
             elif situation.kind != "running":
                 self.pending = None
                 self.feedback.setText(f"{what}: the run ended before it received this.")
@@ -447,9 +515,25 @@ class RunTab(QtWidgets.QWidget):
                                       f"run's console to stop it now.")
                 self.feedback.setStyleSheet(f"color: {PROBLEM_COLOUR.name()};")
 
+    def _show_who_answered(self, status: dict) -> None:
+        """Once the question the panel answered is over: who answered it in the end (the console may have been first)."""
+        if self.answer_watch is None:
+            return
+        serial, what = self.answer_watch
+        last = status.get("last_answer") or {}
+        if last.get("serial") == serial:
+            self.answer_watch = None
+            if last.get("by") == "the panel":
+                self.feedback.setText(f"{what}: done, the run took the panel's answer ({last['at']}).")
+            else:
+                self.feedback.setText(f"{what}: the console answered first ({last.get('value') or '(Enter)'}), so "
+                                      f"the panel's answer wasn't used.")
+
     def show_situation(self, situation, now_unix: float) -> None:
         self.situation = situation
         self._show_controls(situation, now_unix)
+        self._show_who_answered(situation.status or {})
+        self.show_answers(situation)
         colour = SITUATION_COLOURS.get(situation.kind)
         self.title.setStyleSheet(f"background: {colour}; padding: 4px;" if colour else "padding: 4px;")
         self.title.setText(("SIMULATED. " if situation.simulated else "") + situation.title)
@@ -467,8 +551,10 @@ class RunTab(QtWidgets.QWidget):
             message = "\n".join(line for line in (asked.get("message") or "").splitlines() if line.strip())
             if len(message) > 600:
                 message = "..." + message[-600:]
-            self.question.setText(f"Waiting for an answer IN THE CONSOLE (since {asked['since']}): "
-                                  f"{asked['prompt'].strip()}\n{message}")
+            where = ("here (below) or in the run's console" if asked.get("answerable_from_panel")
+                     and asked.get("id") != "start_queue" else "IN THE RUN'S CONSOLE")
+            self.question.setText(f"A question is waiting (since {asked['since']}): answer it {where}.\n{message}\n"
+                                  f"{asked['prompt'].strip()}")
         self.question.setVisible(bool(asked))
         queue = run_view.queue_rows(status) if status else []
         values = run_view.value_rows(status, now_unix) if status else []
@@ -548,13 +634,13 @@ class MainWindow(QtWidgets.QMainWindow):
             QtCore.QTimer(self, interval=POLL_STATUS_MS, timeout=self.poll_status).start()
             self.poll_status()
 
-    def send_command(self, command: str) -> tuple[bool, str]:
-        """Send `command` to the run shown now, in the folder it came from (gui/run_view.send_command)."""
+    def send_command(self, command: str, **fields) -> tuple[bool, str]:
+        """Send `command` to the run shown now, in the folder it came from (core/status.send_command)."""
         situation = self.situation
         if situation is None or situation.status is None:
             return False, "no run is shown"
         folders = dict(self.sources if self.sources is not None else run_view.sources())
-        return run_view.send_command(folders[situation.source], situation.status, command)
+        return run_view.send_command(folders[situation.source], situation.status, command, **fields)
 
     def make_safe_open(self) -> bool:
         return self.make_safe_process is not None and self.make_safe_process.poll() is None

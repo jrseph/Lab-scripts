@@ -18,7 +18,6 @@ A real run is shown before a simulated one; otherwise the more recent.
 """
 
 import datetime
-import json
 import os
 import re
 from dataclasses import dataclass
@@ -114,7 +113,8 @@ def why_no_stop(situation: Situation) -> Optional[str]:
         return STOP_REASONS["not started"]
     if status.get("stopping"):                           # (a second stop would be a second Ctrl+C)
         return STOP_REASONS["stopping"]
-    if status.get("question"):
+    question = status.get("question")
+    if question and not question.get("answerable_from_panel"):    # (that console waits for a typed line)
         return STOP_REASONS["question"]
     if not status.get("stoppable"):
         return STOP_REASONS["between"]
@@ -122,6 +122,50 @@ def why_no_stop(situation: Situation) -> Optional[str]:
 
 
 send_command, acknowledgement = status_module.send_command, status_module.acknowledgement   # (core/status.py)
+
+
+@dataclass
+class Choice:
+    value: str          # what is sent (as if typed): an option, "" for Enter, or the text typed in the panel
+    label: str          # the button: the option and what it does, e.g. "r: ramp the gate to the nearest limit, 0.4 V"
+    confirm: bool       # asked "are you sure?" first: every answer except the question's safe one
+
+
+_BRACKETED = re.compile(r"^\s*\[(\w)\]\s*(.+?)\s*$", re.MULTILINE)          # "  [r] ramp the gate to ..."
+_TYPE = re.compile(r"(?:^|,|\bor)\s*(?:Type\s+)?(\w) to (.+?)(?=,|\s+or\s+\w to |:\s*$|$)")   # "Type w to wait..., g to"
+_PLAIN = {"y": "yes", "n": "no", "q": "quit", "a": "abort", "c": "continue"}
+
+
+def why_no_answer(situation: Situation) -> Optional[str]:
+    """Why the question shown can't be answered from the panel (None: it can)."""
+    question = (situation.status or {}).get("question")
+    if situation.kind != "running" or not question:
+        return "No question is waiting."
+    if question.get("id") == "start_queue":
+        return "The confirmation screen: press Enter (or type q) in the run's console."
+    if not question.get("answerable_from_panel"):
+        return ("Answer it in the run's console (it can only take answers from the panel when it runs in a real "
+                "Windows console, e.g. the Anaconda Prompt or VS Code's terminal).")
+    return None
+
+
+def choices(question: dict) -> list[Choice]:
+    """The answers the panel offers for a question (core/status.py's): one per option, each with what it does (from
+    the question's own words); "Done" for one that waits for Enter; for free text, none (the panel asks for it)."""
+    safe = question.get("safe")
+    if question.get("kind") == "wait":
+        return [Choice("", "Done (as Enter)", confirm=True)]
+    options = question.get("options")
+    if not options:
+        return []
+    said = {key.lower(): text for key, text in _BRACKETED.findall(question.get("message") or "")}
+    for key, text in _TYPE.findall(question.get("prompt") or ""):
+        said.setdefault(key.lower(), text.strip().rstrip(":").strip())
+    found = []
+    for option in options:
+        what = said.get(option) or _PLAIN.get(option) or ("Enter" if option == "" else "")
+        found.append(Choice(option, f"{option}: {what}" if what and option else (what or option), confirm=option != safe))
+    return found
 
 
 def why_no_make_safe(real_holder: Optional[dict], still_open: bool, can_open_console: bool) -> Optional[str]:

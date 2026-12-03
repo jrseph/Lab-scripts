@@ -64,7 +64,8 @@ def test_the_run_acts_on_a_command_once_only_if_it_is_for_it_and_says_what_it_di
                 return publisher.data["commands"][-1]["done"] if publisher.data["commands"][-1]["id"] == ident else None
             assert act("stop", "a").startswith("not done: no measurement is running") and not raised
             status.stoppable(True)
-            status.question(type("Q", (), {"id": "x", "message": "", "prompt": "?", "options": None})())
+            from core.ask import Question
+            status.ask(Question("x", "", "?", None, None, "wait"), answerable=False)   # (typed at the console only)
             assert act("stop", "b").startswith("not done: a question is waiting") and not raised
             status.question(None)
             assert act("stop", "c", process=os.getpid() + 1).startswith("ignored: it was meant for another run")

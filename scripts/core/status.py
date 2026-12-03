@@ -23,6 +23,9 @@ acts on it once, says what it did in the status ("commands"), logs it, and remov
                        it wakes a wait at once), and only while a measurement is running (engine/queue.py says when)
     stop_after         the queue stops once the running measurement has ended (the rest skipped)
     cancel_stop_after  go on after all
+    answer             the answer to the question waiting now (its "serial", and the "value"): only if it is still
+                       that question, it may be answered from the panel, and the value is one of its options
+                       (core/ask.py takes it, as if typed; who answered is kept in "last_answer")
 """
 
 import datetime
@@ -63,13 +66,14 @@ def read_status(folder: str) -> Optional[dict]:
     return data if isinstance(data, dict) else None
 
 
-def send_command(folder: str, status: dict, command: str, sender: str = "the panel") -> tuple[bool, str]:
+def send_command(folder: str, status: dict, command: str, sender: str = "the panel", **fields) -> tuple[bool, str]:
     """Leave `command` for the run whose status this is (it acts on it: Publisher.check_commands). (True, its id)
-    once it is there; (False, why) if it couldn't be written (then nothing was sent)."""
+    once it is there; (False, why) if it couldn't be written (then nothing was sent). fields: e.g. for "answer", the
+    question's serial and the value."""
     import uuid
     ident = uuid.uuid4().hex
     data = {"id": ident, "command": command, "process": status.get("process"),
-            "started_unix": status.get("started_unix"), "sent_unix": time.time(), "from": sender}
+            "started_unix": status.get("started_unix"), "sent_unix": time.time(), "from": sender, **fields}
     path = os.path.join(folder, COMMAND_FILE)
     try:
         with open(path + ".part", "w", encoding="utf-8") as f:
@@ -119,7 +123,7 @@ class Publisher:
                      "process": os.getpid(), "started": _stamp(now), "started_unix": now, "updated_unix": now,
                      "stage": "starting", "log_file": None, "plan": None, "queue": [], "current": None,
                      "now": None, "question": None, "values": {}, "ended": None, "ended_how": None,
-                     "outcome": None, "stoppable": False, "stop_after": None, "commands": []}
+                     "outcome": None, "stoppable": False, "stop_after": None, "commands": [], "last_answer": None}
         # The latest point (and line) saved, for the writer: each set by ONE assignment (no lock on this path, which
         # runs at every point and could be interrupted at any moment by a stop)
         self._last_point = self._last_line = None       # (setpoints, readings, unix time)
@@ -130,6 +134,8 @@ class Publisher:
         self.stoppable = False         # a measurement is running: "stop" may act now (engine/queue.py sets it)
         self.stop_after = None         # {"asked": "hh:mm:ss"}: stop once the running measurement has ended
         self.stopped_from_panel = False
+        self._questions = 0            # each question published gets the next number (an answer must name it)
+        self._panel_answer = None      # (question number, answer) from the panel, until core/ask.py takes it
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="run status", daemon=True)
 
@@ -244,7 +250,7 @@ class Publisher:
             elif now - float(command.get("sent_unix", 0)) > COMMAND_MAX_AGE_S:
                 done = f"ignored: it was sent more than {COMMAND_MAX_AGE_S:g} s ago"
             else:
-                done = self._act(command.get("command"))
+                done = self._act(command if command.get("command") == "answer" else command.get("command"))
             if done.startswith(("not done", "ignored")):      # (the ones acted on are logged as they are)
                 logging.warning(f"A '{command.get('command')}' from {command.get('from', 'the panel')} was not acted "
                                 f"on: {done}.")
@@ -256,8 +262,53 @@ class Publisher:
         except OSError:
             pass                                       # (the panel reading it this instant: next time)
 
+    # ---------------------------------------------------------------- questions (core/ask.py)
+
+    def ask(self, asked, answerable: bool) -> int:
+        """A question now waits for an answer (core/ask.py's Question); answerable: also from the panel. Its number."""
+        with self.lock:
+            self._questions += 1
+            self._panel_answer = None
+            self.data["question"] = {
+                "serial": self._questions, "id": asked.id, "kind": asked.kind, "message": asked.message,
+                "prompt": asked.prompt, "options": list(asked.options) if asked.options else None, "safe": asked.safe,
+                "answerable_from_panel": bool(answerable), "since": _stamp(time.time())[11:]}
+            return self._questions
+
+    def take_panel_answer(self, serial: int) -> Optional[str]:
+        """The panel's answer to question `serial`, if one has come (once)."""
+        answer = self._panel_answer
+        if answer is not None and answer[0] == serial:
+            self._panel_answer = None
+            return answer[1]
+        return None
+
+    def answered(self, serial: int, by: str, value: str) -> None:
+        with self.lock:
+            question = self.data.get("question") or {}
+            self.data["question"] = None
+            self.data["last_answer"] = {"serial": serial, "id": question.get("id"), "by": by, "value": value,
+                                        "at": _stamp(time.time())[11:]}
+
+    def _answer(self, command: dict) -> str:
+        question = self.data.get("question")
+        if question is None or question.get("serial") != command.get("serial"):
+            return "not done: that question isn't waiting any more (answered in the console?)"
+        if not question.get("answerable_from_panel"):
+            return "not done: this question can only be answered in the run's console"
+        value = str(command.get("value", "")).strip()
+        if question.get("options") is not None:
+            value = value.lower()
+            if value not in question["options"]:
+                return f"not done: {value!r} isn't one of the options ({', '.join(question['options'])})"
+        logging.warning(f"Answer from the panel to '{question['id']}': {value or '(Enter)'}")
+        self._panel_answer = (question["serial"], value)
+        return f"answered: {value or '(Enter)'}"
+
     def _act(self, command) -> str:
         """Carry out one command; what was done, in words. Every request is logged before it is acted on."""
+        if isinstance(command, dict):                  # (an answer comes with its question's number and value)
+            return self._answer(command)
         if command == "stop":
             if not self.stoppable:
                 return "not done: no measurement is running (to stop now, press Ctrl+C in the run's console)"
@@ -265,7 +316,9 @@ class Publisher:
                 # A second stop would be a second Ctrl+C: during the cleanup it can cut a long step short (e.g. hold
                 # the magnet where it is), which a click from someone impatient must never do
                 return "not done: already stopping (the measurement is returning everything to a safe state)"
-            if self.data.get("question") is not None:  # (the console waits for a line: a signal can't end that)
+            question = self.data.get("question")
+            if question is not None and not question.get("answerable_from_panel"):
+                # (that console waits for a typed line, which a signal can't end; one read key by key can)
                 return "not done: a question is waiting in the console: answer it there, or press Ctrl+C there"
             logging.warning("Stop asked from the panel: stopping as with Ctrl+C (the measurement returns everything "
                             "to a safe state, then the queue stops).")
@@ -427,9 +480,28 @@ def saved(slot: str, setpoints, readings) -> None:
         _current.saved(slot, setpoints, readings)
 
 
+def publishing_now() -> bool:
+    return _current is not None
+
+
+def ask(asked, answerable: bool) -> Optional[int]:
+    """A question waiting at the keyboard (core/ask.py's Question), published with its number (returned; None: not
+    publishing). answerable: the panel may answer it too."""
+    return _current.ask(asked, answerable) if _current is not None else None
+
+
+def take_panel_answer(serial: Optional[int]) -> Optional[str]:
+    """The panel's answer to question `serial`, once, if one has come (None: none yet)."""
+    return _current.take_panel_answer(serial) if _current is not None and serial is not None else None
+
+
+def answered(serial: Optional[int], by: str, value: str) -> None:
+    """Question `serial` was answered (by "the console" or "the panel"): no question waits now; who answered, kept."""
+    if _current is not None and serial is not None:
+        _current.answered(serial, by, value)
+
+
 def question(asked) -> None:
-    """A question waiting at the keyboard (core/ask.py's Question), or None once answered."""
-    if _current is not None:
-        _current.update(question=None if asked is None else {
-            "id": asked.id, "message": asked.message, "prompt": asked.prompt,
-            "options": list(asked.options) if asked.options else None, "since": _stamp(time.time())[11:]})
+    """No question waits any more (asked: None), e.g. after Ctrl+C at one. (Publishing one: ask().)"""
+    if _current is not None and asked is None:
+        _current.update(question=None)
