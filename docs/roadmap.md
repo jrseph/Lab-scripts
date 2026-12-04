@@ -23,6 +23,10 @@ features in more detail; this page only lists them.
   simulated measurements. On the lab PC, the checks in [lab_pc_environment.md](lab_pc_environment.md) ("Copying
   it to the lab PC", step 5: each instrument once, the iPS above all); `qcodes-2026` stays until it has run a
   real measurement.
+- **Lab start on the lab PC** (built 2026-12-04, [lab_pc_environment.md](lab_pc_environment.md)): a desktop shortcut
+  to `scripts/lab_start.bat` (once), VS Code's interpreter set to `qcodes-2026-12` (once); check it opens everything
+  (the DECS GUI at `http://192.168.1.254`, LabOne at the MFLI's address). InSpectra Gadget there needs a copy of
+  qcodes++ and its `.pth` line.
 - **Setting the mixing chamber with new values** (round 3, T1, T3, T4, T4b): the setpoint read-back was made
   patient after round 3. A long queue with `T_mc` as the outer axis (as run on 2026-12-01) also covers T4b.
 - **R6 again:** an AWG output left on is caught before the queue starts.

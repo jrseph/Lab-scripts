@@ -38,7 +38,12 @@ def initialise_station(required_instruments: list[str]) -> Station:
 
 def address_of(station: Station, name: str) -> str:
     """The address an instrument is reached at, from config/station_config.yaml (e.g. "169.254.130.18:8004")."""
-    init = ((station.config or {}).get("instruments", {}).get(name) or {}).get("init") or {}
+    return address_in(station.config or {}, name)
+
+
+def address_in(config: dict, name: str) -> str:
+    """The same, from the station configuration as read from the file (lab_status.py: nothing connected)."""
+    init = ((config.get("instruments") or {}).get(name) or {}).get("init") or {}
     if "address" in init:
         return str(init["address"])
     if "host" in init:

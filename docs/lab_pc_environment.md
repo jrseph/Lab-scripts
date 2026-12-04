@@ -216,3 +216,28 @@ entry to that environment's `python.exe`.
 The instruments' addresses are in `config/station_config.yaml`. The MFLI's changed on its own once (it uses an
 automatic 169.254.x.x address); fixed addresses for every instrument, on one private subnet of the lab PC's
 instrument network adapter, avoid that. Update the file when they change.
+
+## Lab start (on the lab PC)
+
+`scripts/lab_start.bat` opens the working set with one double-click. Make a desktop shortcut to it once
+(right-click it, Send to, Desktop). It opens:
+
+- **VS Code** on the `scripts` folder: its terminal is where `python main.py` runs. Once, in VS Code, choose the
+  environment (Python: Select Interpreter, `qcodes-2026-12`) so the terminal has it.
+- **The control panel** (`python panel.py`).
+- **plottr-inspectr**, with no database: open the one you want from its File menu.
+- **InSpectra Gadget**, if qcodes++ can be found from the environment. On the lab PC that needs a copy of qcodes++
+  there, and the one line in `Lib\site-packages\qcodespp_checkout.pth` (InSpectra Gadget, above) pointing at it;
+  otherwise it says so and opens the rest.
+- **Chrome** with the DECS GUI (`http://192.168.1.254`; or `http://gui.decs.oi/` if the lab PC can look that name
+  up) and LabOne (the MFLI's own address, from `config/station_config.yaml`).
+
+Then it prints the lab's status (`python lab_status.py`, read only): the environment, uncommitted code changes,
+whether a program is using the instruments or **the last run ended without finishing** (check the outputs with
+`python make_safe.py` before touching any cables), whether `database_path` is set, not in a synced folder and has
+free space, the wiring last confirmed on this PC, and the instruments' addresses. Lines starting with `!!` need a
+look. It never connects an instrument, takes the run lock, starts decs_visa or starts a run.
+
+The environment's name and the DECS GUI's address are the two settings at the top of `lab_start.bat`.
+`lab_start.bat --dry-run` (in a terminal) only says what it would open. Once, in Windows: the power plan set to
+never sleep, and no automatic restarts for updates (running_measurements.md).
