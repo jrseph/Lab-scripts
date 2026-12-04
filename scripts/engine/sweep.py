@@ -176,7 +176,7 @@ from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
 from engine.acquire import Acquisition, Demod, DemodReading, Temperature
 from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, names_with
-from engine.safe_order import Leaving, end_steps, mfli_leaving
+from engine.safe_order import Leaving, Starting, end_steps, mfli_leaving, start
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from measurements.instrument_helpers.temperature import (COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE,
                                                          OFF, TemperatureControl, limit_problems, resolve_settle)
@@ -763,26 +763,52 @@ def run_sweep(station, exp, sweep: Sweep, *,
         if outputs is not None:
             outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
 
-        # The magnet first: ramp to its first (or held) value, then first_wait if asked for
+        # How each control used gets to its first value; engine/safe_order.py's start() does it in the safe order:
+        # the field, then the fridge -> the gate -> the pulse on (the tee settled) -> the bias on (at 0 V DC) and up
+        starting = []
         field_now = {"value": None}                       # the field the magnet was last ramped to
         if uses_field:
-            first_field = float(sweep.values_of("field_z")[0])
-            wait = field_axis.first_wait if field_axis is not None else 0.0
-            logging.info(f"Field to {first_field:g} T" + (f", then waiting {wait:g} s" if wait else ""))
-            controls["field_z"](first_field)
-            field_now["value"] = first_field
-            if field_axis is None:                        # held: its value as read back, for the metadata
-                field_read["field_z_measured"] = float(grpz.field())
-            if wait:
-                time.sleep(wait)
-
-        # Then the fridge (the bias still off): its first value, then wait until it is stable there (after the
-        # field's ramp, so that the ramp's heating has passed too)
+            def field_to_first():
+                """Ramp to its first (or held) value, then first_wait if asked for."""
+                first_field = float(sweep.values_of("field_z")[0])
+                wait = field_axis.first_wait if field_axis is not None else 0.0
+                logging.info(f"Field to {first_field:g} T" + (f", then waiting {wait:g} s" if wait else ""))
+                controls["field_z"](first_field)
+                field_now["value"] = first_field
+                if field_axis is None:                    # held: its value as read back, for the metadata
+                    field_read["field_z_measured"] = float(grpz.field())
+                if wait:
+                    time.sleep(wait)
+            starting.append(Starting("slow", field_to_first))
         if temperature is not None:
-            first = float(sweep.values_of(fridge_control)[0])
-            logging.info(f"Fridge: {FRIDGE[fridge_control][1]} to {first:g} {FRIDGE[fridge_control][0]}, before "
-                         f"the gate and bias move")
-            controls[fridge_control](first)
+            def fridge_to_first():
+                """Its first value, then wait until it is stable there (after the field's ramp, so that the ramp's
+                heating has passed too)."""
+                first = float(sweep.values_of(fridge_control)[0])
+                logging.info(f"Fridge: {FRIDGE[fridge_control][1]} to {first:g} {FRIDGE[fridge_control][0]}, "
+                             f"before the gate and bias move")
+                controls[fridge_control](first)
+            starting.append(Starting("slow", fridge_to_first))
+        if outputs is not None:
+            first_gate = sweep.values_of("V_g")[0]
+            starting.append(Starting("gate", lambda: controls["V_g"](first_gate)))   # (with a DC shift: shifted)
+
+            def bias_on_and_up():
+                outputs.bias_on()
+                outputs.V_sd(sweep.values_of("V_sd")[0])
+            starting.append(Starting("bias", bias_on_and_up))
+
+        def pulse_on():
+            player.switch_on()
+            time.sleep(player.settle_s)
+        start(starting, pulse_on if player is not None else None)
+        if outputs is not None:
+            if player is None:
+                logging.info(f"Gate to {first_gate:g} V, bias output on")
+            else:
+                shifted = f" (auxout {first_gate + player.plan.dc_shift:.6g} V)" if player.plan.dc_shift else ""
+                logging.info(f"Gate to {first_gate:g} V{shifted}, pulse '{sweep.pulse}' on (AWG channel "
+                             f"{player.plan.channel}), bias output on")
 
         def after_field_step(value: float) -> None:
             """A field axis: the pause, then (T_mc held) wait for the mixing chamber to be stable again, if the field
@@ -791,23 +817,6 @@ def run_sweep(station, exp, sweep: Sweep, *,
             if temperature is not None and value != field_now["value"]:
                 temperature.wait_again(f"the field step to {value:g} T")
             field_now["value"] = value
-
-        # The gate is always 'outside' the bias: gate first, then (the pulse on, the tee settled) the bias on
-        # (at 0 V DC) and up
-        if outputs is not None:
-            first_gate = sweep.values_of("V_g")[0]
-            controls["V_g"](first_gate)
-            if player is not None:
-                player.switch_on()
-                time.sleep(player.settle_s)
-            outputs.bias_on()
-            outputs.V_sd(sweep.values_of("V_sd")[0])
-            if player is None:
-                logging.info(f"Gate to {first_gate:g} V, bias output on")
-            else:
-                shifted = f" (auxout {first_gate + player.plan.dc_shift:.6g} V)" if player.plan.dc_shift else ""
-                logging.info(f"Gate to {first_gate:g} V{shifted}, pulse '{sweep.pulse}' on (AWG channel "
-                             f"{player.plan.channel}), bias output on")
 
         with meas.run() as datasaver:
             run_id = datasaver.run_id

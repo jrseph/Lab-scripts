@@ -1,8 +1,15 @@
 """
-The safe order at the end of a measurement, by the kind of each control (engine/controls.py), in one place
-(docs/design_controls.md, stage 2). Used by run_sweep's cleanup (engine/sweep.py) and by the queue when it makes
+The safe order at the start and the end of a measurement, by the kind of each control (engine/controls.py), in one
+place (docs/design_controls.md, stage 2). Used by run_sweep (engine/sweep.py), and by the queue when it makes
 everything safe again after a lost connection (engine/queue.py).
 
+THE START (START below; nothing is on yet, apart from what a measurement before left):
+    the slow ones to their first values: the field, then the fridge (each settled before the next)
+    -> every gate to its first value
+    -> the pulse on (then the tee settles, 10 tau)
+    -> every bias output on at 0 V, then to its first value
+
+THE END:
     (if the run stopped: the magnet told to HOLD first: it would otherwise keep ramping on its own)
     -> every bias to 0 V, then its output off
     -> the pulse off (the AWG's output off, and the AWG stopped)
@@ -10,13 +17,36 @@ everything safe again after a lost connection (engine/queue.py).
     -> (only if the run completed) the slow ones to their end values: the fridge, then the field (the reverse of
        the start). After a stop they are left where they are (the magnet holding, DECS keeping the last setpoint).
 
-Each caller says how each of ITS controls is left (a Leaving: its steps, in core/safety.run_cleanup's form); this
-module only puts them in order. With one bias and one gate, as today, this is exactly the order written out by
-name before (tests/test_safe_order.py).
+Each caller says how each of ITS controls is brought to its first value (a Starting) and left (a Leaving: its
+steps, in core/safety.run_cleanup's form); this module only puts them in order. With one bias and one gate, as
+today, this is exactly the order written out by name before (tests/test_safe_order.py).
 """
 
 from dataclasses import dataclass, field
 from typing import Callable, Optional
+
+START = ("slow", "gate", "pulse", "bias")      # "pulse": the AWG's output on (not a control: the pulse itself)
+
+
+@dataclass
+class Starting:
+    """How one control used by a measurement is brought to its first value at the start."""
+    kind: str                     # "slow", "gate" or "bias" (engine/controls.py)
+    to_first: Callable            # e.g. the gate to its first value; a bias: its output on at 0 V, then to its first
+
+
+def start(starting: list, pulse_on: Optional[Callable] = None) -> None:
+    """Bring every control used to its first value, in the order of START. starting: one per control, the slow ones
+    in their own order (the field, then the fridge). pulse_on: switches the pulse on and waits for it to settle
+    (None without a pulse)."""
+    for kind in START:
+        if kind == "pulse":
+            if pulse_on is not None:
+                pulse_on()
+        else:
+            for control in starting:
+                if control.kind == kind:
+                    control.to_first()
 
 
 @dataclass

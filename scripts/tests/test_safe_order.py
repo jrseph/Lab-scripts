@@ -34,6 +34,7 @@ from config.wiring import resolve_wiring  # noqa: E402
 from core.utils import lin  # noqa: E402
 from engine.acquire import Temperature  # noqa: E402
 import engine.queue as queue_mod  # noqa: E402
+import engine.safe_order as safe_order  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
@@ -262,17 +263,28 @@ def test_made_safe_again_after_a_lost_connection():
 
 
 def test_the_comparison_notices_a_changed_order():
-    """The cleanup's steps run in reverse (the field and the gate before the bias): the comparison must fail."""
+    """The cleanup's steps run in reverse (the field and the gate before the bias), or the start in reverse (the
+    bias on before the gate moves): the comparison must fail."""
+    def noticed(what):
+        try:
+            compare("everything held, Ctrl+C mid-line")
+        except AssertionError as e:
+            assert "event" in str(e), e
+        else:
+            raise AssertionError(f"the comparison didn't notice {what}")
+
     original = eng.run_cleanup
     eng.run_cleanup = lambda steps: original(list(reversed(steps)))
     try:
-        compare("everything held, Ctrl+C mid-line")
-    except AssertionError as e:
-        assert "event" in str(e), e
-    else:
-        raise AssertionError("the comparison didn't notice the cleanup running in reverse")
+        noticed("the cleanup running in reverse")
     finally:
         eng.run_cleanup = original
+    original_order = safe_order.START
+    safe_order.START = tuple(reversed(original_order))
+    try:
+        noticed("the start running in reverse")
+    finally:
+        safe_order.START = original_order
 
 
 def record() -> None:
