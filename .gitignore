@@ -10,6 +10,9 @@ __pycache__/
 # PDF prints of the documentation (made from the .md files)
 docs/*.pdf
 
+# The lab checklists: working notes, kept on the laptop and the lab PC only (their results: docs/hardware_notes.md)
+docs/lab_test_plan*.md
+
 # Secrets: decs_visa's .env holds the DECS password. It lives in decs_visa's own folder, never here; this is a
 # safeguard in case one is ever copied in.
 .env

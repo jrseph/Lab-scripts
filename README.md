@@ -37,14 +37,15 @@ and `requirements.txt`.
 | [docs/hardware_notes.md](docs/hardware_notes.md) | Known issues (the edited iPS driver, the AWG5204, the Proteox), and what has been checked on hardware |
 | [docs/lab_pc_environment.md](docs/lab_pc_environment.md) | What to install, building a new environment and copying it to the (offline) lab PC, the iPS driver edits, setting up decs_visa for the Proteox |
 | [docs/roadmap.md](docs/roadmap.md) | What is still to do: lab checks, code fixes, new features, housekeeping |
-| [docs/lab_test_plan_round3.md](docs/lab_test_plan_round3.md) | The latest checklist on the lab PC (November 2026): setting it up, the Proteox, and what was new; its results |
-| [docs/lab_test_plan_round2.md](docs/lab_test_plan_round2.md) | The previous checklist, done (E2 is carried over in the roadmap) |
 | [docs/design.md](docs/design.md) | How the code is designed, and the decisions taken |
+| [docs/design_controls.md](docs/design_controls.md) | Controls declared in one place: the plan, its stages (stage 1 built) and the decisions |
 | [docs/design_acquisitions.md](docs/design_acquisitions.md) | Choosing what is measured (`acquire=`), time as an axis, events (built), and what comes next |
 | [docs/design_proteox.md](docs/design_proteox.md) | The fridge's temperature in measurements and as a control (built), and as a condition (planned) |
 | [docs/design_time_resolved.md](docs/design_time_resolved.md) | Plan: time-resolved acquisition (single-shot readout) |
 
-The details of each module are in its docstring (the text at the top of each `.py` file).
+The details of each module are in its docstring (the text at the top of each `.py` file). The lab checklists
+(`docs/lab_test_plan_round*.md`) are working notes, kept on the laptop and the lab PC but not in the repository;
+what they found is in [docs/hardware_notes.md](docs/hardware_notes.md), and what is still open in the roadmap.
 
 ## Where things are
 

@@ -96,7 +96,7 @@ details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gat
   in `scripts/measurements/instrument_helpers/mfli.py`).
 - The AWG: levels right (peak-to-peak within 1 %; offsets of a few mV), output path DCHB, uploads well under
   1 s for up to a million samples over Ethernet.
-- Round 2 ([lab_test_plan_round2.md](lab_test_plan_round2.md)):
+- Round 2 (lab_test_plan_round2.md, kept locally, not in the repository):
   - Part A (the fixes after round 1, the console and log file): checked, and its findings fixed (A7, done later
     in round 3, below).
   - Part B, the magnet: all of it (B1 to B5), with the lab PC's older driver.
@@ -111,7 +111,7 @@ details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gat
     correctly; `dc_shift` on the bench moves the auxout by the pulse's average (2.504 mV for a 0 to 5 mV square;
     the auxout reads ~60 µV low at any setting, an offset of the output). E3 and E4 data taken, to analyse: the
     unattenuated lines carry the pulse as intended up to about 1.2 to 1.5 GHz (the AWG's 2.5 GSa/s limit).
-- Round 3 ([lab_test_plan_round3.md](lab_test_plan_round3.md), 2026-11-30): this version and the new environment
+- Round 3 (lab_test_plan_round3.md, kept locally, not in the repository; 2026-11-30): this version and the new environment
   on the lab PC; the Proteox read (Q) and set; time axes and events; the AWG check; results and the fixes they
   led to are in the plan.
 

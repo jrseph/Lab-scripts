@@ -35,7 +35,7 @@ features in more detail; this page only lists them.
 - **E2 on a cold device:** `dc_shift=True` moves the pair of peaks by half the pulse height. E3 and E4 data
   taken, to analyse.
 - **Round 3 items with no recorded result:** Q2 to Q5, R4, R5, R10, R11, T2, T5, T5b, T5c, T6. Record them in
-  [lab_test_plan_round3.md](lab_test_plan_round3.md) or drop them here.
+  lab_test_plan_round3.md (kept locally, not in the repository) or drop them here.
 - **The AWG's output path, set by the code** (since 2026-12-01): if a channel is ever found on another path
   in AWG mode, the code sends `OUTPut<n>:PATH DCHB` (from the AWG5200 manual; reading the path is checked,
   setting it hasn't been seen yet). Optional check: set a channel to AC Direct on the front panel, run a

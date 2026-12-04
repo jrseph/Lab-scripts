@@ -93,11 +93,13 @@ and off.
    (`engine/sweep.py`'s `Sweep`), dataset names, `end_text`, the metadata's names and the check's text
    (`engine/check.py`) read the declarations; the same queues give the same commands, data and metadata (the
    tests, including the recordings of the original scripts). A few refusal messages now name the control as it is
-   written (e.g. "first_wait is for the field_z axis"). Still by name until stage 2: `run_sweep`'s start and
-   cleanup, the pre-flight's durations, `make_safe.py`.
+   written (e.g. "first_wait is for the field_z axis"). Still by name: `run_sweep`'s start and cleanup, the
+   queue's cleanup after a lost connection and the pre-flight's durations (stage 2); `make_safe.py` (stage 4).
 2. **The order by class:** the start and the cleanup in `run_sweep`, and the pre-flight's durations, walk the
-   controls by class instead of naming `V_g`, `V_sd`, `field_z`... Still only today's controls; identical
-   commands. Then a short lab check (a gate trace, an IV, a map, a field sweep, a temperature step), compared with
+   controls by class instead of naming `V_g`, `V_sd`, `field_z`... The cleanup's order is built in one place, also
+   used by the queue when it connects again to make things safe after a lost connection (`engine/queue.py`). The
+   AWG's output (the pulse on and off) is a fixed step between the gates and the biases, not a control. Still only
+   today's controls; identical commands (recorded first, for the combined cases the tests didn't cover). Then a short lab check (a gate trace, an IV, a map, a field sweep, a temperature step), compared with
    before.
 3. **Lock-in settings as swept controls** (decision 3): `lockin.amplitude`, `lockin.frequency`... in the free
    class, each value checked first, the settling wait after each change.

@@ -137,4 +137,5 @@ A square of height ΔV splits a Coulomb peak into two peaks ΔV apart in gate vo
 a direct measurement of the pulse at the gate. The examples `peak_split`, `split_vs_height` and
 `line_gain` (a function-generator sine at several frequencies) in `scripts/examples/pulses.py` do this; see
 Part E of the
-[lab test plan](lab_test_plan_round2.md).
+lab test plan (lab_test_plan_round2.md, kept locally, not in the repository; results in
+[hardware_notes.md](hardware_notes.md)).
