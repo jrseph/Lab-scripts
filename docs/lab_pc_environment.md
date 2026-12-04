@@ -66,7 +66,7 @@ conda pack -n qcodes-2026-12 -o qcodes-2026-12.zip --format zip
    old environment's folder as it is.
 2. Run `Scripts\conda-unpack.exe` in that folder, once: it fixes the paths inside the environment.
 3. `conda activate qcodes-2026-12`, then from the `scripts` folder `python tests/run_all.py` again.
-4. A first measurement on the dummy device (part A of the lab test plan) before anything on a real device.
+4. A first measurement on the dummy device (the first part of the lab checklist) before anything on a real device.
 5. For `qcodes-2026-12` (new versions of everything except the MFLI's packages and decs_visa's autobahn), also
    check each instrument once: the iPS connects and reads the field (if it doesn't: edit 2, below); the MFLI;
    the AWG, with a pulsed measurement on the dummy device (PyVISA 1.16); `python proteox_check.py`; and
@@ -103,7 +103,7 @@ the file:
 A fresh environment (or updating qcodes) replaces that file and loses the edits. Make them again by hand in the
 new file: don't copy an old file over a newer one, as the rest of the driver changes between versions. (A
 project class for the iPS, like the AWG's in `instruments/awg5204.py`, would make the edits unnecessary; it is
-on the list, to be checked with the magnet.)
+in the roadmap, but not a priority: the edits are small.)
 
 Older copies of the driver have no `heater_switch` parameter (the lab PC's, November 2026); the code works with
 both.

@@ -162,7 +162,7 @@ features in more detail; this page only lists them.
   licence's copyright line).
 - **The iPS driver edits in site-packages** (edits 2 and 3, [lab_pc_environment.md](lab_pc_environment.md)):
   replace them with a project class in `instruments/`, as was done for the AWG, so a new environment works as
-  installed.
+  installed. Not a priority: the edits are small, and easily made by hand.
 - **decs_visa's command list edit** (lab_pc_environment.md, step 5): undo it if DECS is updated to 1.7 or later.
 - **Move `measurements/instrument_helpers/`** to a clearer place (it holds the MFLI outputs and readout, the
   magnet and the fridge control, used by the engine).
