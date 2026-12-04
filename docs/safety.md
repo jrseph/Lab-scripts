@@ -14,6 +14,12 @@ These are built into every measurement; none of them needs setting up.
 - **The magnet:** if a run doesn't complete, the magnet is set to HOLD where it is. It only ramps to its end
   value after a completed run, and that ramp can itself be stopped with Ctrl+C (the magnet then holds where
   it got to).
+- **The fridge** (`T_mc` or `P_mc`): set after the field and before the gate moves, and waited for until it is
+  stable. It goes to its end value (or the heater off) only after a completed run; after a stop, DECS keeps the
+  last setpoint or power.
+- **Where this order lives:** in one place, `engine/safe_order.py` (by the kind of each control: the slow ones,
+  the gates, the pulse, the biases), used by every measurement, by the queue's cleanup after a lost connection
+  and by the pre-flight's time estimate. `tests/test_safe_order.py` checks it against a recording.
 
 ## Stopping
 

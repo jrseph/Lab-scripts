@@ -38,7 +38,7 @@ and `requirements.txt`.
 | [docs/lab_pc_environment.md](docs/lab_pc_environment.md) | What to install, building a new environment and copying it to the (offline) lab PC, the iPS driver edits, setting up decs_visa for the Proteox |
 | [docs/roadmap.md](docs/roadmap.md) | What is still to do: lab checks, code fixes, new features, housekeeping |
 | [docs/design.md](docs/design.md) | How the code is designed, and the decisions taken |
-| [docs/design_controls.md](docs/design_controls.md) | Controls declared in one place: the plan, its stages (stage 1 built) and the decisions |
+| [docs/design_controls.md](docs/design_controls.md) | Controls declared in one place: the plan, its stages (stages 1 and 2 built) and the decisions |
 | [docs/design_acquisitions.md](docs/design_acquisitions.md) | Choosing what is measured (`acquire=`), time as an axis, events (built), and what comes next |
 | [docs/design_proteox.md](docs/design_proteox.md) | The fridge's temperature in measurements and as a control (built), and as a condition (planned) |
 | [docs/design_time_resolved.md](docs/design_time_resolved.md) | Plan: time-resolved acquisition (single-shot readout) |
@@ -64,7 +64,8 @@ scripts/
     examples/             measurements to copy into the queue (all checked by the tests)
     config/               the wiring model and presets, the settings, instrument addresses
     core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up, the fridge
-    engine/               the sweep engine, what is acquired, the pre-flight check, the confirmation screen, the queue
+    engine/               the sweep engine, the controls and their safe order, what is acquired, the pre-flight
+                          check, the confirmation screen, the queue
     gui/                  the control panel's window (Qt) and what it shows
     measurements/
       instrument_helpers/   the MFLI outputs and readout, the magnet, the fridge's temperature control, the

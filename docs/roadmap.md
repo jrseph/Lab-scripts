@@ -27,6 +27,11 @@ features in more detail; this page only lists them.
   to `scripts/lab_start.bat` (once), VS Code's interpreter set to `qcodes-2026-12` (once); check it opens everything
   (the DECS GUI at `http://192.168.1.254`, LabOne at the MFLI's address). InSpectra Gadget there needs a copy of
   qcodes++ and its `.pth` line.
+- **The safe order by kind** (stage 2 of [design_controls.md](design_controls.md), 2026-12-04): with the new code,
+  a gate trace, an IV, a map, a field sweep and a temperature step (each short, on the dummy device), one of them
+  stopped with Ctrl+C; compare each log's start and cleanup lines, and the data, with the same measurement on the
+  code from before stage 2. The simulated recording (`tests/test_safe_order.py`) says they are identical; this
+  checks it on the instruments.
 - **Setting the mixing chamber with new values** (round 3, T1, T3, T4, T4b): the setpoint read-back was made
   patient after round 3. A long queue with `T_mc` as the outer axis (as run on 2026-12-01) also covers T4b.
 - **R6 again:** an AWG output left on is caught before the queue starts.
@@ -84,17 +89,19 @@ features in more detail; this page only lists them.
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md). First, **controls declared in one place**
   (agreed 2026-12-04: [design_controls.md](design_controls.md)): one declaration per control (its unit, limits, how
-  it moves, where it is left, its safety class), read by the engine, the checks and make_safe.py. Stage 1 done
-  2026-12-04 (`engine/controls.py`: today's controls declared; the description's rules read them). Next: stage 2,
-  the start and the cleanup in order by class (then a short lab check); stage 3, lock-in settings as swept controls.
+  it moves, where it is left, its safety class), read by the engine, the checks and make_safe.py. Stages 1 and 2
+  done 2026-12-04: `engine/controls.py` (today's controls declared; the description's rules read them) and
+  `engine/safe_order.py` (the start and the cleanup in order by kind, also for the queue's cleanup after a lost
+  connection and the pre-flight's estimate); stage 2's lab check is above. Next: stage 3, lock-in settings as swept
+  controls; then stage 4, more outputs by name (and `make_safe.py` by kind).
 - **Keithley sourcemeters, a VNA:** when needed. The panel is ready for them (it follows the parts of a description,
   and each instrument brings its own group of settings and setup lines: design.md). What the ENGINE still needs
   for e.g. VNA reflectometry (S11 against frequency, no lock-in, gate or bias): array acquisitions (below); an
   acquisition class for the instrument (engine/acquire.py: one more class); ~~a measurement with no swept control~~
   (built 2026-12-04: `axes=[]`, a one-off reading); and its controls (e.g. a Keithley's voltage, the VNA's
   power) added to the controls the engine knows (today V_sd, V_g, field_z, T_mc, P_mc, time and the pulse's
-  settings, declared in engine/controls.py; moved in a fixed order until stage 2 of design_controls.md), with
-  their limits and safe order.
+  settings, declared in engine/controls.py and moved in the safe order by kind, engine/safe_order.py), with their
+  limits; for an output of a new instrument, the code that moves it (stage 4 of design_controls.md and after).
 - **The control panel (GUI)**, the current focus: a control panel, not a builder (the rules and the panels:
   [design.md](design.md), "How this leads to a GUI"). The steps, in order:
   1. ~~Settings out of `main.py`~~ into `my_setup/`, and the run itself into `engine/run.py` (done 2026-12-02).

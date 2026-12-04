@@ -1,15 +1,16 @@
 # Design: controls declared in one place
 
-**Agreed 2026-12-04** (the decisions are at the end); stage 1 done 2026-12-04, stage 2 next. It builds on [design.md](design.md): block 1, "Control: anything that can be
+**Agreed 2026-12-04** (the decisions are at the end); stages 1 and 2 done 2026-12-04 (stage 2's short lab check
+still to do), stage 3 next. It builds on [design.md](design.md): block 1, "Control: anything that can be
 set" (a QCoDeS parameter plus the facts the engine needs to move it safely, and the safety classes), and build
 step 8 (named roles for more outputs; virtual gates). Nothing here changes how queues are written today.
 
 ## Why
 
 The engine knows seven kinds of control: `V_sd`, `V_g`, `field_z`, `T_mc`, `P_mc`, `time` and the pulse's
-settings (`pulse.<setting>`). Each is written into the code by name, about 270 times in 18 files (most in
-`engine/sweep.py` and `engine/preflight.py`), and the safe order (the field, the fridge, the gate, the pulse, the
-bias, then back) is written out step by step for exactly these.
+settings (`pulse.<setting>`). Before stages 1 and 2, each was written into the code by name, about 270 times in 18
+files (most in `engine/sweep.py` and `engine/preflight.py`), and the safe order (the field, the fridge, the gate,
+the pulse, the bias, then back) was written out step by step for exactly these, in two places.
 
 A new control (an SET sensor's bias and side gate, a Keithley, a second MFLI, a virtual gate, a lock-in setting
 swept as an axis) would mean editing the engine in many places, the safety-critical order included. The goal: one
@@ -72,7 +73,11 @@ and off.
 
 - **`engine/controls.py`**: the declarations of today's controls (stage 1): for each, its names, unit, kind,
   instrument, and where it may be written (an axis, held, an event; whether `end` must say where it is left).
-  How each kind moves, and in what order, comes with stage 2.
+- **`engine/safe_order.py`**: the safe order at the start and the end, by kind (stage 2): `START`, `start()` and
+  `end_steps()`. Each user of the order (`run_sweep`, the queue's cleanup after a lost connection, the pre-flight's
+  estimate) says how each of ITS controls gets to its first value and is left; the module puts them in order. How
+  an instrument actually moves (a ramp in steps, the magnet's ramp and HOLD) stays in its own code
+  (`measurements/instrument_helpers/`).
 - **Which outputs exist comes from the setup, as now:** the wiring in `my_setup/device.py` (each role to an MFLI
   output, with its divider), the magnet, the fridge, the AWG's lines. A new output (a second bias, a side gate, a
   Keithley channel) is declared there too, under a name you choose, so the queue's names stay yours.
@@ -82,7 +87,9 @@ and off.
 - **Every queue written today:** the same names, meaning, data and metadata.
 - **The order of every instrument command,** at every stage, proven by the existing tests: the recordings of the
   original scripts (`tests/test_engine_matches_old_scripts.py`), the switching rules on the simulated MFLI
-  (`simulated/mfli.check_rules`), the cleanup and stop tests.
+  (`simulated/mfli.check_rules`), the cleanup and stop tests, and the safe order of combined cases (the field, the
+  fridge and a pulse together; completed, Ctrl+C, an error, the queue's cleanup after a lost connection), recorded
+  before stage 2 (`tests/test_safe_order.py`).
 - **The panel:** it already reads names from the data (it needs nothing new).
 
 ## Stages (each a reviewed commit, proven identical before the next)
@@ -99,8 +106,15 @@ and off.
    controls by class instead of naming `V_g`, `V_sd`, `field_z`... The cleanup's order is built in one place, also
    used by the queue when it connects again to make things safe after a lost connection (`engine/queue.py`). The
    AWG's output (the pulse on and off) is a fixed step between the gates and the biases, not a control. Still only
-   today's controls; identical commands (recorded first, for the combined cases the tests didn't cover). Then a short lab check (a gate trace, an IV, a map, a field sweep, a temperature step), compared with
-   before.
+   today's controls; identical commands (recorded first, for the combined cases the tests didn't cover). Then a
+   short lab check (a gate trace, an IV, a map, a field sweep, a temperature step), compared with before.
+   **Done 2026-12-04** (the lab check still to do: roadmap): `engine/safe_order.py` (above); `run_sweep`'s start and
+   cleanup, the queue's cleanup after a lost connection and the pre-flight's estimate use it. A control of a kind
+   with no place in the order is refused before anything moves (never in the middle of a cleanup). The same
+   commands, waits and messages in every recorded case; the recording was made again once, for one deliberate
+   wording fix ("keeps the 1 point measured", was "1 points"). Still fixed: WHICH controls there are (the MFLI's
+   bias and gate, the field, the fridge), each given its moves by name in `run_sweep`; making them from the
+   wiring's outputs is stage 4, with `make_safe.py`.
 3. **Lock-in settings as swept controls** (decision 3): `lockin.amplitude`, `lockin.frequency`... in the free
    class, each value checked first, the settling wait after each change.
 4. **More outputs, by name:** e.g. a sensor's bias and side gate from the wiring. The checks (two biases, the
