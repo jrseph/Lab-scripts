@@ -1,5 +1,5 @@
 """
-Examples: measurements against time, and the fridge's temperature. Copy a Sweep(...) into the queue in main.py
+Examples: measurements against time, one-off readings, and the fridge's temperature. Copy a Sweep(...) into the queue in main.py
 and change its values.
 
 Every example here passes the pre-flight check with the settings in my_setup/ (tests/test_examples.py), so they are
@@ -52,4 +52,16 @@ gate_trace_vs_time = Sweep(name="gate_trace_vs_time",
                            plot_x="V_g",
                            lockin="dIdV")
 
-EXAMPLES = [heating, current_vs_time, joule_heating, gate_trace_vs_time]
+# A one-off reading (axes=[]): every acquisition once, e.g. the fridge's state before a long queue. Nothing is
+# swept and the MFLI isn't used, so it isn't even connected.
+fridge_state = Sweep(name="fridge_state", axes=[], acquire=[Temperature("T_mc")])
+
+# The lock-in once, at one gate and bias: the gate and bias are set in the usual safe order, read after the usual
+# settling, and left as end says (the bias at 0 and off, as always).
+lockin_once = Sweep(name="lockin_once",
+                    axes=[],
+                    hold={"V_g": 0.5, "V_sd": 1e-3},
+                    end={"V_g": 0.5},
+                    lockin="current")
+
+EXAMPLES = [heating, current_vs_time, joule_heating, gate_trace_vs_time, fridge_state, lockin_once]

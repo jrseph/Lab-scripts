@@ -120,8 +120,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     report = Preflight(sweep=sweep, instruments=sweep.instruments(),
                        starts_from={"V_g": start["V_g"], **({"field_z": start["field_z"]} if uses_field else {})})
     report.ends_at = {"V_g": sweep.end.get("V_g", start["V_g"]), "field_z": sweep.end.get("field_z", start["field_z"])}
-    inner, outer = sweep.axes[-1], (sweep.axes[0] if len(sweep.axes) == 2 else None)
-    report.points = len(inner.points()) * (len(outer.points()) if outer else 1)
+    report.points = math.prod(len(axis.points()) for axis in sweep.axes)     # (a one-off reading: 1)
     report.warnings += _time_warnings(sweep, config)
     fridge_settle = None
     if sweep.fridge_control() is not None:
@@ -365,7 +364,8 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
             t["magnet ramps"] += abs(value - now["field_z"]) / rate + FIELD_SETTLE_S
         now[control] = value
 
-    inner, outer = sweep.axes[-1], (sweep.axes[0] if len(sweep.axes) == 2 else None)
+    inner = sweep.axes[-1] if sweep.axes else None        # (None: a one-off reading)
+    outer = sweep.axes[0] if len(sweep.axes) == 2 else None
     field_axis = sweep.field_axis()
     # With T_mc held and the field swept: after every field step that changes the field, a new stability wait
     rewait = (fridge_settle["stable_for"] + CHECK_EVERY_S) if fridge_control == "T_mc" and field_axis is not None else 0.0
@@ -387,7 +387,13 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
         set_control("V_g", sweep.values_of("V_g")[0])      # gate first (the bias is still off)
         set_control("V_sd", sweep.values_of("V_sd")[0])    # then the bias on and up
 
-    lines = [(None, inner.points())] if outer is None else [(value, inner.points()) for value in outer.points()]
+    if inner is None:                      # a one-off reading: the usual settling, then one read
+        t["settling"] += settling * 4
+        lines = []
+    elif outer is None:
+        lines = [(None, inner.points())]
+    else:
+        lines = [(value, inner.points()) for value in outer.points()]
     first_line_at = None
     for line_number, (outer_value, line) in enumerate(lines):
         if outer is not None:
@@ -461,7 +467,7 @@ def format_preflight(reports: list[Preflight]) -> str:
             detail = f"  ({', '.join(parts)})" if parts else ""
         duration = (f"about {duration_text(report.total_seconds)}" if report.seconds
                     else "duration not estimated (see below)")
-        lines.append(f"     {report.points} points, {duration}{detail}")
+        lines.append(f"     {report.points} point{'s' if report.points != 1 else ''}, {duration}{detail}")
         acquisitions = report.sweep.acquisitions()
         if acquisitions != [Demod()]:
             lines.append(f"     acquires: {', '.join(a.describe() for a in acquisitions)}"

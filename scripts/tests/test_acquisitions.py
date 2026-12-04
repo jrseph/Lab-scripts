@@ -13,6 +13,8 @@ Checked:
   - Temperature: the latest background reading at each point, NaN (counted) when there is none, its own time
     on a time axis; the fridge's temperature in the metadata;
   - a measurement that uses neither the bias, the gate nor the demodulator never touches the MFLI;
+  - a one-off reading (axes=[]): every acquisition once, after the usual settling, one value per column; the held
+    controls set and left in the safe order; one point in the pre-flight check, its time equal to the engine's;
   - the pre-flight check: instruments, warnings, problems, and durations equal to the engine's waits;
   - the default (Demod() only) is unchanged: tests/test_engine_matches_old_scripts.py.
 """
@@ -37,7 +39,7 @@ from engine.preflight import format_preflight, preflight  # noqa: E402
 from engine.sweep import At, Axis, Sweep, acquire_in_every, run_sweep  # noqa: E402
 from instruments.proteox import BackgroundReader  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
-from simulated.mfli import FakeMFLI  # noqa: E402
+from simulated.mfli import FakeMFLI, check_rules  # noqa: E402
 
 no_waiting(eng, mfli_mod)
 EXP = temporary_experiment("acquisitions")
@@ -280,6 +282,40 @@ def test_a_measurement_without_the_mfli_never_touches_it():
     assert column(ds, "T_mc") == [0.0123] * 4 and "config_mfli" not in ds.metadata
     report = estimate(heating)
     assert report.instruments == {"proteox"} and report.total_seconds == 3.0
+
+
+# ---------------------------------------------------------------- a one-off reading (no axis)
+
+def test_a_one_off_reading_described():
+    state = Sweep(name="fridge_state", axes=[], acquire=[Temperature()])
+    assert not state.uses_mfli() and state.instruments() == {"proteox"} and state.stored_order() == []
+    assert state.dataset_name() == "fridge_state" and state.end_text() == ""
+    once = Sweep(name="lockin_once", axes=[], hold=HELD, end={"V_g": 0.2})
+    assert once.dataset_name() == "lockin_once | V_g = 0.3 V, V_sd = 0.001 V", once.dataset_name()
+    refused(lambda: Sweep(name="x", axes=[], hold=HELD, end={"V_g": 0.2}, plot_x="V_g"), "plot_x must be one of")
+    refused(lambda: Sweep(name="x", axes=[], hold=HELD, end={"V_g": 0.2}, events=[At(1.0, set={"V_sd": 0.0})]),
+            "events need time as the only axis")
+    refused(lambda: Sweep(name="x", axes=[]), "V_sd is neither swept nor held")      # the lock-in, by default
+
+
+def test_a_one_off_reading_reads_once():
+    once = Sweep(name="lockin_once", axes=[], hold=HELD, end={"V_g": 0.2}, acquire=[Demod(), Temperature()])
+    outcome, waited, ds, mfli = simulate(once, fridge=FakeFridge([0.011]))
+    assert outcome == "completed", outcome
+    data = saved_data(ds)
+    assert sorted(data) == ["T_mc", "dIdV", "demod_R", "demod_X", "demod_Y", "demod_phase"], sorted(data)
+    assert all(list(data[name]) == [name] and np.asarray(data[name][name]).size == 1 for name in data), \
+        "one value per column, and no setpoints"
+    assert column(ds, "T_mc") == [0.011] and ds.metadata["V_g"] == 0.3 and ds.metadata["V_g_end"] == 0.2
+    assert check_rules(mfli, HELD["V_g"], 0.2, STEPS["bias_increment"]) == [], "set and left in the safe order"
+    report = estimate(once)
+    assert report.points == 1 and abs(waited - report.total_seconds) < 1e-9, (waited, report.total_seconds)
+    assert "     1 point, about " in format_preflight([report])
+
+    state = Sweep(name="fridge_state", axes=[], acquire=[Temperature()])      # no MFLI in the station at all
+    outcome, waited, ds, mfli = simulate(state, fridge=FakeFridge(), mfli=False)
+    assert outcome == "completed" and not mfli.events and waited == 0.0, (outcome, waited)
+    assert column(ds, "T_mc") == [0.0123] and estimate(state).total_seconds == 0.0
 
 
 # ---------------------------------------------------------------- the pre-flight check

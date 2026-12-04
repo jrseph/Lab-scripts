@@ -39,7 +39,7 @@ BEFORE = [
     Column("#", "#"),
     Column("measurement", "measurement", "Its name in the queue. Hover a cell for its full dataset name."),
     Column("sweeps", "sweeps\n(outer x inner)", "The controls swept, outer axis first, with their range and number of "
-                                                "values."),
+                                                "values. None: a one-off reading (everything acquired once)."),
     Column("holds", "holds", "The controls held at one value for the whole measurement (events on a time axis change "
                              "them)."),
     Column("acquires", "acquires\n(at each point)", "What is read and saved at each point."),
@@ -130,7 +130,8 @@ def rows(data: dict) -> list[Row]:
     for m in data.get("measurements", []):
         events = len(m["events"])
         during = m.get("during", [])
-        row = Row(cells={"#": str(m["number"]), "measurement": m["title"], "sweeps": " x ".join(m["sweeps"]),
+        row = Row(cells={"#": str(m["number"]), "measurement": m["title"],
+                         "sweeps": " x ".join(m["sweeps"]) or "none (a one-off reading)",
                          "holds": ", ".join(m["holds"]) + (f" (+{events} event{'s' if events != 1 else ''})"
                                                            if events else ""),
                          "acquires": "; ".join(m["acquires"]), "points": str(m["points"]),

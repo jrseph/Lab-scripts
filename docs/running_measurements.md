@@ -83,6 +83,7 @@ Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section of my_setu
 | Option | Meaning |
 |---|---|
 | two axes | `axes=[outer, inner]`, e.g. a charge stability diagram: for each gate value, sweep the bias |
+| no axis | `axes=[]`: a one-off reading. Every acquisition once, after the usual settling, with the held controls set (and left) as usual, e.g. the fridge's state, or the lock-in at one gate and bias. One value per column |
 | `plot_x="V_g"` | which control plottr shows on the x axis (two axes; default: the inner one) |
 | `hysteretic=True` | on an axis: sweep there and back |
 | `zigzag=True` | on the inner axis: every other line backwards (faster; hysteresis shows as stripes) |
@@ -101,7 +102,7 @@ Examples of every kind of measurement, to copy into the queue, are in `scripts/e
 | `magnet.py` | gate traces and IV sweeps against field, an IV at a held field, the signal against field, gate traces against field at 100 mK, a loop of maps at several held fields |
 | `temperature.py` | setting the mixing chamber: an IV at 100 mK, gate traces against temperature, a fixed heater power |
 | `pulses.py` | a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and map, sweeping a pulse's height or frequency |
-| `against_time.py` | the fridge's temperature against time, the current against time, a bias step at a given time (Joule heating), a gate trace every 10 minutes |
+| `against_time.py` | the fridge's temperature against time, the current against time, a bias step at a given time (Joule heating), a gate trace every 10 minutes, one-off readings (the fridge's state, the lock-in once) |
 
 The tests check that every example passes the pre-flight check with the settings in my_setup/, so they are valid as
 written.

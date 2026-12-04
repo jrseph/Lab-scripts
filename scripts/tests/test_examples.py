@@ -56,7 +56,9 @@ def test_the_examples_use_what_they_say():
     _, pulses = check("pulses")
     assert all("awg" in r.instruments for r in pulses) and [r.swept is not None for r in pulses][-2:] == [True, True]
     _, timed = check("against_time")
-    assert [sorted(r.instruments) for r in timed] == [["proteox"], ["mfli", "proteox"], ["mfli", "proteox"], ["mfli"]]
+    assert [sorted(r.instruments) for r in timed] == [["proteox"], ["mfli", "proteox"], ["mfli", "proteox"], ["mfli"],
+                                                      ["proteox"], ["mfli"]]
+    assert [r.points for r in timed[-2:]] == [1, 1], "the last two are one-off readings"
     sweeps, fridge = check("temperature")
     assert [s.fridge_control() for s in sweeps] == ["T_mc", "T_mc", "T_mc", "P_mc"]
     assert [sorted(r.instruments) for r in fridge] == [["mfli", "proteox"]] * 3 + [["proteox"]]

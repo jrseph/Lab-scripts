@@ -86,8 +86,8 @@ features in more detail; this page only lists them.
 - **Keithley sourcemeters, a VNA:** when needed. The panel is ready for them (it follows the parts of a description,
   and each instrument brings its own group of settings and setup lines: design.md). What the ENGINE still needs
   for e.g. VNA reflectometry (S11 against frequency, no lock-in, gate or bias): array acquisitions (below); an
-  acquisition class for the instrument (engine/acquire.py: one more class); a measurement with no swept control
-  (a single trace: today a Sweep needs one or two axes); and its controls (e.g. a Keithley's voltage, the VNA's
+  acquisition class for the instrument (engine/acquire.py: one more class); ~~a measurement with no swept control~~
+  (built 2026-12-04: `axes=[]`, a one-off reading); and its controls (e.g. a Keithley's voltage, the VNA's
   power) added to the controls the engine knows (today a fixed list: V_sd, V_g, field_z, T_mc, P_mc, time and the
   pulse's settings), with their limits and safe order.
 - **The control panel (GUI)**, the current focus: a control panel, not a builder (the rules and the panels:
@@ -136,7 +136,8 @@ features in more detail; this page only lists them.
     the time traces above and later a VNA. Before building them: estimate the data volume in the pre-flight check,
     and decide how traces are stored (a map of traces can reach GBs in one SQLite file). Decided 2026-12-04: raw by
     default, with the size warning; the first trace source is likely a VNA (depending on practicalities), and both
-    it and the MFLI's time traces are a few months away.
+    it and the MFLI's time traces are a few months away. Required: plottr opens them (checked before they are
+    called done; InSpectra Gadget needn't open single points).
 - **Analysis in InSpectra Gadget** (qcodes++'s offline plotter; outside this code, on the analysis laptop): a
   `.db` loader is being added to it, in a copy of qcodes++ (a run picker, and building the 2D grid from our data).
   It works with qcodes 0.52 (it opens the database read-only itself), but Gadget needs **matplotlib 3.10 or

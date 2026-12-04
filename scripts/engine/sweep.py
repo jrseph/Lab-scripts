@@ -63,6 +63,13 @@ ONE OR TWO AXES. With two, the first axis is the OUTER (slow) one and the second
                   first value between lines. Faster, but any hysteresis shows up as stripes.
     hysteretic=True   sweep an axis there and back.
 
+A ONE-OFF READING: axes=[] reads every acquisition once. The held controls are set as usual (in the same safe order)
+and left at their end values; the point is read after the usual settling (4x, as before a line's first point). The
+data has no setpoints: one value per column. E.g. the fridge's state, or the lock-in at one gate and bias:
+
+    Sweep(name="fridge_state", axes=[], acquire=[Temperature("T_mc")])
+    Sweep(name="lockin_once", axes=[], hold={"V_g": 0.5, "V_sd": 1e-3}, end={"V_g": 0.5})
+
 THE MAGNET. "field_z" held, or as the outer axis (or the only one):
 
     gate_trace_vs_field = Sweep(
@@ -267,7 +274,7 @@ class At(BaseModel):
 class Sweep(BaseModel):
     """A measurement: what is swept, what is held fixed, and where things are left afterwards."""
     name: str                     # stored as measurement_type, and starts the dataset's name
-    axes: list[Axis]              # the swept controls: one, or two as [outer, inner]
+    axes: list[Axis]              # the swept controls: one, two as [outer, inner], or none (a one-off reading)
     hold: dict[str, float] = {}   # control -> value held during the sweep
     end: dict[str, float | str] = {}   # control -> value it is left at afterwards (the bias always ends at 0, off;
                                        # T_mc or P_mc can also end "off": the heater off)
@@ -283,15 +290,15 @@ class Sweep(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> "Sweep":
-        if len(self.axes) not in (1, 2):
-            raise ValueError("A sweep has one axis, or two as [outer, inner].")
+        if len(self.axes) > 2:
+            raise ValueError("A sweep has no axis (axes=[]: a one-off reading), one, or two as [outer, inner].")
         swept = [axis.control for axis in self.axes]
         if self.plot_x is not None and self.plot_x not in swept:
             raise ValueError(f"plot_x must be one of the swept controls ({', '.join(swept)}), not '{self.plot_x}'.")
         for axis in self.axes[:-1] if len(self.axes) == 2 else self.axes:
             if axis.zigzag:
                 raise ValueError(f"zigzag only applies to the inner axis of a two-axis sweep, not to {axis.control}.")
-        if self.axes[-1].zigzag and self.axes[-1].hysteretic:
+        if self.axes and self.axes[-1].zigzag and self.axes[-1].hysteretic:
             raise ValueError(f"{self.axes[-1].control}: choose zigzag or hysteretic, not both (a there-and-back line "
                              f"already ends where it started).")
         for control in [*swept, *self.hold, *self.end]:
@@ -442,7 +449,9 @@ class Sweep(BaseModel):
 
     def stored_order(self) -> list[str]:
         """The swept controls in the order they are registered. plottr shows the LAST one on the x axis
-        (checked in the lab), so plot_x (default: the inner axis) goes last."""
+        (checked in the lab), so plot_x (default: the inner axis) goes last. A one-off reading: none."""
+        if not self.axes:
+            return []
         on_x = self.plot_x or self.axes[-1].control
         return [axis.control for axis in self.axes if axis.control != on_x] + [on_x]
 
@@ -457,7 +466,7 @@ class Sweep(BaseModel):
         parts = []
         if len(self.axes) == 2:
             parts += [span(axis) for axis in self.axes]
-        elif self.axes[0].control == TIME:
+        elif self.axes and self.axes[0].control == TIME:
             parts.append(span(self.axes[0]))
         parts += [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in self.hold.items()]
         if self.pulse is not None:
@@ -522,7 +531,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
     if uses_mfli:
         assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
 
-    inner = sweep.axes[-1]                                    # the fast axis (the only one, if there is one)
+    inner = sweep.axes[-1] if sweep.axes else None            # the fast axis, or the only one (None: a one-off reading)
     outer = sweep.axes[0] if len(sweep.axes) == 2 else None       # the slow axis, if there are two
     end_gate_value = sweep.end.get("V_g")                     # (None: the measurement doesn't use the MFLI)
     time_axis = sweep.time_axis()
@@ -677,17 +686,20 @@ def run_sweep(station, exp, sweep: Sweep, *,
     # The shape of what is saved (QCoDeS's own set_shapes, as its dond does): QCoDeS then keeps the data in arrays
     # made once at the start, instead of copying them all at every point (which slows a large map down as it grows).
     # Everything saved at each point: one value per point of the axes, (outer, inner) or (inner,); the measured field
-    # with a field axis: one per field step.
-    shape = tuple(len(axis.points()) for axis in sweep.axes)
-    per_point = [parameter for reading in readings for parameter in reading.parameters]
-    per_point += [shift_column] if shift_column is not None else []
-    per_point += list(event_columns.values())
-    shapes = {parameter.register_name: shape for parameter in per_point}
-    if field_measured is not None:
-        shapes[field_measured.register_name] = (len(field_axis.points()),)
-    meas.set_shapes(shapes)
+    # with a field axis: one per field step. (A one-off reading: one value per column, no shape to give.)
+    if sweep.axes:
+        shape = tuple(len(axis.points()) for axis in sweep.axes)
+        per_point = [parameter for reading in readings for parameter in reading.parameters]
+        per_point += [shift_column] if shift_column is not None else []
+        per_point += list(event_columns.values())
+        shapes = {parameter.register_name: shape for parameter in per_point}
+        if field_measured is not None:
+            shapes[field_measured.register_name] = (len(field_axis.points()),)
+        meas.set_shapes(shapes)
 
-    if outer is None:
+    if inner is None:
+        how_swept = {}
+    elif outer is None:
         how_swept = {"hysteretic": inner.hysteretic}
     else:
         how_swept = {f"{_column(outer.control)}_hysteretic": outer.hysteretic,
@@ -805,14 +817,26 @@ def run_sweep(station, exp, sweep: Sweep, *,
             dataset = datasaver.dataset
             add_metadata(dataset, full_metadata)
 
+            if inner is None:
+                # A one-off reading: nothing is swept. The usual settling (4x, as before a line's first point), then
+                # every acquisition once
+                time.sleep(settling_time * 4)
+                read = [pair for reading in readings for pair in reading.read()]
+                as_set = [(shift_column, gate_now["shift"])] if shift_column is not None else []
+                datasaver.add_result(*read, *as_set)
+                status.saved("point", as_set, read)
+                points_saved += 1
+
             # One line = one pass of the inner axis. With one axis there is a single line; with two, one
             # line per value of the outer axis. Progress bars: with two axes, the outer axis's on the first
             # line and the current inner line's below it (cleared at the end of each line); with one, just one.
-            set_inner = controls[inner.control]
+            set_inner = None if inner is None else controls[inner.control]
             set_outer = None if outer is None else controls[outer.control]
             def described(control):
                 return CONTROLS.get(control) or f"the pulse's {setting_of(control)}"
-            if outer is None:
+            if inner is None:
+                lines = []                                   # (the one-off reading is done above)
+            elif outer is None:
                 lines = [(None, inner.points())]
             else:
                 lines = ((value, inner.points()) for value in tqdm(outer.points(), position=0,
@@ -935,7 +959,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
             if grpz is not None and completed:
                 state += f", field at {sweep.end['field_z']:g} T"
             if completed:
-                logging.info(f"Done: run id {run_id}, {points_saved} points saved. {state}.")
+                logging.info(f"Done: run id {run_id}, {points_saved} point{'s' if points_saved != 1 else ''} saved. "
+                             f"{state}.")
             elif run_id is not None:
                 logging.info(f"Stopped: run id {run_id} keeps the {points_saved} points measured. {state}.")
             else:

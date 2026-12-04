@@ -57,7 +57,8 @@ def test_mistakes_are_refused_with_a_reason():
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0, "V_sd": 0}), "always ends at 0 V")
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "V_gate": 1}, end={"V_g": 0}), "Unknown control 'V_gate'")
     _refused(lambda: Sweep(name="x", axes=[Axis(control="V_g", values=[])], hold={"V_sd": 0}, end={"V_g": 0}), "has no values")
-    _refused(lambda: Sweep(name="x", axes=[], hold={"V_sd": 0, "V_g": 0}, end={"V_g": 0}), "one axis, or two")
+    _refused(lambda: Sweep(name="x", axes=[gate, Axis(control="V_sd", values=[0.0]), Axis(control="field_z", values=[0])],
+                           end={"V_g": 0, "field_z": 0}), "one, or two as [outer, inner]")
     _refused(lambda: Sweep(name="x", axes=[gate, gate], hold={"V_sd": 0}, end={"V_g": 0}), "more than once")
 
 

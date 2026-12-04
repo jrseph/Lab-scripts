@@ -188,7 +188,8 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
   the safe order, the settling at the start of each line, the checks before each move and the cleanup need them.
 - **Queue steps that aren't measurements:** `Wait(minutes=30)`, `Set(field_z=0.5)` (ramp, hold, then go on),
   `Pause("change the preamp gain")` (attended runs only).
-- **A one-off reading:** a `Sweep` with no axes reads every acquisition once (e.g. the fridge's state).
+- ~~**A one-off reading:**~~ a `Sweep` with no axes reads every acquisition once (e.g. the fridge's state).
+  Built 2026-12-04 (`axes=[]`; examples/against_time.py).
 - Later still, if wanted: tracking (recentre the inner window on a Coulomb peak at each outer step) and adaptive
   sweeps.
 

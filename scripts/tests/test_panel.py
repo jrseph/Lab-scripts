@@ -102,6 +102,8 @@ def test_what_each_measurement_sweeps_holds_and_acquires():
     assert timed[0].cells["sweeps"] == "t 0 to 1800 s, every 1 s" and timed[0].cells["acquires"] == "T_mc (fridge)"
     assert timed[2].cells["holds"] == "V_g = 0.5 V, V_sd = 0 V (+2 events)", timed[2].cells["holds"]
     assert timed[2].tips["holds"].startswith("Events (on the time axis): at ")
+    once = plan_view.rows(data_for([Sweep(name="once", axes=[], hold={"V_g": 0.5, "V_sd": 1e-3}, end={"V_g": 0.5})]))
+    assert once[0].cells["sweeps"] == "none (a one-off reading)" and once[0].cells["points"] == "1", once[0].cells
     current = plan_view.rows(data_for([s for s in examples("basic_sweeps") if s.lockin == "current"]))
     assert current[0].cells["acquires"].startswith("lock-in: I, ") and current[0].cells["lock-in/frequency"] == "DC"
     lockin = [column for column in plan_view.columns(data_for(main.queue)) if column.key.startswith("lock-in/")]
