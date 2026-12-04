@@ -52,8 +52,8 @@ def confirmation_text(*, wiring, magnet, names: list[str], settings: list, repor
                      + (f"Answers you set in advance: {chosen}; any other question gets its safe answer."
                         if chosen else "Every question gets its safe answer."))
         lines.append("    If a measurement stops (an error, or a safe answer of 'abort'), the queue goes on with the "
-                     "next one, as long as everything was left safe; otherwise (or after a field sweep had "
-                     "started) the queue stops.")
+                     "next one, as long as everything was left safe; otherwise (or once a measurement using the "
+                     "magnet had started) the queue stops.")
     else:
         lines.append("  Attended: if a question comes up during the queue, it waits for the keyboard. If a "
                      "measurement stops with an error, the whole queue stops.")

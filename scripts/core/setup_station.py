@@ -49,4 +49,3 @@ def address_in(config: dict, name: str) -> str:
     if "host" in init:
         return f"{init['host']}:{init['port']}" if "port" in init else str(init["host"])
     return ""
-    

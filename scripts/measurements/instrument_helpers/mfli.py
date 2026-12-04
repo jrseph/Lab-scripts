@@ -11,7 +11,9 @@ from core.safety import UserAbort
 
 
 def ramp_DC_offset_mfli(param, target_value: float, increment: float, pause_time: float):
-
+    """Ramp the DC offset of an MFLI output (a sigout or an auxout) from where it is now to target_value, in equal
+    steps of at most `increment` (V at the output), waiting `pause_time` s after each. A change smaller than one
+    increment is made in one go. (engine/preflight.py's _dc_ramp_seconds counts the same waits.)"""
     current_value = param.offset()
     diff = abs(target_value - current_value)
 
@@ -23,7 +25,7 @@ def ramp_DC_offset_mfli(param, target_value: float, increment: float, pause_time
         vals = np.linspace(current_value, target_value, n_steps + 1)[1:]  # Exclude the first value (current_value)
         for v in vals:
             param.offset(v)
-            time.sleep(pause_time)  # Adjust the sleep time as needed
+            time.sleep(pause_time)
 
     logging.debug(f"Ramped {param.name} from {current_value}V to {target_value}V in {n_steps} steps with increment {increment}.")
 
@@ -354,7 +356,8 @@ class MFLIReadout:
     Reads demodulator 0 once and returns every derived quantity from that same sample,
     so all the values in a row of the dataset belong to the same moment in time.
 
-    Usage (engine/acquire.py's Demod does this):
+    Usage, e.g. in a script of your own (the engine makes one through engine/acquire.py's Demod, and registers
+    readout.parameters itself):
         readout = MFLIReadout(mfli, config.mfli, wiring.amp_sensitivity)
         readout.register(meas, setpoints=(V_g,))
         ...

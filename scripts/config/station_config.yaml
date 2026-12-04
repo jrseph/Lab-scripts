@@ -7,16 +7,6 @@ instruments:
       host: "169.254.130.18"   # direct Ethernet to the lab PC (2026-11; was USB at 192.168.67.146)
       port: 8004
   # ---------------------------------------------------------------------------------------------
-  # Mercury iPS (one-axis Z magnet), on Ethernet directly to the lab PC (2026-11; was USB/serial at
-  # ASRL3::INSTR). Port 7020 is the iPS's socket port.
-  #
-  # !! This uses a LOCALLY MODIFIED copy of the QCoDeS driver (site-packages/qcodes/instrument_drivers/
-  #    oxford/MercuryiPS_VISA.py): only GRPZ exists on this magnet, and it answers N/A for the pulse-tube
-  #    temperatures. Updating qcodes, or a new conda environment, REPLACES that file and removes the edits:
-  #    the iPS then fails to connect. What the edits are and how to re-apply them: docs/lab_pc_environment.md.
-  # Field limits are NOT set here: they come from config/mips_config.py (hard ceiling 8 T) and are
-  # enforced by measurements/instrument_helpers/mips.py.
-  # ---------------------------------------------------------------------------------------------
   # Tektronix AWG5204 (4 channels), on Ethernet (2026-11; was USB0::0x0699::0x0503::B051276::INSTR).
   # Uses the PROJECT class instruments/awg5204.py, which works with the unmodified QCoDeS driver
   # (no site-packages edit needed). All its voltages are INTO 50 OHM:
@@ -47,6 +37,17 @@ instruments:
     init:
       decs_visa_folder: '~\Documents\decs_visa\src'          # SET on the lab PC (where decs_visa was copied)
       port: 33576
+  # ---------------------------------------------------------------------------------------------
+  # Mercury iPS (one-axis Z magnet), on Ethernet directly to the lab PC (2026-11; was USB/serial at
+  # ASRL3::INSTR). Port 7020 is the iPS's socket port.
+  #
+  # !! This uses a LOCALLY MODIFIED copy of the QCoDeS driver (site-packages/qcodes/instrument_drivers/
+  #    oxford/MercuryiPS_VISA.py): only GRPZ exists on this magnet, and it answers N/A for the pulse-tube
+  #    temperatures. Updating qcodes, or a new conda environment, REPLACES that file and removes the edits:
+  #    the iPS then fails to connect. What the edits are and how to re-apply them: docs/lab_pc_environment.md.
+  # Field limits are NOT set here: they come from config/mips_config.py (hard ceiling 8 T) and are
+  # enforced by measurements/instrument_helpers/mips.py.
+  # ---------------------------------------------------------------------------------------------
   mips:
     type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS
     init:

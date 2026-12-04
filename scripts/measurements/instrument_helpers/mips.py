@@ -96,7 +96,8 @@ def ramp_field_z(grpz, target: float, *,
 # =====================================================================
 # Only READS the persistent-switch heater status; it never changes the heater.
 # Not relied on: if the status can't be read, or reads as something unexpected, it says so and carries on.
-# TO REMOVE IT: delete the line marked "OPTIONAL HEATER CHECK" in engine/run.py. Nothing else uses this function.
+# TO REMOVE IT: delete the comment marked "OPTIONAL HEATER CHECK" in engine/run.py and the five lines after it.
+# Nothing else uses this function.
 
 def check_switch_heater(grpz) -> bool:
     """

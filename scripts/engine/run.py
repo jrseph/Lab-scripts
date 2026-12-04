@@ -186,8 +186,8 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
         try:
             check_wiring(station.mfli, active_wiring, voltage_steps)
         except (UserAbort, KeyboardInterrupt) as e:
-            logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Check the MFLI outputs before touching any cables.")
-            status.outcome(f"stopped at the re-cabling check ({e or 'Ctrl+C'}): no measurement was run")
+            logging.info(f"Stopped before any measurement ({str(e) or 'Ctrl+C'}). Check the MFLI outputs before touching any cables.")
+            status.outcome(f"stopped at the re-cabling check ({str(e) or 'Ctrl+C'}): no measurement was run")
             return 1
 
     # The AWG: an output already on would pulse its gate in EVERY measurement, so it is checked now, whenever
@@ -196,8 +196,8 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
     try:
         check_awg_at_start(station, awg_lines, connect=lab.awg if lab is not None else None)
     except (UserAbort, KeyboardInterrupt) as e:
-        logging.info(f"Stopped before any measurement ({e or 'Ctrl+C'}). Nothing else has been changed.")
-        status.outcome(f"stopped at the AWG check ({e or 'Ctrl+C'}): no measurement was run")
+        logging.info(f"Stopped before any measurement ({str(e) or 'Ctrl+C'}). Nothing else has been changed.")
+        status.outcome(f"stopped at the AWG check ({str(e) or 'Ctrl+C'}): no measurement was run")
         return 1
 
     # The fridge: needed if a measurement acquires its temperature or sets it; otherwise only if read_fridge
@@ -224,7 +224,7 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
         from core.setup_mips import apply_mips_config
         apply_mips_config(station, UserConfig(mips=magnet))
         # OPTIONAL HEATER CHECK (read-only, best effort; see check_switch_heater in instrument_helpers/mips.py).
-        # To remove it, delete the next four lines.
+        # To remove it, delete this comment and the next five lines.
         from measurements.instrument_helpers.mips import check_switch_heater
         if not check_switch_heater(station.mips.GRPZ):
             logging.info("Stopped: nothing has been changed.")

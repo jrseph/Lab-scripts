@@ -97,7 +97,7 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     osc = mfli.oscs[0]
 
     # Apply configuration settings from the UserConfig model to the MFLI instrument
-    
+
     # -------- Sigout settings --------
     logging.debug("Applying signal output settings")
     # The master switch and DC offset are NOT changed here: the measurements switch the output on/off

@@ -218,4 +218,4 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
    out.
 4. **Names:** say that it is demodulator data, since the lock-in also has aux inputs, scopes and so on:
    `Demod()` (demodulator 0, today's reading; `Demod(1)` for another), with `AuxIn(...)`, `Scope(...)` for the
-   others later. 
+   others later.

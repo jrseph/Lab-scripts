@@ -38,7 +38,7 @@ from PyQt5 import QtWidgets  # noqa: E402
 
 from core import ask, status  # noqa: E402
 from core.ask import ConsoleAsker, Question  # noqa: E402
-from core.status import COMMAND_FILE, STATUS_FILE, publishing  # noqa: E402
+from core.status import COMMAND_FILE, publishing  # noqa: E402
 from gui import run_view  # noqa: E402
 from gui.window import MainWindow  # noqa: E402
 

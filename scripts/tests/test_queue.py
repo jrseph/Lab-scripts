@@ -29,7 +29,6 @@ from config.settings import magnet_settings, resolve_settings  # noqa: E402
 from config.user_config import UserConfig  # noqa: E402
 from config.wiring import resolve_wiring  # noqa: E402
 import core.setup_mfli as setup_mod  # noqa: E402
-from core.safety import UserAbort  # noqa: E402
 from core.utils import lin  # noqa: E402
 from engine.acquire import Temperature  # noqa: E402
 import engine.sweep as eng  # noqa: E402

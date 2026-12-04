@@ -25,20 +25,13 @@ from config.wiring import Wiring
 from config.wiring_state import load_record, output_roles, same_cabling, save_record
 from core import ask
 from core.safety import UserAbort, ctrl_c_guard
-from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, ramp_DC_offset_mfli, take_manual_control
+from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, _aux_is_manual, ramp_DC_offset_mfli,
+                                                  take_manual_control)
 
 OUTPUTS = ("sigout", "aux0", "aux1", "aux2", "aux3")
 
 
 # ---------------------------------------------------------------- reading the outputs
-
-def _is_manual(auxout) -> bool:
-    """True if the auxout is in manual mode (zhinst-toolkit may return an enum, an int or a string)."""
-    value = auxout.outputselect()
-    if isinstance(value, str):
-        return value.strip().lower() in ("manual", "-1")
-    return int(value) == -1
-
 
 def read_outputs(mfli) -> dict:
     """The live state of every MFLI output."""
@@ -47,7 +40,7 @@ def read_outputs(mfli) -> dict:
     for i in range(4):
         a = mfli.auxouts[i]
         try:
-            manual = _is_manual(a)
+            manual = _aux_is_manual(a)
         except Exception:
             manual = None
         state[f"aux{i}"] = {"manual": manual, "offset": float(a.offset())}
@@ -132,7 +125,7 @@ def make_outputs_safe(mfli, outputs, plan: dict) -> list[str]:
                 s.on(False)
         else:
             a = mfli.auxouts[int(name[3])]
-            if not _is_manual(a):
+            if not _aux_is_manual(a):
                 try:
                     take_manual_control(mfli, int(name[3]))     # asks first if the switch would make it jump
                 except RuntimeError as e:
@@ -180,7 +173,7 @@ def _connect_text(output: str, wiring: Wiring) -> str:
                          (" - carries both the DC bias and the AC excitation" if "V_ac" in roles else ""))
     if "V_ac" in roles and "V_sd" not in roles:
         div = wiring.divider("V_ac")
-        parts.append(f"the AC input of the summing box (the excitation)" + (f", through the /{div:g} divider" if div != 1 else ""))
+        parts.append("the AC input of the summing box (the excitation)" + (f", through the /{div:g} divider" if div != 1 else ""))
     if "V_g" in roles:
         parts.append("the gate")
     return "; ".join(parts)

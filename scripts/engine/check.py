@@ -125,7 +125,7 @@ def _pulse_detail(pulse) -> str:
     if hasattr(pulse, "describe"):
         return pulse.describe()
     plans = list(getattr(pulse, "plans", {}).values())
-    return f"Swept: {pulse.ranges()}. The first value:\n" + plans[0].describe() if plans else pulse.summary()
+    return (f"Swept: {pulse.ranges()}. The first value:\n" + plans[0].describe()) if plans else pulse.summary()
 
 
 def _during(report) -> list[dict]:

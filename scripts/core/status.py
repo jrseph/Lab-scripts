@@ -365,7 +365,7 @@ class Publisher:
         self._thread.join(timeout=5)
         got = self.lock.acquire(timeout=2)
         try:
-            how = self.data.get("outcome") or how if how == "normally" else how
+            how = (self.data.get("outcome") or how) if how == "normally" else how
             for entry in self.data["queue"]:
                 if entry["status"] == "waiting":
                     entry["status"] = "not started"

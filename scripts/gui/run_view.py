@@ -23,7 +23,6 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from core import run_lock
 from core import status as status_module
 from core.status import STATUS_VERSION
 from core.utils import duration_text

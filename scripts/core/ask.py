@@ -7,7 +7,8 @@ Why: so the same safety questions can be answered in different ways, without cha
   - unattended (e.g. an overnight queue): a question never blocks the run. It gets the answer decided in
     advance, or else its SAFE answer, which stops that measurement (the queue then goes on with the next, if
     everything was left safe: engine/queue.py); either way it is logged;
-  - later, a GUI: it answers the same questions in a dialog, by providing its own Asker.
+  - a new way of answering can be added by providing its own Asker (the panel needed none: it answers through
+    ConsoleAsker, above).
 
 In the code:
     from core import ask

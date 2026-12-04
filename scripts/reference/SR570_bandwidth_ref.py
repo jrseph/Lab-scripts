@@ -3,7 +3,7 @@ SR570 amplifier bandwidth reference table.
 
 Approximate 3dB bandwidths for each sensitivity and mode, based on manual and datasheet.
 Access as:
-    
+
     from reference.SR570_bandwidth_ref import AMP_3DB_BW     (from the scripts folder)
     AMP_3DB_BW["mode_string"][sensitivity_float]  <-- returns bandwidth in Hz
 

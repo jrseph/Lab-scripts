@@ -26,7 +26,6 @@ from qcodes.station import Station  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
 
 from config.wiring import resolve_wiring  # noqa: E402
-from core.safety import UserAbort  # noqa: E402
 from core.utils import lin  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
