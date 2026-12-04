@@ -82,7 +82,9 @@ features in more detail; this page only lists them.
     second needs a clock sync or a measured offset. What P1 to P6 are on this Proteox (the DECS GUI's labels).
 - **Time-resolved acquisition** (single-shot readout; covers MFLI DAQ streaming):
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.
-- **Named roles, a second MFLI, virtual gates:** [design.md](design.md).
+- **Named roles, a second MFLI, virtual gates:** [design.md](design.md). First, **controls declared in one place**
+  (agreed 2026-12-04: [design_controls.md](design_controls.md)): one declaration per control (its unit, limits, how
+  it moves, where it is left, its safety class), read by the engine, the checks and make_safe.py.
 - **Keithley sourcemeters, a VNA:** when needed. The panel is ready for them (it follows the parts of a description,
   and each instrument brings its own group of settings and setup lines: design.md). What the ENGINE still needs
   for e.g. VNA reflectometry (S11 against frequency, no lock-in, gate or bias): array acquisitions (below); an
