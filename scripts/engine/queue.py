@@ -47,6 +47,7 @@ from core import ask, safety, status
 from core.safety import run_cleanup
 from core.setup_mfli import apply_lockin_config
 from core.utils import duration_text
+from engine.safe_order import Leaving, end_steps, mfli_leaving
 from engine.sweep import run_sweep
 from instruments.awg5204 import switch_outputs_off
 from measurements.instrument_helpers.mips import hold_field
@@ -139,25 +140,29 @@ def _make_safe_again(station, sweep, config, wiring, voltage_steps, device_limit
     try:
         for name in lost:
             reconnector.reconnect(name)
-        steps = []
+        # As after any stop (engine/safe_order.py): the magnet's HOLD, the bias to 0 and off, the pulse off, the gate
+        # to its end value; the fridge and the field are left where they are
+        leaving, pulse_off, awg_is_off = [], [], None
         if sweep.uses_field():
-            steps.append(("Hold magnet at its current field", lambda: hold_field(station.mips.GRPZ)))
+            leaving.append(Leaving("slow", steps=[],
+                                   if_stopped=[("Hold magnet at its current field",
+                                                lambda: hold_field(station.mips.GRPZ))]))
         if sweep.uses_mfli():
             outputs = MFLIOutputs(station.mfli, wiring, config.mfli, voltage_steps, device_limits)
+            leaving += mfli_leaving(outputs, sweep.end.get("V_g"))
             awg_off = {"done": sweep.pulse is None}
-            before_gate = []
             if sweep.pulse is not None:
                 channels = [channel for channel, line in (awg_lines or {}).items() if line.get("gate") == "V_g"]
 
                 def awg_outputs_off():
                     switch_outputs_off(station.awg, channels)
                     awg_off["done"] = True
-                before_gate.append(("Switch AWG output off and stop the AWG", awg_outputs_off))
+                pulse_off.append(("Switch AWG output off and stop the AWG", awg_outputs_off))
 
             def awg_is_off():
                 if not awg_off["done"]:
                     raise RuntimeError("the AWG output may still be on, so the gate was left where it is")
-            steps += outputs.safe_exit_steps(sweep.end.get("V_g"), before_gate=before_gate, gate_needs=awg_is_off)
+        steps = end_steps(leaving, completed=False, pulse_off=pulse_off, pulse_is_off=awg_is_off)
     except Exception as e:
         logging.error(f"Measurement {number}: the outputs could NOT be made safe ({type(e).__name__}: {e}). Check them "
                       f"by hand (python make_safe.py).")

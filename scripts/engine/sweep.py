@@ -176,6 +176,7 @@ from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
 from engine.acquire import Acquisition, Demod, DemodReading, Temperature
 from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, names_with
+from engine.safe_order import Leaving, end_steps, mfli_leaving
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from measurements.instrument_helpers.temperature import (COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE,
                                                          OFF, TemperatureControl, limit_problems, resolve_settle)
@@ -906,36 +907,30 @@ def run_sweep(station, exp, sweep: Sweep, *,
         completed = True
 
     finally:
-        cleanup_steps = []
-        # 1. With a magnet, if the run did NOT complete (Ctrl+C or any error): stop the magnet FIRST. The iPS
-        #    keeps ramping on its own after Python stops, so it must be told to HOLD explicitly.
-        if grpz is not None and not completed:
-            cleanup_steps.append(("Hold magnet at its current field", lambda: hold_field(grpz)))
-        # 2. Always: bias to 0 -> bias output off -> (AWG output off) -> gate to its end value (only once the
-        #    bias is at 0, and the AWG output is known to be off)
-        if outputs is None:
-            pass                                 # the bias and gate weren't used: left as they are
-        elif player is None:
-            cleanup_steps += outputs.safe_exit_steps(end_gate_value)
-        else:
-            cleanup_steps += outputs.safe_exit_steps(
-                end_gate_value, before_gate=[("Switch AWG output off and stop the AWG", player.switch_off)],
-                gate_needs=player.require_off)
-        # 3. The fridge, if the run COMPLETED: to its end value (no wait), or the heater off. After a stop it is
-        #    left as it is (DECS keeps holding the last setpoint or power: safe for the fridge).
-        fridge_end = sweep.end.get(fridge_control) if temperature is not None else None
-        if temperature is not None and completed:
-            cleanup_steps.append(("Mixing chamber heater off" if fridge_end == OFF else
-                                  f"Fridge to its end value ({fridge_control} = {fridge_end:g} "
-                                  f"{FRIDGE[fridge_control][0]})", lambda: temperature.finish(fridge_end)))
-        # 4. With a magnet, if the run COMPLETED: only now ramp the field to its end value. This can take
-        #    minutes, so it is the one interruptible step: Ctrl+C here holds the magnet wherever it has got to.
-        if grpz is not None and completed:
+        # How each control used is left; engine/safe_order.py puts them in the safe order (the magnet's HOLD first
+        # after a stop; every bias to 0 and off; the pulse off; every gate to its end value; then, only if the run
+        # completed, the fridge and the field to their end values). The bias and gate, if not used: left as they are.
+        leaving = []
+        if grpz is not None:
+            # The iPS keeps ramping on its own after Python stops, so after a stop it is told to HOLD. Its ramp to
+            # the end value can take minutes, so it is the one interruptible step: Ctrl+C holds it where it got to.
             end_field = sweep.end["field_z"]
-            cleanup_steps.append((f"Ramp field to end value {end_field} T",
-                                  lambda: controls["field_z"](end_field),
-                                  lambda: hold_field(grpz)))
-        not_done = run_cleanup(cleanup_steps)
+            leaving.append(Leaving("slow", steps=[(f"Ramp field to end value {end_field} T",
+                                                   lambda: controls["field_z"](end_field), lambda: hold_field(grpz))],
+                                   if_stopped=[("Hold magnet at its current field", lambda: hold_field(grpz))]))
+        fridge_end = sweep.end.get(fridge_control) if temperature is not None else None
+        if temperature is not None:
+            # To its end value (no wait), or the heater off. After a stop: as it is (DECS keeps holding the last
+            # setpoint or power: safe for the fridge).
+            leaving.append(Leaving("slow", steps=[("Mixing chamber heater off" if fridge_end == OFF else
+                                                   f"Fridge to its end value ({fridge_control} = {fridge_end:g} "
+                                                   f"{FRIDGE[fridge_control][0]})",
+                                                   lambda: temperature.finish(fridge_end))]))
+        if outputs is not None:
+            leaving += mfli_leaving(outputs, end_gate_value)
+        pulse_off = [("Switch AWG output off and stop the AWG", player.switch_off)] if player is not None else []
+        not_done = run_cleanup(end_steps(leaving, completed, pulse_off,
+                                         player.require_off if player is not None else None))
 
         if grpz is not None and not completed:
             logging.warning("Run did not complete: the magnet has been left HOLDING at its current field. "

@@ -9,10 +9,10 @@ Every measurement runs through engine/sweep.py's run_sweep, which is laid out as
         try:
             ...  # everything that moves an instrument
         finally:
-            # = [("Ramp bias to 0 V", ...), ("Switch bias output off", ...),
-            #    ("Ramp gate to end value", ...)]   (the gate step checks the bias is at 0 first),
-            # for whichever outputs the wiring in my_setup/device.py uses (see instrument_helpers/outputs.py)
-            run_cleanup(outputs.safe_exit_steps(end_gate_value))
+            # = [("Ramp bias to 0 V", ...), ("Switch bias output off", ...), (the pulse off),
+            #    ("Ramp gate to end value", ...)]   (the gate step checks the bias is at 0 first), with the
+            # magnet and the fridge, in the safe order of engine/safe_order.py
+            run_cleanup(end_steps(leaving, completed, pulse_off, pulse_is_off))
 
 The `finally` runs whether the measurement completed, was stopped with Ctrl+C, or hit an error.
 
