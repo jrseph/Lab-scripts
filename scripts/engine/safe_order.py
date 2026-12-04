@@ -26,6 +26,16 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 START = ("slow", "gate", "pulse", "bias")      # "pulse": the AWG's output on (not a control: the pulse itself)
+MOVED = ("slow", "gate", "bias")               # the kinds that have a place in the order (time and the pulse's
+                                               # settings have none: nothing is set, or the pulse itself changes)
+
+
+def _known(kind: str) -> None:
+    """A control of another kind would silently never be set, or never be made safe: refused when it is declared
+    (before anything moves), never in the middle of a cleanup."""
+    if kind not in MOVED:
+        raise ValueError(f"A control of kind {kind!r} has no place in the safe order (engine/safe_order.py): "
+                         f"only {', '.join(MOVED)}.")
 
 
 @dataclass
@@ -33,6 +43,9 @@ class Starting:
     """How one control used by a measurement is brought to its first value at the start."""
     kind: str                     # "slow", "gate" or "bias" (engine/controls.py)
     to_first: Callable            # e.g. the gate to its first value; a bias: its output on at 0 V, then to its first
+
+    def __post_init__(self):
+        _known(self.kind)
 
 
 def start(starting: list, pulse_on: Optional[Callable] = None) -> None:
@@ -56,6 +69,9 @@ class Leaving:
     steps: list                   # run_cleanup steps: a bias to 0 V, then off; a gate or a slow one to its end value
     if_stopped: list = field(default_factory=list)   # a slow one: done FIRST if the run stopped (the magnet: HOLD)
     at_zero: Optional[Callable] = None               # a bias: raises unless it is at 0 V (every gate waits for it)
+
+    def __post_init__(self):
+        _known(self.kind)
 
 
 def end_steps(leaving: list, completed: bool, pulse_off: list = (), pulse_is_off: Optional[Callable] = None) -> list:

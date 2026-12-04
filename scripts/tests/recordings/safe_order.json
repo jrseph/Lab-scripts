@@ -722,7 +722,7 @@
    [
     "log",
     "INFO",
-    "Stopped: run id 1 keeps the 1 points measured. Bias at 0 V and off, AWG output off, gate at 0.4 V."
+    "Stopped: run id 1 keeps the 1 point measured. Bias at 0 V and off, AWG output off, gate at 0.4 V."
    ]
   ]
  },
@@ -1070,7 +1070,7 @@
    [
     "log",
     "INFO",
-    "Stopped: run id 1 keeps the 1 points measured. Bias at 0 V and off, AWG output off, gate at 0.4 V."
+    "Stopped: run id 1 keeps the 1 point measured. Bias at 0 V and off, AWG output off, gate at 0.4 V."
    ]
   ]
  },
@@ -1876,7 +1876,7 @@
    [
     "log",
     "INFO",
-    "Stopped: run id 1 keeps the 1 points measured. Bias at 0 V and off, AWG output off, gate at 0.2 V."
+    "Stopped: run id 1 keeps the 1 point measured. Bias at 0 V and off, AWG output off, gate at 0.2 V."
    ]
   ]
  },

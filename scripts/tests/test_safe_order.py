@@ -9,7 +9,8 @@ Record again (ONLY when a change of order is intended, and checked):      python
 Each scenario runs on simulated instruments that write into one timeline: every command to the MFLI (with its
 outputs' state after it), the AWG, the magnet and the fridge; the engine's waits; and the engine's own log
 messages (the cleanup's steps included). It must match tests/recordings/safe_order.json, recorded on 2026-12-04
-from the engine as it was before stage 2 (recorded twice: identical). The scenarios combine what the other tests
+from the engine as it was before stage 2 (recorded twice: identical; recorded again during stage 2 for one
+deliberate change, "keeps the 1 point measured", was "1 points"). The scenarios combine what the other tests
 check one instrument at a time:
   - the field and T_mc held, a bias sweep, a pulse that shifts the gate (DC shift): completed; stopped with Ctrl+C
     mid-line; stopped by an error (the lock-in stops answering);
@@ -260,6 +261,19 @@ def test_the_fridge_alone():
 
 def test_made_safe_again_after_a_lost_connection():
     compare("made safe again after a lost connection")
+
+
+def test_a_control_of_unknown_kind_is_refused():
+    """A kind with no place in the order (a typo, or the pulse's settings) is refused when it is declared: it would
+    otherwise never be set at the start, or never be made safe at the end."""
+    for make in (lambda: safe_order.Starting("gates", lambda: None), lambda: safe_order.Leaving("bais", steps=[]),
+                 lambda: safe_order.Leaving("pulse", steps=[])):
+        try:
+            make()
+        except ValueError as e:
+            assert "no place in the safe order" in str(e), e
+        else:
+            raise AssertionError("a control of unknown kind was accepted")
 
 
 def test_the_comparison_notices_a_changed_order():

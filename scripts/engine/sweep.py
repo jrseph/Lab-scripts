@@ -749,6 +749,30 @@ def run_sweep(station, exp, sweep: Sweep, *,
         logging.info(f"Time axis: a point every {time_axis.every:g} s for {time_axis.duration:g} s "
                      f"({len(time_axis.points())} points)" + (f"; events: {added['events']}" if sweep.events else ""))
 
+    # How each control used will be left; engine/safe_order.py puts them in the safe order (the magnet's HOLD first
+    # after a stop; every bias to 0 and off; the pulse off; every gate to its end value; then, only if the run
+    # completed, the fridge and the field to their end values). The bias and gate, if not used: left as they are.
+    # Made here, before anything moves, so that a mistake in it stops the run before it starts, never mid-cleanup.
+    leaving = []
+    if grpz is not None:
+        # The iPS keeps ramping on its own after Python stops, so after a stop it is told to HOLD. Its ramp to the
+        # end value can take minutes, so it is the one interruptible step: Ctrl+C holds it where it has got to.
+        end_field = sweep.end["field_z"]
+        leaving.append(Leaving("slow", steps=[(f"Ramp field to end value {end_field} T",
+                                               lambda: controls["field_z"](end_field), lambda: hold_field(grpz))],
+                               if_stopped=[("Hold magnet at its current field", lambda: hold_field(grpz))]))
+    fridge_end = sweep.end.get(fridge_control) if temperature is not None else None
+    if temperature is not None:
+        # To its end value (no wait), or the heater off. After a stop: as it is (DECS keeps holding the last
+        # setpoint or power: safe for the fridge).
+        leaving.append(Leaving("slow", steps=[("Mixing chamber heater off" if fridge_end == OFF else
+                                               f"Fridge to its end value ({fridge_control} = {fridge_end:g} "
+                                               f"{FRIDGE[fridge_control][0]})",
+                                               lambda: temperature.finish(fridge_end))]))
+    if outputs is not None:
+        leaving += mfli_leaving(outputs, end_gate_value)
+    pulse_off = [("Switch AWG output off and stop the AWG", player.switch_off)] if player is not None else []
+
     # Everything that moves an instrument is inside the try, so the cleanup in `finally` always runs.
     # Ctrl+C is NOT caught here: the cleanup runs, then main.py stops the whole run.
     completed = False
@@ -916,28 +940,6 @@ def run_sweep(station, exp, sweep: Sweep, *,
         completed = True
 
     finally:
-        # How each control used is left; engine/safe_order.py puts them in the safe order (the magnet's HOLD first
-        # after a stop; every bias to 0 and off; the pulse off; every gate to its end value; then, only if the run
-        # completed, the fridge and the field to their end values). The bias and gate, if not used: left as they are.
-        leaving = []
-        if grpz is not None:
-            # The iPS keeps ramping on its own after Python stops, so after a stop it is told to HOLD. Its ramp to
-            # the end value can take minutes, so it is the one interruptible step: Ctrl+C holds it where it got to.
-            end_field = sweep.end["field_z"]
-            leaving.append(Leaving("slow", steps=[(f"Ramp field to end value {end_field} T",
-                                                   lambda: controls["field_z"](end_field), lambda: hold_field(grpz))],
-                                   if_stopped=[("Hold magnet at its current field", lambda: hold_field(grpz))]))
-        fridge_end = sweep.end.get(fridge_control) if temperature is not None else None
-        if temperature is not None:
-            # To its end value (no wait), or the heater off. After a stop: as it is (DECS keeps holding the last
-            # setpoint or power: safe for the fridge).
-            leaving.append(Leaving("slow", steps=[("Mixing chamber heater off" if fridge_end == OFF else
-                                                   f"Fridge to its end value ({fridge_control} = {fridge_end:g} "
-                                                   f"{FRIDGE[fridge_control][0]})",
-                                                   lambda: temperature.finish(fridge_end))]))
-        if outputs is not None:
-            leaving += mfli_leaving(outputs, end_gate_value)
-        pulse_off = [("Switch AWG output off and stop the AWG", player.switch_off)] if player is not None else []
         not_done = run_cleanup(end_steps(leaving, completed, pulse_off,
                                          player.require_off if player is not None else None))
 
@@ -962,7 +964,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
                 logging.info(f"Done: run id {run_id}, {points_saved} point{'s' if points_saved != 1 else ''} saved. "
                              f"{state}.")
             elif run_id is not None:
-                logging.info(f"Stopped: run id {run_id} keeps the {points_saved} points measured. {state}.")
+                logging.info(f"Stopped: run id {run_id} keeps the {points_saved} point{'s' if points_saved != 1 else ''} "
+                             f"measured. {state}.")
             else:
                 logging.info(f"Stopped before any data was taken. {state}.")
         # What is only known at the end (e.g. fridge readings missing, the time axis's start): after the cleanup
