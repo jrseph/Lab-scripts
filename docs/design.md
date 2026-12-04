@@ -259,7 +259,7 @@ scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the ma
    (design_proteox.md) and time-resolved traces (design_time_resolved.md). (Acquisitions, the time axis with
    events, and the fridge's temperature read and set: done, round 3. Time traces: to do.)
 8. Named roles for more outputs (second bias, side gate, second MFLI); virtual gates. First, controls declared in
-   one place: [design_controls.md](design_controls.md) (agreed 2026-12-04).
+   one place: [design_controls.md](design_controls.md) (agreed 2026-12-04; stage 1 done).
 9. The settings out of `main.py` into `my_setup/`, and what running it does into `engine/run.py`. (Done,
    2026-12-02.) Then the steps towards the control panel: [roadmap.md](roadmap.md).
 

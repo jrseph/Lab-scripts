@@ -31,9 +31,9 @@ from config.wiring_state import load_record, same_cabling
 from core import ask
 from engine.acquire import Demod, Temperature
 from engine.confirmation import confirmation_text
+from engine.controls import CONTROLS, TIME, declared
 from engine.preflight import preflight_queue
-from engine.sweep import SHORT, TIME, UNITS, acquire_in_every
-from pulses.settings import setting_of, unit_of
+from engine.sweep import acquire_in_every
 
 CHECK_VERSION = 4          # check_data's layout: raised whenever it changes, so a reader can tell
 
@@ -94,10 +94,10 @@ def check_text(checked: Checked, *, unattended: bool, unattended_answers: dict) 
 
 def _axis_text(axis) -> str:
     """What one axis sweeps, e.g. "V_g 0.4 to 0.6 V (101 values)", "t 0 to 600 s, every 2 s"."""
-    name = SHORT.get(axis.control, axis.control)
+    control = declared(axis.control)
+    name, unit = control.short, control.unit
     if axis.control == TIME:
         return f"{name} 0 to {axis.points()[-1]:g} s, every {axis.every:g} s"
-    unit = UNITS.get(axis.control) or unit_of(setting_of(axis.control))
     values = list(axis.values)
     text = (f"{name} {values[0]:g} to {values[-1]:g} {unit} ({len(values)} values)" if len(values) > 1 else
             f"{name} = {values[0]:g} {unit}")
@@ -180,7 +180,7 @@ def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) 
             "title": sweep.name,
             "name": sweep.dataset_name(),
             "sweeps": [_axis_text(axis) for axis in sweep.axes],                 # outer first
-            "holds": [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in sweep.hold.items()],
+            "holds": [f"{CONTROLS[name].short} = {value:g} {CONTROLS[name].unit}" for name, value in sweep.hold.items()],
             "events": [event.describe() for event in sorted(sweep.events, key=lambda e: e.time)],
             "acquires": _acquires(sweep, s.values),
             "during": _during(report),

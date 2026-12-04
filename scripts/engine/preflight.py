@@ -49,7 +49,8 @@ from core.utils import duration_text
 from reference.MFLI_demod_filter_settling import settling_df
 from config.wiring import Wiring
 from engine.acquire import Demod, Temperature
-from engine.sweep import TIME, Sweep
+from engine.controls import TIME
+from engine.sweep import Sweep
 from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
 from measurements.instrument_helpers.mips import make_field_parameter
 from measurements.instrument_helpers.outputs import MFLIOutputs

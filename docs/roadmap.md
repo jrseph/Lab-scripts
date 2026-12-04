@@ -84,14 +84,17 @@ features in more detail; this page only lists them.
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md). First, **controls declared in one place**
   (agreed 2026-12-04: [design_controls.md](design_controls.md)): one declaration per control (its unit, limits, how
-  it moves, where it is left, its safety class), read by the engine, the checks and make_safe.py.
+  it moves, where it is left, its safety class), read by the engine, the checks and make_safe.py. Stage 1 done
+  2026-12-04 (`engine/controls.py`: today's controls declared; the description's rules read them). Next: stage 2,
+  the start and the cleanup in order by class (then a short lab check); stage 3, lock-in settings as swept controls.
 - **Keithley sourcemeters, a VNA:** when needed. The panel is ready for them (it follows the parts of a description,
   and each instrument brings its own group of settings and setup lines: design.md). What the ENGINE still needs
   for e.g. VNA reflectometry (S11 against frequency, no lock-in, gate or bias): array acquisitions (below); an
   acquisition class for the instrument (engine/acquire.py: one more class); ~~a measurement with no swept control~~
   (built 2026-12-04: `axes=[]`, a one-off reading); and its controls (e.g. a Keithley's voltage, the VNA's
-  power) added to the controls the engine knows (today a fixed list: V_sd, V_g, field_z, T_mc, P_mc, time and the
-  pulse's settings), with their limits and safe order.
+  power) added to the controls the engine knows (today V_sd, V_g, field_z, T_mc, P_mc, time and the pulse's
+  settings, declared in engine/controls.py; moved in a fixed order until stage 2 of design_controls.md), with
+  their limits and safe order.
 - **The control panel (GUI)**, the current focus: a control panel, not a builder (the rules and the panels:
   [design.md](design.md), "How this leads to a GUI"). The steps, in order:
   1. ~~Settings out of `main.py`~~ into `my_setup/`, and the run itself into `engine/run.py` (done 2026-12-02).

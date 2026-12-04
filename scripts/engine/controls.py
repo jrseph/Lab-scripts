@@ -1,0 +1,88 @@
+"""
+The controls a measurement can set, declared in one place (docs/design_controls.md, stage 1).
+
+Each control says what it is called (in the queue, in the data, in dataset names and messages), its unit, the
+instrument it needs, its KIND (its safety class), and where it may be written in a description (an axis, held, an
+event; whether it needs an end value). The description's checks (engine/sweep.py's Sweep) and what is shown about
+it (the check, the panel) read these. Moving an instrument is still the engine's own code (stage 2 makes its order
+follow the kinds).
+
+    CONTROLS["V_g"].kind == "gate"        CONTROLS["field_z"].short == "B"        declared("pulse.high").unit == "V"
+
+THE KINDS, and where each is left at the end of a measurement:
+    bias    an output switched on and off only at 0 V; always ends at 0 V with its output off (end can't say otherwise)
+    gate    outside every bias: at its first value before any bias is switched on, and parked at its end value only
+            once every bias is off, however the measurement ends (end must say where). Steps freely in between.
+    slow    the magnet, the fridge: set first (the field, then the fridge), each step slow; goes to its end value only
+            if the measurement completes (end must say where; after a stop it is held where it is)
+    time    an axis only: nothing is set
+    pulse   a setting of the measurement's pulse (pulse.<setting>, pulses/settings.py): an axis only
+"""
+
+from dataclasses import dataclass
+from typing import Optional
+
+from measurements.instrument_helpers.temperature import COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE
+from pulses.settings import column_of, is_pulse_setting, setting_of, unit_of
+
+TIME = "time"
+KINDS = ("bias", "gate", "slow", "time", "pulse")
+
+
+@dataclass(frozen=True)
+class Control:
+    name: str                  # as written in the queue, e.g. "V_g"
+    words: str                 # in progress bars and messages, e.g. "gate voltage"
+    what: str                  # in messages about it, e.g. "the gate"
+    unit: str
+    short: str                 # in dataset names, e.g. "B" for field_z
+    column: str                # in the metadata (V_g_min, V_g_end...), e.g. "T_mc_setpoint": T_mc is the measured
+                               # temperature. (In the data the field's column is "Field": instrument_helpers/mips.py)
+    kind: str                  # its safety class: one of KINDS (see the module docstring)
+    instrument: Optional[str] = None     # what must be connected to set it (None: nothing, e.g. time)
+    outer_only: bool = False   # as an axis, only the outer of two or the only one (each step is slow)
+    end_off: bool = False      # end may also be "off" (the fridge's heater off)
+    in_events: bool = False    # an event on a time axis may change it
+    needed_with_mfli: bool = False       # whenever the MFLI is used, it must be swept or held (the bias, the gate)
+    waits: tuple = ()          # the axis waits it may take: "pause" (after every step), "first_wait" (after the first)
+
+    @property
+    def holdable(self) -> bool:
+        """May be held (time and the pulse's settings: only an axis)."""
+        return self.kind not in ("time", "pulse")
+
+    @property
+    def needs_end(self) -> bool:
+        """end must say where it is left (and may only give a value for it if it is used)."""
+        return self.kind in ("gate", "slow")
+
+
+CONTROLS = {control.name: control for control in (
+    Control("V_sd", words="bias voltage", what="the bias", unit="V", short="V_sd", column="V_sd", kind="bias",
+            instrument="mfli", in_events=True, needed_with_mfli=True),
+    Control("V_g", words="gate voltage", what="the gate", unit="V", short="V_g", column="V_g", kind="gate",
+            instrument="mfli", in_events=True, needed_with_mfli=True),
+    Control("field_z", words="field", what="the field", unit="T", short="B", column="field_z", kind="slow",
+            instrument="mips", outer_only=True, waits=("pause", "first_wait")),
+    Control(TIME, words="time", what="time", unit="s", short="t", column="time", kind="time"),
+    *(Control(name, words=words, what="the fridge", unit=FRIDGE[name][0], short=name, column=FRIDGE_COLUMNS[name],
+              kind="slow", instrument="proteox", outer_only=True, end_off=True, waits=("pause",))
+      for name, words in (("T_mc", "mixing chamber temperature"), ("P_mc", "mixing chamber heater power"))),
+)}
+
+FRIDGE_CONTROLS = tuple(FRIDGE)          # T_mc, P_mc: only one of them in a measurement (instrument_helpers/temperature.py)
+
+
+def declared(name: str) -> Control:
+    """The declaration of a control by its name in the queue: one of CONTROLS, or a setting of the measurement's
+    pulse (pulse.<setting>). KeyError for anything else (Sweep's checks say so first, with the list)."""
+    if is_pulse_setting(name):
+        setting = setting_of(name)
+        return Control(name, words=f"the pulse's {setting}", what=f"the pulse's {setting}", unit=unit_of(setting),
+                       short=name, column=column_of(name), kind="pulse", instrument="awg")
+    return CONTROLS[name]
+
+
+def names_with(wait: str) -> list[str]:
+    """The controls whose axis may take this wait ("pause" or "first_wait"), for messages."""
+    return [name for name, control in CONTROLS.items() if wait in control.waits]

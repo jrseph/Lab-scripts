@@ -1,6 +1,6 @@
 # Design: controls declared in one place
 
-**Agreed 2026-12-04** (the decisions are at the end). It builds on [design.md](design.md): block 1, "Control: anything that can be
+**Agreed 2026-12-04** (the decisions are at the end); stage 1 done 2026-12-04, stage 2 next. It builds on [design.md](design.md): block 1, "Control: anything that can be
 set" (a QCoDeS parameter plus the facts the engine needs to move it safely, and the safety classes), and build
 step 8 (named roles for more outputs; virtual gates). Nothing here changes how queues are written today.
 
@@ -70,8 +70,9 @@ and off.
 
 ## Where the declarations live
 
-- **`engine/controls.py`**: the classes and how each kind of control moves, and the declarations of today's
-  controls.
+- **`engine/controls.py`**: the declarations of today's controls (stage 1): for each, its names, unit, kind,
+  instrument, and where it may be written (an axis, held, an event; whether `end` must say where it is left).
+  How each kind moves, and in what order, comes with stage 2.
 - **Which outputs exist comes from the setup, as now:** the wiring in `my_setup/device.py` (each role to an MFLI
   output, with its divider), the magnet, the fridge, the AWG's lines. A new output (a second bias, a side gate, a
   Keithley channel) is declared there too, under a name you choose, so the queue's names stay yours.
@@ -88,7 +89,12 @@ and off.
 
 1. **The declarations of today's controls** in `engine/controls.py`. The engine's tables (`CONTROLS`, `UNITS`,
    `SHORT`, `ALWAYS_NEEDED`, `EVENT_CONTROLS`...) and the description's rules (what may be swept, held, needs an
-   `end`) read from them. No behaviour change.
+   `end`) read from them. No behaviour change. **Done 2026-12-04:** the description's checks
+   (`engine/sweep.py`'s `Sweep`), dataset names, `end_text`, the metadata's names and the check's text
+   (`engine/check.py`) read the declarations; the same queues give the same commands, data and metadata (the
+   tests, including the recordings of the original scripts). A few refusal messages now name the control as it is
+   written (e.g. "first_wait is for the field_z axis"). Still by name until stage 2: `run_sweep`'s start and
+   cleanup, the pre-flight's durations, `make_safe.py`.
 2. **The order by class:** the start and the cleanup in `run_sweep`, and the pre-flight's durations, walk the
    controls by class instead of naming `V_g`, `V_sd`, `field_z`... Still only today's controls; identical
    commands. Then a short lab check (a gate trace, an IV, a map, a field sweep, a temperature step), compared with

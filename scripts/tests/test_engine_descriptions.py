@@ -1,5 +1,6 @@
 """
-Tests for the measurement descriptions in engine/sweep.py (Axis, Sweep). No instruments needed.
+Tests for the measurement descriptions in engine/sweep.py (Axis, Sweep), and the controls they can use
+(engine/controls.py). No instruments needed.
 
 Run from the scripts folder:      python tests/test_engine_descriptions.py
 (pytest also finds these tests, if it is installed.)
@@ -16,6 +17,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder
 
+from engine.controls import CONTROLS, KINDS, declared  # noqa: E402
 from engine.sweep import Axis, Sweep  # noqa: E402
 
 
@@ -26,6 +28,30 @@ def _refused(make, expected: str):
         assert expected in str(e), f"refused, but with an unhelpful message: {e}"
     else:
         raise AssertionError(f"accepted, but should have been refused ({expected!r})")
+
+
+def test_the_controls_and_their_kinds():
+    """engine/controls.py: each control's kind, and its names in the metadata and dataset names (unchanged since
+    before the declarations: the metadata of old and new runs match)."""
+    kinds = {name: control.kind for name, control in CONTROLS.items()}
+    assert kinds == {"V_sd": "bias", "V_g": "gate", "field_z": "slow", "time": "time", "T_mc": "slow", "P_mc": "slow"}
+    assert {name: control.column for name, control in CONTROLS.items()} == {
+        "V_sd": "V_sd", "V_g": "V_g", "field_z": "field_z", "time": "time", "T_mc": "T_mc_setpoint", "P_mc": "P_mc"}
+    assert CONTROLS["field_z"].short == "B" and CONTROLS["time"].short == "t"
+    assert all(control.kind in KINDS for control in CONTROLS.values())
+    pulse = declared("pulse.high")
+    assert (pulse.kind, pulse.column, pulse.unit, pulse.instrument) == ("pulse", "pulse_high", "V", "awg")
+    assert declared("V_g") is CONTROLS["V_g"]
+    try:
+        declared("V_x")
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("declared() accepted an unknown control")
+    gate = Axis(control="V_g", values=[0, 1])
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}), "Say where the gate should be left afterwards")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0, "V_sd": 0}),
+             "The bias always ends at 0 V with its output off")
 
 
 def test_axis_takes_arrays_and_lists():
@@ -114,9 +140,9 @@ def test_field_mistakes_are_refused_with_a_reason():
     assert only.uses_field() and only.field_axis() is only.axes[0]
     assert held.dataset_name() == "x | V_sd = 0 V, B = 0.1 V".replace("0.1 V", "0.1 T")
     _refused(lambda: Sweep(name="x", axes=[field, Axis(control="V_g", values=[0, 1], pause=2)], hold={"V_sd": 0}, end=ends),
-             "pause is for a field, T_mc or P_mc axis, not for V_g")
+             "pause is for a field_z, T_mc or P_mc axis, not for V_g")
     _refused(lambda: Sweep(name="x", axes=[field, Axis(control="V_g", values=[0, 1], first_wait=2)], hold={"V_sd": 0},
-                           end=ends), "first_wait is for the field axis, not for V_g")
+                           end=ends), "first_wait is for the field_z axis, not for V_g")
 
 
 if __name__ == "__main__":

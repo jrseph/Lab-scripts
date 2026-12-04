@@ -175,6 +175,7 @@ from core import status
 from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
 from engine.acquire import Acquisition, Demod, DemodReading, Temperature
+from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, names_with
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from measurements.instrument_helpers.temperature import (COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE,
                                                          OFF, TemperatureControl, limit_problems, resolve_settle)
@@ -184,20 +185,13 @@ from pulses.player import PulsePlayer
 from pulses.settings import column_of, is_pulse_setting, setting_of, unit_of
 from pulses.swept import plan_swept_pulse
 
-TIME = "time"
-# The controls a description can use, with the words used for each in progress bars and messages
-CONTROLS = {"V_sd": "bias voltage", "V_g": "gate voltage", "field_z": "field", TIME: "time",
-            "T_mc": "mixing chamber temperature", "P_mc": "mixing chamber heater power"}
-UNITS = {"V_sd": "V", "V_g": "V", "field_z": "T", TIME: "s", "T_mc": "K", "P_mc": "W"}
-SHORT = {"V_sd": "V_sd", "V_g": "V_g", "field_z": "B", TIME: "t", "T_mc": "T_mc", "P_mc": "P_mc"}   # in dataset names
-ALWAYS_NEEDED = ("V_sd", "V_g")          # every sweep that uses the MFLI must say what these do
-EVENT_CONTROLS = ("V_sd", "V_g")         # what an event (At) can change
-FRIDGE_CONTROLS = tuple(FRIDGE)          # T_mc, P_mc (instrument_helpers/temperature.py)
+# The controls a description can use, and what each is (its kind, names, unit, where it may be written):
+# engine/controls.py
 
 
-def _column(control: str) -> str:
-    """A control's name in the data and the metadata (T_mc -> T_mc_setpoint: T_mc is the measured temperature)."""
-    return FRIDGE_COLUMNS.get(control) or column_of(control)
+def _either(names: list[str]) -> str:
+    """For messages: "field_z", or "field_z, T_mc or P_mc"."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}"
 
 
 # ======================================================================
@@ -261,13 +255,14 @@ class At(BaseModel):
     def _what(cls, values: dict) -> dict:
         if not values:
             raise ValueError("this event sets nothing: e.g. At(30.0, set={'V_sd': 50e-6}).")
-        others = [control for control in values if control not in EVENT_CONTROLS]
+        changeable = [name for name, control in CONTROLS.items() if control.in_events]
+        others = [control for control in values if control not in changeable]
         if others:
-            raise ValueError(f"an event can't change {', '.join(others)}: so far only {', '.join(EVENT_CONTROLS)}.")
+            raise ValueError(f"an event can't change {', '.join(others)}: so far only {', '.join(changeable)}.")
         return values
 
     def describe(self) -> str:
-        return f"at {self.time:g} s " + ", ".join(f"{control} = {value:g} {UNITS[control]}"
+        return f"at {self.time:g} s " + ", ".join(f"{control} = {value:g} {CONTROLS[control].unit}"
                                                   for control, value in self.set.items())
 
 
@@ -314,10 +309,11 @@ class Sweep(BaseModel):
             elif control not in CONTROLS:
                 raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}, and the "
                                  f"pulse's settings as pulse.<setting>.")
-            elif control == TIME and (control in self.hold or control in self.end):
-                raise ValueError("time can only be an axis: Axis(control='time', every=..., duration=...).")
+            elif not CONTROLS[control].holdable and (control in self.hold or control in self.end):
+                raise ValueError(f"{control} can only be an axis"
+                                 + (": Axis(control='time', every=..., duration=...)." if control == TIME else "."))
         for axis in self.axes:
-            if axis.control != TIME and not axis.values:
+            if declared(axis.control).kind != "time" and not axis.values:
                 raise ValueError(f"The axis for {axis.control} has no values.")
         if self.acquire is not None:
             if not self.acquire:
@@ -328,56 +324,57 @@ class Sweep(BaseModel):
             if repeated:
                 raise ValueError(f"acquire lists {', '.join(repeated)} more than once.")
         uses_mfli = self.uses_mfli()
-        for control in CONTROLS:
-            uses = swept.count(control) + (control in self.hold)
-            if uses == 0 and control in ALWAYS_NEEDED and uses_mfli:
-                raise ValueError(f"{control} is neither swept nor held. If it should stay fixed, add it to hold, "
-                                 f"e.g. hold={{'{control}': 0.0}}.")
+        for name, control in CONTROLS.items():
+            uses = swept.count(name) + (name in self.hold)
+            if uses == 0 and control.needed_with_mfli and uses_mfli:
+                raise ValueError(f"{name} is neither swept nor held. If it should stay fixed, add it to hold, "
+                                 f"e.g. hold={{'{name}': 0.0}}.")
             if uses > 1:
-                raise ValueError(f"{control} appears more than once: a control is either swept (one axis) or held.")
+                raise ValueError(f"{name} appears more than once: a control is either swept (one axis) or held.")
         self._check_events(swept)
-        # The magnet: only as the outer axis of two, and it must be told where to end
-        # The magnet: held, or the outer axis (or the only one); it must be told where to end
-        if "field_z" in swept and self.axes[0].control != "field_z":
-            raise ValueError("field_z can only be the OUTER axis of two (or the only axis): axes=[Axis(control='field_z', "
-                             "...), Axis(...)]. (Or hold it: hold={'field_z': ...}.)")
-        uses_field = "field_z" in swept or "field_z" in self.hold
-        if uses_field != ("field_z" in self.end):
-            raise ValueError("Say where the field should be left afterwards: end={..., 'field_z': ...}." if uses_field
-                             else "end gives a value for field_z, but the field is neither swept nor held.")
-        for axis in self.axes:
-            if axis.control != "field_z" and axis.first_wait:
-                raise ValueError(f"first_wait is for the field axis, not for {axis.control}.")
-            if axis.control not in ("field_z", *FRIDGE_CONTROLS) and axis.pause:
-                raise ValueError(f"pause is for a field, T_mc or P_mc axis, not for {axis.control}.")
         self._check_fridge(swept)
-        if "V_sd" in self.end:
-            raise ValueError("The bias always ends at 0 V with its output off, so it can't be given in end.")
-        if "V_g" not in self.end and uses_mfli:
-            raise ValueError("Say where the gate should be left afterwards: end={'V_g': ...}.")
+        self._check_slow_axes_and_ends(swept)
+        for axis in self.axes:
+            for wait in ("first_wait", "pause"):
+                allowed = names_with(wait)
+                if getattr(axis, wait) and axis.control not in allowed:
+                    raise ValueError(f"{wait} is for {'a' if len(allowed) > 1 else 'the'} {_either(allowed)} axis, "
+                                     f"not for {axis.control}.")
         if self.pulse is not None and not self.pulse.strip():
             raise ValueError("pulse is empty: give the name of a pulse in my_setup/pulses.py, or leave it out.")
         return self
 
+    def _check_slow_axes_and_ends(self, swept: list) -> None:
+        """A slow control (the magnet, the fridge) is held, or the outer (or only) axis. end: a value for each gate and
+        slow control used (and only for those), never for the bias (it always ends at 0 V, off); a number, or "off"
+        for the fridge's heater."""
+        for name in swept:
+            control = CONTROLS.get(name)
+            if control is not None and control.outer_only and self.axes[0].control != name:
+                raise ValueError(f"{name} can only be the OUTER axis of two (or the only axis): each step is slow. E.g. "
+                                 f"axes=[Axis(control='{name}', ...), Axis(...)]. (Or hold it: hold={{'{name}': ...}}.)")
+        used = set(swept) | set(self.hold)
+        for name, value in self.end.items():
+            control = CONTROLS[name]                      # (unknown names and the pulse's settings: refused before)
+            if control.kind == "bias":
+                raise ValueError(f"{control.what.capitalize()} always ends at 0 V with its output off, so it can't be "
+                                 f"given in end.")
+            if isinstance(value, str) and not (control.end_off and value == OFF):
+                raise ValueError(f"end['{name}'] = {value!r}: give a number"
+                                 + (f", or '{OFF}' (the heater off)." if control.end_off else "."))
+            if name not in used:
+                raise ValueError(f"end gives a value for {name}, but {control.what} is neither swept nor held.")
+        for name, control in CONTROLS.items():
+            if control.needs_end and name in used and name not in self.end:
+                raise ValueError(f"Say where {control.what} should be left afterwards: end={{..., '{name}': ...}}"
+                                 + (f", a value or '{OFF}' (the heater off)." if control.end_off else "."))
+
     def _check_fridge(self, swept: list) -> None:
-        """T_mc or P_mc (not both): held, or the outer (or only) axis; with an end value (a number, or "off")."""
-        for control, value in self.end.items():
-            if isinstance(value, str) and not (control in FRIDGE_CONTROLS and value == OFF):
-                raise ValueError(f"end['{control}'] = {value!r}: give a number"
-                                 + (f", or '{OFF}' (the heater off)." if control in FRIDGE_CONTROLS else "."))
+        """T_mc or P_mc, not both; temperature_settle only with one of them."""
         used = [control for control in FRIDGE_CONTROLS if control in swept or control in self.hold]
         if len(used) > 1:
             raise ValueError("T_mc and P_mc can't both be used: either a setpoint (T_mc, held by DECS's loop) or a "
                              "fixed heater power (P_mc).")
-        for control in FRIDGE_CONTROLS:
-            if control in swept and self.axes[0].control != control:
-                raise ValueError(f"{control} can only be the OUTER axis of two (or the only axis): each step takes "
-                                 f"minutes. E.g. axes=[Axis(control='{control}', ...), Axis(...)].")
-            if control in used and control not in self.end:
-                raise ValueError(f"Say where the fridge is left afterwards: end={{..., '{control}': ...}}, a value "
-                                 f"or '{OFF}' (the heater off).")
-            if control in self.end and control not in used:
-                raise ValueError(f"end gives a value for {control}, but this measurement doesn't set it.")
         if self.temperature_settle is not None:
             if not used:
                 raise ValueError("temperature_settle is for a measurement that sets T_mc or P_mc.")
@@ -416,8 +413,8 @@ class Sweep(BaseModel):
         One that doesn't leaves the bias and gate exactly as they are, and doesn't need the MFLI connected."""
         named = ({axis.control for axis in self.axes} | set(self.hold) | set(self.end)
                  | {control for event in self.events for control in event.set})
-        return (bool(named & {"V_sd", "V_g"}) or self.pulse is not None
-                or any(isinstance(a, Demod) for a in self.acquisitions()))
+        return (any(name in CONTROLS and CONTROLS[name].instrument == "mfli" for name in named)
+                or self.pulse is not None or any(isinstance(a, Demod) for a in self.acquisitions()))
 
     def uses_field(self) -> bool:
         """Whether this measurement moves the magnet: the field swept or held."""
@@ -461,14 +458,14 @@ class Sweep(BaseModel):
         A time axis shows its range too ("t = 0 to 1800 s")."""
         def span(axis):
             values = axis.points() if axis.control == TIME else axis.values
-            return (f"{SHORT.get(axis.control, axis.control)} = {values[0]:g} to {values[-1]:g} "
-                    f"{UNITS.get(axis.control) or unit_of(setting_of(axis.control))}")
+            control = declared(axis.control)
+            return f"{control.short} = {values[0]:g} to {values[-1]:g} {control.unit}"
         parts = []
         if len(self.axes) == 2:
             parts += [span(axis) for axis in self.axes]
         elif self.axes and self.axes[0].control == TIME:
             parts.append(span(self.axes[0]))
-        parts += [f"{SHORT[control]} = {value:g} {UNITS[control]}" for control, value in self.hold.items()]
+        parts += [f"{CONTROLS[name].short} = {value:g} {CONTROLS[name].unit}" for name, value in self.hold.items()]
         if self.pulse is not None:
             parts.append(f"pulse {self.pulse}")
         return f"{self.name} | {', '.join(parts)}" if parts else self.name
@@ -478,11 +475,10 @@ class Sweep(BaseModel):
         goes to its end value however the measurement ends; the field and the fridge only if it completes (after a
         stop the magnet holds where it is and the heater is left as it is). The bias always ends at 0 V with its
         output off, so it isn't listed. "" if `end` gives nothing (the controls are left as they are)."""
-        def text(control, value):
-            return "heater off" if value == OFF else f"{SHORT.get(control, control)} {value:g} {UNITS[control]}"
-        later = ("field_z", *FRIDGE_CONTROLS)              # (only if the measurement completes)
-        always = [text(control, value) for control, value in self.end.items() if control not in later]
-        completed = [text(control, value) for control, value in self.end.items() if control in later]
+        def text(name, value):
+            return "heater off" if value == OFF else f"{CONTROLS[name].short} {value:g} {CONTROLS[name].unit}"
+        always = [text(name, value) for name, value in self.end.items() if CONTROLS[name].kind != "slow"]
+        completed = [text(name, value) for name, value in self.end.items() if CONTROLS[name].kind == "slow"]
         parts = [", ".join(always)] if always else []
         if completed:
             parts.append("if it completes: " + ", ".join(completed))
@@ -667,8 +663,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
     event_columns = {}
     for event in sweep.events:
         for control in event.set:
-            event_columns.setdefault(control, Parameter(name=control, label=f"{CONTROLS[control].capitalize()} "
-                                                        f"(as set; changed by events)", unit=UNITS[control]))
+            event_columns.setdefault(control, Parameter(name=control, label=f"{CONTROLS[control].words.capitalize()} "
+                                                        f"(as set; changed by events)", unit=CONTROLS[control].unit))
 
     # Swept controls, in the order they are registered (the LAST is plottr's x axis)
     stored = tuple(controls[control] for control in sweep.stored_order())
@@ -702,9 +698,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
     elif outer is None:
         how_swept = {"hysteretic": inner.hysteretic}
     else:
-        how_swept = {f"{_column(outer.control)}_hysteretic": outer.hysteretic,
-                     f"{_column(inner.control)}_hysteretic": inner.hysteretic,
-                     f"{_column(inner.control)}_zigzag": inner.zigzag}
+        how_swept = {f"{declared(outer.control).column}_hysteretic": outer.hysteretic,
+                     f"{declared(inner.control).column}_hysteretic": inner.hysteretic,
+                     f"{declared(inner.control).column}_zigzag": inner.zigzag}
     if uses_field:
         how_swept["field_z_end"] = float(sweep.end["field_z"])
         if field_axis is not None:
@@ -723,9 +719,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
         added["events"] = "; ".join(event.describe() for event in sorted(sweep.events, key=lambda e: e.time))
     full_metadata = {
         "measurement_type": sweep.name,
-        **{_column(control): float(value) for control, value in sweep.hold.items()},
+        **{CONTROLS[control].column: float(value) for control, value in sweep.hold.items()},
         **{key: value for axis in sweep.axes
-           for key, value in sweep_metadata(_column(axis.control), axis.points()).items()},   # e.g. V_g_min, V_g_max, V_g_points
+           for key, value in sweep_metadata(declared(axis.control).column, axis.points()).items()},   # e.g. V_g_min, V_g_max, V_g_points
         **how_swept,
         **gate_and_ramps,
         **(temperature.metadata(sweep.end[fridge_control]) if temperature is not None else {}),
@@ -833,7 +829,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
             set_inner = None if inner is None else controls[inner.control]
             set_outer = None if outer is None else controls[outer.control]
             def described(control):
-                return CONTROLS.get(control) or f"the pulse's {setting_of(control)}"
+                return declared(control).words
             if inner is None:
                 lines = []                                   # (the one-off reading is done above)
             elif outer is None:

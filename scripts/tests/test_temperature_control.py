@@ -163,9 +163,9 @@ def test_descriptions():
 
     gate = Axis(control="V_g", values=[0.2, 0.3])
     refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "T_mc": 0.1}, end={"V_g": 0}),
-            "Say where the fridge is left afterwards")
+            "Say where the fridge should be left afterwards")
     refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0, "T_mc": 0.1}),
-            "doesn't set it")
+            "but the fridge is neither swept nor held")
     refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "T_mc": 0.1}, end={"V_g": 0, "T_mc": "of"}),
             "give a number, or 'off'")
     refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": "off"}), "end['V_g'] = 'off'")
