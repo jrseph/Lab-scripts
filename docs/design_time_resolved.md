@@ -126,6 +126,7 @@ the pre-flight check would warn when the requested rate is far above what the pr
 3. **Shots and points:** typically how many shots per point, and how long a read step?
 4. **Raw by default?** Saving everything raw is simplest and lets you re-analyse, but a long map can reach
    tens of GB. Would `save="both"` with raw on by default suit you, with the pre-flight's size warning?
+   **Answered 2026-12-04: raw by default** (with the pre-flight's size warning).
 5. **MFLI options:** do you know whether the MF-DIG option is installed (it changes what the Scope can do)?
    The bench script would report it anyway.
 6. **Anything beyond Elzerman** you'd want the first version to handle (e.g. a continuous time trace with no

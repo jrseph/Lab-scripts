@@ -130,7 +130,9 @@ features in more detail; this page only lists them.
     will tune with LabOne anyway.
   - Alongside: **array acquisitions** (a whole trace per point, with QCoDeS's `ParameterWithSetpoints`), for
     the time traces above and later a VNA. Before building them: estimate the data volume in the pre-flight check,
-    and decide how traces are stored (a map of traces can reach GBs in one SQLite file).
+    and decide how traces are stored (a map of traces can reach GBs in one SQLite file). Decided 2026-12-04: raw by
+    default, with the size warning; the first trace source is likely a VNA (depending on practicalities), and both
+    it and the MFLI's time traces are a few months away.
 - **Analysis in InSpectra Gadget** (qcodes++'s offline plotter; outside this code, on the analysis laptop): a
   `.db` loader is being added to it, in a copy of qcodes++ (a run picker, and building the 2D grid from our data).
   It works with qcodes 0.52 (it opens the database read-only itself), but Gadget needs **matplotlib 3.10 or
@@ -140,11 +142,14 @@ features in more detail; this page only lists them.
 
 ## Housekeeping
 
-- **Publishing on GitHub** (private at first). Checked 2026-12-04, every file in every commit: no secrets ever
-  (decs_visa's `.env` was never committed), no data or logs, no laptop paths. Done: the lab PC's user name replaced by `~` in
-  `station_config.yaml` and the docs; MIT licence; `.env` and log files in `.gitignore`. To do: the commits' author
-  email changed to the GitHub "noreply" address (and used for new commits), then the push. Kept on purpose: the
-  instruments' private addresses and serials (needed as configuration; not reachable from outside).
+- ~~**Publishing on GitHub**~~ (done 2026-12-04, private: github.com/jrseph/Lab-scripts). Checked first, every file
+  in every commit: no secrets ever (decs_visa's `.env` was never committed), no data or logs, no laptop paths. The
+  history was rewritten so every commit carries the GitHub "noreply" address (this repository's own git setting
+  uses it for new commits) and `<lab user>` instead of the lab PC's user name (so every commit ID changed on
+  2026-12-04: replace, don't merge, any older copy of the repository); MIT licence; `.env` and log files in
+  `.gitignore`. Kept on purpose: the instruments' private addresses and serials (needed as configuration; not
+  reachable from outside). **Before making it public:** check QMUL's rule on releasing research software (the
+  licence's copyright line).
 - **The iPS driver edits in site-packages** (edits 2 and 3, [lab_pc_environment.md](lab_pc_environment.md)):
   replace them with a project class in `instruments/`, as was done for the AWG, so a new environment works as
   installed.
