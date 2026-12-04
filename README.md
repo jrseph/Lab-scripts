@@ -84,3 +84,7 @@ safety rules, every check, and that the engine does exactly what the original sc
 they were removed: `tests/recordings/`). One AWG test also
 needs the `pyvisa-sim` package (it is skipped without it), and one pulse test `scipy` (both in
 `requirements.txt`).
+
+## Licence
+
+MIT (`LICENSE`).

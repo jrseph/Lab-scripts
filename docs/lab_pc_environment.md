@@ -133,7 +133,8 @@ decs_visa holds the session with DECS (the Proteox's control software) and answe
 port. `instruments/proteox.py` starts it when needed and stops it at the end. To set it up:
 
 1. **Get it**, on a PC with internet: `git clone https://github.com/decs-visa/_decsvisa` (or download it as a
-   zip from that page). Copy the folder to the lab PC, e.g. `C:\Users\<lab user>\Documents\decs_visa`.
+   zip from that page). Copy the folder to the lab PC, e.g. `C:\Users\<lab user>\Documents\decs_visa` (then
+   `decs_visa_folder: '~\Documents\decs_visa\src'` in step 3: `~` is the user folder).
 2. **Its settings file**: in its `src` folder, copy `.env_dummy` to `.env` and fill it in:
 
    | Setting | Value |
@@ -146,7 +147,8 @@ port. `instruments/proteox.py` starts it when needed and stops it at the end. To
    | `SERVER_PORT` | `33576` (the same as `port` in `config/station_config.yaml`) |
 
    The file holds a password: keep it out of anything shared (the code's zip, emails).
-3. **`config/station_config.yaml`**: set `decs_visa_folder` in the `proteox` entry to that `src` folder.
+3. **`config/station_config.yaml`**: set `decs_visa_folder` in the `proteox` entry to that `src` folder (`~` at
+   its start stands for the user folder, so `'~\Documents\decs_visa\src'` works on any PC it is copied to).
 4. **DECS**: in **remote** mode, with no other user holding control (the DECS GUI's own controller included).
    Switching from local to remote needs the Admin_Controller login (the QCoDeS driver's notes).
 5. **Its command list, for setting the fridge.** This Proteox's DECS is at 0.5.1, which needs decs_visa's list

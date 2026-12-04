@@ -34,7 +34,8 @@ instruments:
   # power. Uses the PROJECT class instruments/proteox.py, through decs_visa: a small server from Oxford
   # Instruments that runs on THIS PC, and that this class starts when needed and stops at the end. Setting it
   # up: docs/lab_pc_environment.md. Try it with:  python proteox_check.py  (read-only)
-  #   decs_visa_folder   the src folder of the decs_visa repository (with decs_visa.py and its .env)
+  #   decs_visa_folder   the src folder of the decs_visa repository (with decs_visa.py and its .env); ~ is the
+  #                      user folder of whoever runs the code (C:\Users\<you>), so the same line works on any PC
   #   port               decs_visa's SERVER_PORT (its .env); 33576 unless changed there
   #   python             ONLY if decs_visa runs in an environment of its own: that environment's python.exe.
   #                      Left out, decs_visa runs in this one (it needs autobahn 24.4.2 and python-dotenv here).
@@ -44,7 +45,7 @@ instruments:
   proteox:
     type: instruments.proteox.Proteox
     init:
-      decs_visa_folder: 'C:\Users\<lab user>\Documents\decs_visa\src'          # SET on the lab PC
+      decs_visa_folder: '~\Documents\decs_visa\src'          # SET on the lab PC (where decs_visa was copied)
       port: 33576
   mips:
     type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS

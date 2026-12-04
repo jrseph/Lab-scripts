@@ -140,8 +140,11 @@ features in more detail; this page only lists them.
 
 ## Housekeeping
 
-- **Before publishing on GitHub:** check the repository for instrument addresses, host names, personal paths and
-  the commit author details, add a licence, and keep decs_visa's `.env` (it holds the DECS password) out of it.
+- **Publishing on GitHub** (private at first). Checked 2026-12-04, every file in every commit: no secrets ever
+  (decs_visa's `.env` was never committed), no data or logs, no laptop paths. Done: the lab PC's user name replaced by `~` in
+  `station_config.yaml` and the docs; MIT licence; `.env` and log files in `.gitignore`. To do: the commits' author
+  email changed to the GitHub "noreply" address (and used for new commits), then the push. Kept on purpose: the
+  instruments' private addresses and serials (needed as configuration; not reachable from outside).
 - **The iPS driver edits in site-packages** (edits 2 and 3, [lab_pc_environment.md](lab_pc_environment.md)):
   replace them with a project class in `instruments/`, as was done for the AWG, so a new environment works as
   installed.

@@ -83,8 +83,8 @@ Tick each box, and write what you saw after **Result:**, especially anything une
       (and the iPS/AWG if the queue uses them) and moves nothing.
 - [x] **P5. decs_visa** (lab_pc_environment.md, "decs_visa, for the Proteox", steps 1 to 4): its folder on the lab
       PC; `.env` filled in (it holds the WAMP password: never in a zip or an email); `decs_visa_folder` in
-      `config/station_config.yaml` set to its `src` folder (now `C:\Users\<lab user>\Documents\decs_visa\src`:
-      change it if you put it elsewhere); DECS in **remote** mode with no other user holding control.
+      `config/station_config.yaml` set to its `src` folder (now `~\Documents\decs_visa\src`, `~` being the lab PC
+      user's folder: change it if you put it elsewhere); DECS in **remote** mode with no other user holding control.
       The network (done 2026-11-26): a USB-Ethernet adapter to the Proteox's **LAN** port, on automatic
       addressing; `WAMP_ROUTER_URL=ws://192.168.1.254:8080/ws`; the Proteox NOT on the instrument switch.
 - [ ] **P6. decs_visa's command list** (lab_pc_environment.md, step 5): in `src\decs_visa_tools\command_parser.py`,

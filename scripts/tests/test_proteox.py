@@ -384,6 +384,22 @@ def test_the_station_entry_matches_the_class():
     assert entry["init"]["port"] == 33576
 
 
+def test_a_folder_starting_with_tilde_is_the_users_own():
+    """decs_visa_folder as station_config.yaml gives it ('~\\Documents\\decs_visa\\src'): the user folder of whoever
+    runs the code, so the same line works on any PC, and no one's user name is in the repository."""
+    import yaml
+    from pathlib import Path
+    from core.setup_station import STATION_CONFIG_PATH
+    with open(STATION_CONFIG_PATH, encoding="utf-8") as f:
+        written = yaml.safe_load(f)["instruments"]["proteox"]["init"]["decs_visa_folder"]
+    assert written.startswith("~"), written
+    server = DecsVisaServer(written, python="~/envs/decs/python.exe")
+    assert server.folder == Path.home() / "Documents" / "decs_visa" / "src", server.folder
+    assert server.env_file == server.folder / ".env"
+    assert server.python == str(Path.home() / "envs" / "decs" / "python.exe"), server.python
+    assert DecsVisaServer(server.folder).folder == server.folder, "a full path is kept as it is"
+
+
 def test_proteox_check_runs_and_keep_leaves_decs_visa_for_the_next_run():
     import contextlib
     import io

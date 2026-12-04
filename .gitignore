@@ -9,3 +9,13 @@ __pycache__/
 
 # PDF prints of the documentation (made from the .md files)
 docs/*.pdf
+
+# Secrets: decs_visa's .env holds the DECS password. It lives in decs_visa's own folder, never here; this is a
+# safeguard in case one is ever copied in.
+.env
+.env.*
+*.env
+
+# Log files (each run writes one, in "<database name>_logs" next to its database)
+*.log
+*_logs/

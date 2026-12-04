@@ -273,10 +273,10 @@ class DecsVisaServer:
     """
 
     def __init__(self, folder, python=None, host: str = LOCALHOST, port: int = PORT, env_file=None):
-        self.folder = Path(folder)
-        self.python = str(python or sys.executable)
+        self.folder = Path(folder).expanduser()            # (~ is this user's own folder, e.g. C:\Users\<you>)
+        self.python = str(Path(python).expanduser()) if python else sys.executable
         self.host, self.port = host, int(port)
-        self.env_file = Path(env_file) if env_file else self.folder / ".env"
+        self.env_file = Path(env_file).expanduser() if env_file else self.folder / ".env"
         self.process: Optional[subprocess.Popen] = None
         self.ours = False            # started by this code: now, or by an earlier run (MARKER)
         self._log_start = {}         # log file -> its size when started, so log_tail shows only this start
