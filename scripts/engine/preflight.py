@@ -49,12 +49,14 @@ from core.utils import duration_text
 from reference.MFLI_demod_filter_settling import settling_df
 from config.wiring import Wiring
 from engine.acquire import Demod, Temperature
-from engine.controls import TIME
+from engine.controls import CONTROLS, TIME
+from engine import safe_order
+from engine.safe_order import Leaving, Starting, end_steps
 from engine.sweep import Sweep
 from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
 from measurements.instrument_helpers.mips import make_field_parameter
 from measurements.instrument_helpers.outputs import MFLIOutputs
-from measurements.instrument_helpers.temperature import CHECK_EVERY_S, limit_problems, resolve_settle
+from measurements.instrument_helpers.temperature import CHECK_EVERY_S, OFF, limit_problems, resolve_settle
 from pulses.for_awg import AwgPlan, plan_pulse
 from pulses.settings import is_pulse_setting, setting_of
 from pulses.swept import SweptPulse, plan_swept_pulse
@@ -379,14 +381,20 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
         if changed and rewait:
             t["fridge"] += rewait
 
-    if sweep.uses_field():                                 # the field first, before anything else moves
-        set_control("field_z", sweep.values_of("field_z")[0])
-        t["magnet pauses"] += field_axis.first_wait if field_axis is not None else 0.0
-    if fridge_control is not None:                         # then the fridge, before the gate and bias
-        set_control(fridge_control, sweep.values_of(fridge_control)[0])
+    # The start, in the engine's order (engine/safe_order.py): the field, the fridge, the gate, the bias. (The
+    # pulse's time to start is counted above, in t["AWG"].)
+    starting = []
+    if sweep.uses_field():
+        def field_to_first():
+            set_control("field_z", sweep.values_of("field_z")[0])
+            t["magnet pauses"] += field_axis.first_wait if field_axis is not None else 0.0
+        starting.append(Starting("slow", field_to_first))
+    if fridge_control is not None:
+        starting.append(Starting("slow", lambda: set_control(fridge_control, sweep.values_of(fridge_control)[0])))
     if outputs is not None:
-        set_control("V_g", sweep.values_of("V_g")[0])      # gate first (the bias is still off)
-        set_control("V_sd", sweep.values_of("V_sd")[0])    # then the bias on and up
+        starting.append(Starting("gate", lambda: set_control("V_g", sweep.values_of("V_g")[0])))
+        starting.append(Starting("bias", lambda: set_control("V_sd", sweep.values_of("V_sd")[0])))
+    safe_order.start(starting)                     # (`start` here: where the gate and field begin)
 
     if inner is None:                      # a one-off reading: the usual settling, then one read
         t["settling"] += settling * 4
@@ -421,11 +429,16 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
                 set_control(inner.control, value)
             t["settling"] += settling * 4 if i == 0 else settling
 
-    if outputs is not None:
-        set_control("V_sd", 0.0)                            # cleanup: bias to 0 and off,
-        set_control("V_g", sweep.end["V_g"])                # then the gate to its end value,
+    # The end of a run that completes, in the engine's order: the bias to 0, the gate to its end value, the field to
+    # its end value. (The fridge's end value is sent, not waited for.)
+    leaving = []
     if sweep.uses_field():
-        set_control("field_z", sweep.end["field_z"])    # then the field to its end value
+        leaving.append(Leaving("slow", steps=[("field", lambda: set_control("field_z", sweep.end["field_z"]))]))
+    if outputs is not None:
+        leaving.append(Leaving("bias", steps=[("bias", lambda: set_control("V_sd", 0.0))]))
+        leaving.append(Leaving("gate", steps=[("gate", lambda: set_control("V_g", sweep.end["V_g"]))]))
+    for _, move, *_ in end_steps(leaving, completed=True):
+        move()
     return t
 
 
@@ -482,11 +495,11 @@ def format_preflight(reports: list[Preflight]) -> str:
         control = report.sweep.fridge_control()
         if control is not None:
             values = report.sweep.values_of(control)
-            unit = "K" if control == "T_mc" else "W"
+            unit = CONTROLS[control].unit
             end = report.sweep.end[control]
             lines.append(f"     sets the fridge: {control} " + (f"{values[0]:g}" if len(values) == 1 else
                                                                f"{values[0]:g} to {values[-1]:g} ({len(values)} steps)")
-                         + f" {unit}, then " + ("the heater off" if end == "off" else f"{end:g} {unit}")
+                         + f" {unit}, then " + ("the heater off" if end == OFF else f"{end:g} {unit}")
                          + " if it completes (the time to reach each temperature isn't counted above)")
         for problem in report.problems:
             lines.append(f"     PROBLEM: {problem}")
