@@ -1,7 +1,7 @@
 # Design: controls declared in one place
 
 **Agreed 2026-12-04** (the decisions are at the end); stages 1 and 2 done 2026-12-04 (stage 2's short lab check
-still to do), stage 3 next. It builds on [design.md](design.md): block 1, "Control: anything that can be
+still to do); stage 3 agreed 2026-12-05 (its plan is below). It builds on [design.md](design.md): block 1, "Control: anything that can be
 set" (a QCoDeS parameter plus the facts the engine needs to move it safely, and the safety classes), and build
 step 8 (named roles for more outputs; virtual gates). Nothing here changes how queues are written today.
 
@@ -116,12 +116,98 @@ and off.
    bias and gate, the field, the fridge), each given its moves by name in `run_sweep`; making them from the
    wiring's outputs is stage 4, with `make_safe.py`.
 3. **Lock-in settings as swept controls** (decision 3): `lockin.amplitude`, `lockin.frequency`... in the free
-   class, each value checked first, the settling wait after each change.
+   class, each value checked first, the settling wait after each change. **Agreed 2026-12-05; plan below.**
 4. **More outputs, by name:** e.g. a sensor's bias and side gate from the wiring. The checks (two biases, the
    limits of each output), `make_safe.py` (from the classes: biases first, then the pulse, then the gates), new
    tests with two gates and two biases on the simulated MFLI.
 5. **Later, each on its own:** a Keithley as a bias or a gate; virtual gates (a control that moves several others,
    design.md).
+
+## Stage 3: lock-in settings as swept controls (agreed 2026-12-05)
+
+What you would write: a lock-in setting as an axis, by its name in `lockin` (my_setup/lockin.py) with `lockin.` in
+front, like the pulse's settings:
+
+```python
+Sweep(name="dIdV_vs_amplitude",
+      axes=[Axis(control="lockin.amplitude", values=[10e-6, 20e-6, 50e-6, 100e-6]),   # V peak at the device
+            Axis(control="V_sd", values=lin(-1e-3, 1e-3, 201))],
+      hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="dIdV")
+```
+
+The settings that can be swept: `lockin.amplitude` (V peak at the device), `lockin.frequency` (Hz),
+`lockin.time_constant` (s), `lockin.order` (1 to 8) and `lockin.settle` (the wait per point, in time constants). In
+the data, the column is the name with "_" for "." (`lockin_amplitude`...).
+
+**The rules:**
+
+- **Kind "free":** no place in the safe order. The axis sets it between points, with the bias on. Every change is
+  a step, not a ramp: a lock-in excitation is by definition a small perturbation. Nothing is left anywhere:
+  switching the bias off turns the AC off, and the next measurement's settings are applied afresh.
+- **The first value is the measurement's own:** the measurement's lock-in settings take the axis's first value, so
+  the MFLI is set to it before anything is switched on. It is worked out in one place, which the queue, the
+  pre-flight, the check and the panel all read.
+- **Every value is checked before anything moves:** each is checked as a lock-in setting (as for `lockin=`). The
+  limits that depend on the amplitude are worked out from the **largest** amplitude, not the first: the AC must
+  fit in the sigout range, and |V_DC| + V_pk must stay within the range when the bias shares the sigout. The
+  pre-flight's warnings (the mains harmonics, a time constant shorter than one period, the sinc filter, a wait
+  too short for the filter to settle, a time axis faster than the settling) are given for **every** value, and every combination
+  of values when two settings are swept (e.g. the shortest time constant at the lowest frequency).
+- **AC only:** a measurement that sweeps either setting must be a lock-in measurement, and every value must be
+  above 0. A frequency of 0 would change what is measured (I instead of dI/dV) in the middle of a dataset.
+- **dI/dV uses the amplitude at each point:** the readout divides by the amplitude in force at that point, not
+  the first one.
+- **The wait per point follows the settings in force:** time constant x settle + 5 ms, worked out from the
+  setting at that point (4x for the first point of a line, as now). Today the run and the pre-flight both use one
+  wait for the whole measurement; with a time constant, order or settle axis, both work it out at each point,
+  from the same function (`MFLIReadout.settling_for`), so the estimate and the run can't drift apart.
+- **The time estimate:** a lock-in setting's change counts no time of its own (it is a step), only the waits that
+  follow it. It gets its own case in the estimate (today a control the estimate doesn't name would be counted as a
+  magnet ramp). The estimate still counts only the predictable waits: at a short time constant, reading the MFLI
+  at each point (a few ms or more) can be most of the time per point, and isn't counted.
+- **Not written twice:** a setting both written in the measurement's `lockin=` and swept is refused, because it
+  isn't clear which one is meant. (A value carried forward from an earlier measurement is fine: the axis replaces
+  it.)
+- **Nothing carries forward:** the next measurement gets its settings as written; the axis's values don't carry
+  forward to it.
+- **Metadata:** the axis's min, max and points, as for any axis. The single values (e.g.
+  `oscillator_amplitude_device`, `oscillator_amplitude_output`, `oscillator_frequency`, `filter_time_constant`,
+  `settling_time_s`) are left out for a swept setting rather than recording only the first. **The panel:** the
+  lock-in column says e.g. "swept 10 to 100 uV"; the run's log says so too.
+
+**Not in stage 3:**
+
+- **Three axes** (later, agreed). A dI/dV map (V_g x V_sd) at several amplitudes as ONE dataset needs three axes,
+  and the engine has two. Stage 3 gives amplitude x V_sd or amplitude x V_g; the map at several amplitudes stays a
+  loop in the queue (one dataset per amplitude) until three axes are added.
+- **Settings that aren't axes:** the harmonic (at the 2nd harmonic R isn't dI/dV, so the dIdV column would be
+  wrong from the point it changes; both harmonics at every point would be a second demodulator, an acquisition);
+  sinc (on or off); rate (each point reads one sample, so it doesn't change the data); the input and output setup
+  (ranges, input, coupling, 50 ohm: how things are connected, not a condition at the device; a sigout range change
+  on a live output can glitch the bias; the input changes the units).
+
+**Tests:**
+
+- The simulated MFLI reads the amplitude actually set on its sigout. Today it uses the settings' value, so it
+  couldn't catch a dI/dV divided by the wrong amplitude.
+- An amplitude sweep on a resistor gives the same dI/dV at every amplitude, and the commands come in the right
+  order.
+- The refusals: frequency 0, a DC measurement, a bias beyond the range at the largest amplitude, and a setting
+  written twice.
+- The recordings (the original scripts and the safe order) are unchanged and not made again.
+- **The time estimates:** before step 4, the estimate of every example queue and test queue is recorded (every
+  number); after it, they must be identical, since a measurement with no lock-in axis has the same wait as today.
+  For a time constant axis, the estimate's settling must equal the waits a simulated run actually makes.
+
+**Steps (each a commit):**
+
+1. The names, the checks and the first value. Nothing new moves yet.
+2. Sweeping the amplitude: set between points, dI/dV per point, the simulator, the metadata and the panel.
+3. Sweeping the frequency: the same, with the warnings for every frequency.
+4. Sweeping the time constant, order and settle: the wait per point follows them, in the run and in the
+   estimate (the estimates recorded first, above).
+
+Then the docs (running_measurements.md's lock-in section, and an example).
 
 ## Decisions (2026-12-04)
 
@@ -133,3 +219,13 @@ and off.
    which also lets a map at several excitation amplitudes be one dataset (design_acquisitions.md, "Proposed for
    later"). So stage 3 is that; the sensor's outputs come after.
 4. **"Array-valued" means acquisitions** (traces), not controls: covered by the traces work (roadmap), not here.
+
+## Decisions (2026-12-05), stage 3
+
+5. **Three axes later**, as a stage of their own.
+6. **Swept: amplitude, frequency, time constant, order and settle.** The time constant for finding how fast a
+   measurement can go; frequencies are compared at a fixed time constant (the noise bandwidth depends only on the
+   time constant and the order, not on the frequency), chosen for the lowest frequency.
+7. **A lock-in setting changes by a step**, never a ramp: it is by definition a small perturbation.
+8. **A setting written in `lockin=` and swept is refused; a swept value doesn't carry forward** to the next
+   measurement.
