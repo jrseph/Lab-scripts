@@ -1,5 +1,6 @@
 """
-Lock-in settings as axes (docs/design_controls.md, stage 3): lockin.amplitude so far. No instruments needed.
+Lock-in settings as axes (docs/design_controls.md, stage 3): lockin.amplitude and lockin.frequency so far. No
+instruments needed.
 
 Run from the scripts folder:      python tests/test_lockin_axes.py
 
@@ -10,7 +11,10 @@ Checked:
   - an amplitude axis on the simulated MFLI (a resistor): the amplitude is set by a step between points (and to its
     first value before anything is switched on), dI/dV is divided by the amplitude at each point (so it is the
     same at every amplitude), the switching rules hold, and the metadata doesn't give the amplitude as one value;
-  - the estimate counts no time for the step itself, and the panel and the console say "swept ... to ... uV".
+  - the estimate counts no time for the step itself, and the panel and the console say "swept ... to ... uV";
+  - a frequency axis: set by a step (first before anything is switched on), always above 0; the pre-flight's
+    warnings that depend on the frequency are worked out at every frequency; with one, the measurement is a lock-in
+    one whatever lockin= says, and the check and the panel say so.
 """
 
 import numpy as np
@@ -122,6 +126,65 @@ def test_the_estimate_counts_no_time_for_the_step():
     per_point = 5e-3 + 0.1 * 10                       # the dIdV preset: TC 0.1 s x settle 10, + 5 ms
     assert abs(seconds["settling"] - 3 * (4 + 1) * per_point) < 1e-9, seconds
     assert seconds["magnet ramps"] == 0.0 and seconds["magnet pauses"] == 0.0, seconds
+
+
+def test_a_frequency_axis_on_a_resistor():
+    frequencies = [79.0, 137.0, 229.0]
+    sweep = Sweep(name="iv_vs_frequency", axes=[Axis(control="lockin.frequency", values=frequencies),
+                                                Axis(control="V_sd", values=[0.0, 1e-3])],
+                  hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="dIdV")
+    mfli, dataset = run(sweep)
+    sent = [(i, value) for i, (command, value, *_) in enumerate(mfli.events) if command == "oscs0.freq"]
+    switched_on = next(i for i, (command, value, *_) in enumerate(mfli.events) if command == "sigout0.on" and value)
+    assert sent[0][0] < switched_on and [value for _, value in sent] == [79.0, *frequencies], \
+        "the first frequency before the bias output is switched on, then once per line"
+    assert check_rules(mfli, gate_start=0.5, gate_end=0.5, bias_step_device=1e-3) == []
+    data = saved_data(dataset, "dIdV")["dIdV"]
+    assert np.allclose(data["lockin_frequency"], np.repeat(frequencies, 2)), "saved at every point"
+    assert np.allclose(data["dIdV"], 1 / R_DEVICE, rtol=1e-9)
+    meta = dataset.metadata
+    assert "oscillator_frequency" not in meta, "a swept frequency isn't recorded as one value"
+    assert (float(meta["lockin_frequency_min"]), float(meta["lockin_frequency_max"])) == (79.0, 229.0)
+    assert float(meta["oscillator_amplitude_device"]) == 30e-6, "the amplitude, not swept, as always"
+
+
+def test_the_frequency_never_leaves_the_lock_in():
+    cfg = fixed_config().mfli
+    outputs = MFLIOutputs(FakeMFLI(cfg), WIRING, cfg, STEPS, LIMITS)
+    refused(lambda: outputs.set_frequency(0.0), "must stay above 0")
+    dc = fixed_config(freq=0.0).mfli
+    refused(lambda: MFLIOutputs(FakeMFLI(dc), WIRING, dc, STEPS, LIMITS).set_frequency(79.0),
+            "only a lock-in (AC) measurement's frequency changes")
+
+
+def test_the_warnings_are_given_for_every_frequency():
+    """The pre-flight's warnings that depend on the frequency, at every frequency of the axis: each kind once, saying
+    where it applies. (Without an axis, word for word as before: tests/test_estimates.py.)"""
+    sweep = Sweep(name="iv_vs_frequency", axes=[Axis(control="lockin.frequency", values=[7.0, 49.0, 137.0, 151.0]),
+                                                Axis(control="V_sd", values=[0.0, 1e-3])],
+                  hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="dIdV")
+    warnings = check_queue(queue=[sweep], **SETTINGS).reports[0].warnings
+    mains = [w for w in warnings if "harmonic of the 50 Hz mains" in w]
+    assert len(mains) == 1 and mains[0].startswith("The lock-in frequency, 49 Hz, is at or near 50 Hz"), warnings
+    assert mains[0].endswith("(lockin.frequency: this applies at 49, 151 Hz of the axis's 4 frequencies.)"), mains
+    ripple = [w for w in warnings if "shorter than one period" in w]      # the dIdV preset's 0.1 s: too short at 7 Hz
+    assert len(ripple) == 1 and "(1/7 Hz" in ripple[0] and "this applies at 7 Hz of the" in ripple[0], ripple
+
+
+def test_a_frequency_axis_makes_a_lock_in_measurement():
+    """With a frequency axis, the measurement is a lock-in one whatever lockin= says (here the DC preset): what the
+    check says it acquires and the panel's columns follow the frequency it starts at."""
+    from engine.check import check_data
+    sweep = Sweep(name="iv_vs_frequency", axes=[Axis(control="lockin.frequency", values=[79.0, 137.0]),
+                                                Axis(control="V_sd", values=[0.0, 1e-3])],
+                  hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="current")
+    checked = check_queue(queue=[sweep], **SETTINGS)
+    assert checked.ok and checked.configs[0].mfli.oscillator.frequency == 79.0, checked.reports[0].problems
+    shown = check_data(checked, unattended=False, unattended_answers={})["measurements"][0]
+    assert shown["acquires"] == ["lock-in: dI/dV, X, Y, R, phase"], shown["acquires"]
+    columns = {c["key"]: c["text"] for c in shown["groups"][0]["columns"]}
+    assert (columns["frequency"], columns["amplitude"]) == ("swept 79 to 137 Hz", "30 uV"), columns
+    assert "swept 79 to 137 Hz" in format_settings(["iv_vs_frequency"], checked.settings)
 
 
 def test_the_panel_and_the_console_say_it_is_swept():

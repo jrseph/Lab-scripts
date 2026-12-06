@@ -23,9 +23,11 @@ CONTROLS (the things a description can sweep or hold), so far:
     "T_mc"   the mixing chamber's setpoint, in K; "P_mc" its heater power, in W. See THE FRIDGE below
     "time"   time, in s: an axis only, see TIME below
     "pulse.<setting>"   a setting of the measurement's pulse, see PULSES below
-    "lockin.amplitude"  the lock-in's AC amplitude (V peak at the device), as an axis only; more lock-in settings to
-                        come (docs/design_controls.md, stage 3). Each value checked first (the output limits from the
-                        largest), a step between points, dI/dV divided by the amplitude at each point
+    "lockin.amplitude"  the lock-in's AC amplitude (V peak at the device), as an axis only. Each value checked first
+                        (the output limits from the largest), a step between points, dI/dV divided by the amplitude
+                        at each point
+    "lockin.frequency"  the lock-in's frequency (Hz, above 0), as an axis only: a step between points; the pre-flight's
+                        warnings for every frequency. More lock-in settings to come (docs/design_controls.md, stage 3)
 Which outputs V_sd and V_g are comes from the wiring in my_setup/device.py (see instrument_helpers/outputs.py).
 
 WHAT IS ACQUIRED at each point: acquire=[...] (engine/acquire.py). Left out: [Demod()], the lock-in's
@@ -196,7 +198,7 @@ from pulses.swept import plan_swept_pulse
 
 # Lock-in settings as axes (lockin.<setting>) are being built (docs/design_controls.md, stage 3): each step adds the
 # settings it makes work. Until then, the others are refused.
-LOCKIN_AXES_BUILT: tuple = ("amplitude",)
+LOCKIN_AXES_BUILT: tuple = ("amplitude", "frequency")
 # The metadata that gives a lock-in setting as one value (instrument_helpers/mfli.py's MFLIReadout and outputs.py's
 # MFLIOutputs): left out when that setting is swept, rather than recording only one of its values
 ONE_VALUE_METADATA = {"amplitude": ("oscillator_amplitude_device", "oscillator_amplitude_output"),
@@ -709,6 +711,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
             outputs.set_amplitude(float(value))
             if demod is not None:
                 demod.readout.set_excitation(float(value))
+        elif setting == "frequency":      # (dI/dV doesn't depend on it: the readout is unchanged)
+            outputs.set_frequency(float(value))
         else:
             raise ValueError(f"lockin.{setting} can't be swept yet (LOCKIN_AXES_BUILT).")
         logging.debug(f"Lock-in: {setting} = {float(value):g} {declared(LOCKIN_PREFIX + setting).unit}")
@@ -804,8 +808,10 @@ def run_sweep(station, exp, sweep: Sweep, *,
         amplitude = (f"amplitude swept {min(lockin_axes['amplitude']) * 1e6:g} to "
                      f"{max(lockin_axes['amplitude']) * 1e6:g} uV" if "amplitude" in lockin_axes else
                      f"{mfli_cfg.sigout.amplitude_device * 1e6:g} uV")
+        frequency = (f"frequency swept {min(lockin_axes['frequency']):g} to {max(lockin_axes['frequency']):g} Hz"
+                     if "frequency" in lockin_axes else f"{mfli_cfg.oscillator.frequency:g} Hz")
         excitation = ("DC" if np.isclose(mfli_cfg.oscillator.frequency, 0.0) else
-                      f"{mfli_cfg.oscillator.frequency:g} Hz, {amplitude} at the device")
+                      f"{frequency}, {amplitude} at the device")
         logging.info(f"Lock-in: {excitation}, TC {mfli_cfg.demod.filter_time_constant:g} s, order "
                      f"{mfli_cfg.demod.filter_order} -> {demod.settle_s:.3g} s per point ({4 * demod.settle_s:.3g} s "
                      f"before the first{'' if outer is None else ' of each line'})")

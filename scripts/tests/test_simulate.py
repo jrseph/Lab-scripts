@@ -151,6 +151,20 @@ def test_a_lockin_amplitude_axis_runs_simulated():
     assert "amplitude swept 10 to 50 uV at the device" in text, "the run's log says so"
 
 
+def test_a_lockin_frequency_axis_runs_simulated():
+    """The same for the frequency, written with the DC preset: the axis makes it a lock-in measurement from the start
+    (the simulated lock-in measures dI/dV only when its frequency is above 0), at every frequency."""
+    sweep = Sweep(name="iv_vs_frequency", axes=[Axis(control="lockin.frequency", values=[79.0, 137.0]),
+                                                Axis(control="V_sd", values=[0.0, 1e-3])],
+                  hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="current")
+    code, _, text, runs = simulate([sweep])
+    assert code == 0 and len(runs) == 1, text[-2000:]
+    data = saved_data(load_by_id(runs[0]), "dIdV")["dIdV"]
+    assert list(data["lockin_frequency"]) == [79.0, 79.0, 137.0, 137.0], data
+    assert all(abs(g * R_DEVICE - 1) < 1e-9 for g in data["dIdV"]), data
+    assert "frequency swept 79 to 137 Hz" in text, "the run's log says so"
+
+
 def test_qcodes_is_given_the_shape_of_each_measurement():
     field_map = Sweep(name="field_map", axes=[Axis(control="field_z", values=[0.0, 0.01]),
                                               Axis(control="V_g", values=[0.4, 0.5, 0.6])],

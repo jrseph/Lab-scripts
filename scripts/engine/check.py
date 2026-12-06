@@ -105,12 +105,13 @@ def _axis_text(axis) -> str:
     return text + (", there and back" if axis.hysteretic else "") + (", zigzag" if axis.zigzag else "")
 
 
-def _acquires(sweep, lockin: dict) -> list[str]:
-    """What is saved at each point, e.g. ["lock-in: dI/dV, X, Y, R, phase", "T_mc (fridge)"]."""
+def _acquires(sweep, frequency: float) -> list[str]:
+    """What is saved at each point, e.g. ["lock-in: dI/dV, X, Y, R, phase", "T_mc (fridge)"]. frequency: the lock-in's,
+    as the measurement starts (0: DC, the current)."""
     found = []
     for acquisition in sweep.acquisitions():
         if isinstance(acquisition, Demod):
-            found.append(f"lock-in: {'I' if lockin['frequency'] == 0 else 'dI/dV'}, X, Y, R, phase")
+            found.append(f"lock-in: {'I' if frequency == 0 else 'dI/dV'}, X, Y, R, phase")
         elif isinstance(acquisition, Temperature):
             found.append(f"{acquisition.reading} (fridge)")
         else:
@@ -183,7 +184,7 @@ def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) 
             "sweeps": [_axis_text(axis) for axis in sweep.axes],                 # outer first
             "holds": [f"{CONTROLS[name].short} = {value:g} {CONTROLS[name].unit}" for name, value in sweep.hold.items()],
             "events": [event.describe() for event in sorted(sweep.events, key=lambda e: e.time)],
-            "acquires": _acquires(sweep, s.values),
+            "acquires": _acquires(sweep, s.config.oscillator.frequency),
             "during": _during(report),
             "ends": sweep.end_text(),
             "points": int(report.points),

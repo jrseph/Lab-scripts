@@ -225,7 +225,18 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
    `tests/test_lockin_axes.py` (the limits, a run on a resistor, the guard, the estimate, the panel) and a
    simulated run through the whole queue (`tests/test_simulate.py`); one test seen to fail with the dI/dV update
    taken out.
-3. Sweeping the frequency: the same, with the warnings for every frequency.
+3. Sweeping the frequency: the same, with the warnings for every frequency. **Done 2026-12-06:**
+   `MFLIOutputs.set_frequency` (a lock-in measurement only, always above 0), set first before anything is switched
+   on, then stepped between points; dI/dV doesn't depend on it, so the readout is unchanged. The pre-flight's
+   warnings that depend on the frequency (the sinc filter, the AC coupling, the mains harmonics, a time constant
+   shorter than one period) are worked out at every frequency of the axis: each kind once, saying at which
+   frequencies it applies (without an axis, word for word as before; the estimates unchanged). With a time constant
+   axis too, step 4 makes this every combination. With a frequency axis the measurement is a lock-in one whatever
+   `lockin=` says, so the panel's lock-in columns and what the check says it acquires now follow the frequency it
+   starts at (before, the settings as written; the same whenever nothing is swept). The tests' simulated MFLI has
+   an oscillator (the `--simulate` lab already had). `tests/test_lockin_axes.py` (a run on a resistor, the guard,
+   the warnings, a DC preset with a frequency axis) and a simulated run (`tests/test_simulate.py`); the resistor test
+   seen to fail with the frequency never sent.
 4. Sweeping the time constant, order and settle: the wait per point follows them, in the run and in the
    estimate.
 

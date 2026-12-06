@@ -261,36 +261,54 @@ SIGOUT_RANGES = (0.01, 0.1, 1.0, 10.0)    # V: the MFLI's sigout ranges
 RANGE_USED_AT_LEAST = 0.1                 # below 10 % of the sigout range used: suggest a smaller range
 
 
-def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: MFLIOutputs) -> list[str]:
-    """Lock-in settings that are allowed but probably not intended for this measurement (warnings: you decide)."""
-    cfg = config.mfli
-    assert cfg is not None
-    warnings = []
-    frequency = cfg.oscillator.frequency
+def _frequency_warnings(cfg, frequency: float) -> dict[str, str]:
+    """The warnings that depend on the lock-in frequency, at `frequency`, by kind (in the order they are given)."""
+    found = {}
     dc = bool(np.isclose(frequency, 0.0))
     if cfg.demod.sinc and dc:
-        warnings.append("The sinc filter is on for a DC measurement (frequency 0). It removes the ripple at twice "
-                        "the lock-in frequency, and at DC there is none. Set 'sinc': False unless that is intended.")
+        found["sinc"] = ("The sinc filter is on for a DC measurement (frequency 0). It removes the ripple at twice "
+                         "the lock-in frequency, and at DC there is none. Set 'sinc': False unless that is intended.")
     elif cfg.demod.sinc and frequency > SINC_MAX_FREQUENCY:
-        warnings.append(f"The sinc filter is on at {frequency:g} Hz. It is meant for low frequencies (below about "
-                        f"{SINC_MAX_FREQUENCY:g} Hz), where the ordinary filter can't remove the ripple at twice the "
-                        f"lock-in frequency; above that it isn't needed. Set 'sinc': False unless that is intended.")
+        found["sinc"] = (f"The sinc filter is on at {frequency:g} Hz. It is meant for low frequencies (below about "
+                         f"{SINC_MAX_FREQUENCY:g} Hz), where the ordinary filter can't remove the ripple at twice the "
+                         f"lock-in frequency; above that it isn't needed. Set 'sinc': False unless that is intended.")
     if dc and cfg.demod.input_type == "sigin" and cfg.sigin.coupling == "ac":
-        warnings.append("A DC measurement through the signal input with AC coupling: the coupling is a high-pass "
-                        "filter (a few Hz), so it blocks the DC signal and the current reads close to 0. Set "
-                        "'sigin_coupling': 'dc' unless that is intended.")
+        found["coupling"] = ("A DC measurement through the signal input with AC coupling: the coupling is a high-pass "
+                             "filter (a few Hz), so it blocks the DC signal and the current reads close to 0. Set "
+                             "'sigin_coupling': 'dc' unless that is intended.")
     if not dc:
         harmonic = round(frequency / MAINS_HZ)
         if harmonic >= 1 and abs(frequency - harmonic * MAINS_HZ) <= MAINS_NEAR_HZ:
-            warnings.append(f"The lock-in frequency, {frequency:g} Hz, is at or near {harmonic * MAINS_HZ:g} Hz, a "
-                            f"harmonic of the {MAINS_HZ:g} Hz mains, where pickup is strongest. A frequency between "
-                            f"the harmonics (e.g. 137 Hz or 229 Hz) avoids it.")
+            found["mains"] = (f"The lock-in frequency, {frequency:g} Hz, is at or near {harmonic * MAINS_HZ:g} Hz, a "
+                              f"harmonic of the {MAINS_HZ:g} Hz mains, where pickup is strongest. A frequency between "
+                              f"the harmonics (e.g. 137 Hz or 229 Hz) avoids it.")
         tc = cfg.demod.filter_time_constant
         if not cfg.demod.sinc and tc < 1 / frequency:
-            warnings.append(f"The time constant ({tc:g} s) is shorter than one period of the lock-in frequency "
-                            f"(1/{frequency:g} Hz = {1 / frequency:.3g} s), and the sinc filter is off: the ripple at "
-                            f"twice the frequency stays in the data. Lengthen the time constant"
-                            + (", or turn the sinc filter on ('sinc': True)." if frequency <= SINC_MAX_FREQUENCY else "."))
+            found["ripple"] = (f"The time constant ({tc:g} s) is shorter than one period of the lock-in frequency "
+                               f"(1/{frequency:g} Hz = {1 / frequency:.3g} s), and the sinc filter is off: the ripple at "
+                               f"twice the frequency stays in the data. Lengthen the time constant"
+                               + (", or turn the sinc filter on ('sinc': True)." if frequency <= SINC_MAX_FREQUENCY
+                                  else "."))
+    return found
+
+
+def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: MFLIOutputs) -> list[str]:
+    """Lock-in settings that are allowed but probably not intended for this measurement (warnings: you decide). With
+    a frequency axis, those that depend on the frequency are worked out at every frequency: each kind is given once
+    (at the first frequency it applies to), saying at which of the axis's frequencies it applies."""
+    cfg = config.mfli
+    assert cfg is not None
+    warnings = []
+    dc = bool(np.isclose(cfg.oscillator.frequency, 0.0))
+    frequencies = list(dict.fromkeys(sweep.lockin_axes().get("frequency", [cfg.oscillator.frequency])))
+    by_kind: dict[str, tuple[str, list]] = {}
+    for frequency in frequencies:
+        for kind, text in _frequency_warnings(cfg, frequency).items():
+            by_kind.setdefault(kind, (text, []))[1].append(frequency)
+    for text, at in by_kind.values():
+        warnings.append(text if len(frequencies) == 1 else
+                        f"{text} (lockin.frequency: this applies at {', '.join(f'{f:g}' for f in at)} Hz of the "
+                        f"axis's {len(frequencies)} frequencies.)")
     if cfg.demod.input_type == "sigin" and cfg.sigin.imp50:
         warnings.append("The signal input is set to 50 ohm ('sigin_50ohm': True). With a current preamp driving it, "
                         "the 50 ohm load roughly halves the preamp's output, so the current reads too low. Set "

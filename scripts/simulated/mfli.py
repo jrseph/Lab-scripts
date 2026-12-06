@@ -78,6 +78,17 @@ class FakeOutput:
         if self.mfli: self.mfli._log(f"{self.name}.on", bool(v))
 
 
+class FakeOscillator:
+    """The oscillator's frequency (a lock-in frequency axis sets it: logged like every other command)."""
+    def __init__(self, mfli, frequency):
+        self.mfli, self._frequency = mfli, frequency
+    def freq(self, v=None):
+        if v is None:
+            return self._frequency
+        self._frequency = float(v)
+        self.mfli._log("oscs0.freq", float(v))
+
+
 class FakeDemod:
     """sigin voltage from a resistor: AC -> R from the excitation, DC -> Y from the DC at the device. The excitation:
     the amplitude set on the sigout (/ the divider), once one has been set (the settings applied, or a lock-in
@@ -118,6 +129,7 @@ class FakeMFLI:
         self.events = []   # (command, value, sigout offset, device_dc_V, ac_at_device, gate_V)
         self.sigouts = [FakeOutput("sigout0", self)]
         self.auxouts = [FakeOutput(f"auxout{i}", self) for i in range(4)]
+        self.oscs = [FakeOscillator(self, cfg.oscillator.frequency if cfg is not None else 0.0)]
         self.demods = [FakeDemod(self, cfg)]
 
     def device_dc(self):

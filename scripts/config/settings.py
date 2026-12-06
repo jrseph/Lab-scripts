@@ -253,19 +253,31 @@ PANEL_COLUMNS = [
 ]
 
 
+def _is_dc(s: Settings) -> bool:
+    """Whether the measurement measures the current (DC), from the frequency it starts at (with a frequency axis, it
+    is a lock-in measurement whatever the frequency written in lockin=)."""
+    return s.config.oscillator.frequency == 0
+
+
+def _frequency_text(s: Settings) -> str:
+    """e.g. "79 Hz", "swept 17 to 237 Hz" (a frequency axis), "DC"."""
+    if "frequency" in s.swept:
+        return f"swept {min(s.swept['frequency']):g} to {max(s.swept['frequency']):g} Hz"
+    return "DC" if _is_dc(s) else f"{s.values['frequency']:g} Hz"
+
+
 def _amplitude_text(s: Settings) -> str:
     """e.g. "30 uV", "swept 10 to 100 uV" (an amplitude axis), "-" (DC)."""
     if "amplitude" in s.swept:
         return f"swept {min(s.swept['amplitude']) * 1e6:g} to {max(s.swept['amplitude']) * 1e6:g} uV"
-    return "-" if s.values["frequency"] == 0 else f"{s.values['amplitude'] * 1e6:g} uV"
+    return "-" if _is_dc(s) else f"{s.values['amplitude'] * 1e6:g} uV"
 
 
 def panel_group(s: Settings) -> dict:
     """One measurement's lock-in settings as the panel's Plan tab shows them: a group of columns (engine/check.py's
     check_data), each with its text, whether it changed from the measurement before, and more under hover."""
     v = s.values
-    dc = v["frequency"] == 0
-    texts = {"frequency": "DC" if dc else f"{v['frequency']:g} Hz",
+    texts = {"frequency": _frequency_text(s),
              "amplitude": _amplitude_text(s),
              "time_constant": f"{v['time_constant']:g} s",
              "order": str(v["order"]),
@@ -297,7 +309,7 @@ def format_settings(names: list[str], settings: list[Settings], used: Optional[l
             rows.append(f"  {number:>2}  {name[:28]:28s} (doesn't use the lock-in)")
             continue
         v = s.values
-        frequency = "DC" if v["frequency"] == 0 else f"{v['frequency']:g} Hz"
+        frequency = _frequency_text(s)
         amplitude = _amplitude_text(s)
         time_constant = f"{v['time_constant']:g} s"
         settle = f"{v['settle']:g} tc ({settled_percent(v['order'], v['settle'])})"

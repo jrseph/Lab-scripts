@@ -74,8 +74,8 @@ def test_lockin_settings_as_controls():
     _refused(lambda: sweep("lockin.amplitud"), "no lock-in setting 'amplitud'. Did you mean 'lockin.amplitude'?")
     _refused(lambda: sweep(lockin={"preset": "dIdV", "amplitude": 3e-5}),
              "lockin.amplitude is swept, and 'amplitude' is also written in this measurement's lockin=")
-    _refused(lambda: sweep("lockin.frequency", lockin="dIdV"),
-             "lockin.frequency: sweeping the lock-in's settings is still being built")
+    _refused(lambda: sweep("lockin.time_constant", lockin="dIdV"),
+             "lockin.time_constant: sweeping the lock-in's settings is still being built")
     # A preset name is fine, and lockin_axes() gives the values for config/settings.py
     s = sweep(lockin="dIdV")
     assert s.lockin_axes() == {"amplitude": [1e-5, 2e-5]} and s.uses_mfli() and s.instruments() == {"mfli"}

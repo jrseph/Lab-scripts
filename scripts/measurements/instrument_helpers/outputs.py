@@ -202,6 +202,17 @@ class MFLIOutputs:
                              f"{largest:.6g} V (and it must be above 0). This value has not been sent.")
         self._sigout.amplitudes[0].value(device_volts * self.wiring.divider("V_ac"))
 
+    def set_frequency(self, hz: float) -> None:
+        """
+        The AC excitation's frequency (the oscillator), by a step (a lock-in frequency axis, docs/design_controls.md,
+        stage 3). Only for a lock-in measurement, and always above 0: at 0 the lock-in would measure the current, not
+        dI/dV, and the bias path was set up for the AC.
+        """
+        if not (self.ac_on and hz > 0):
+            raise ValueError(f"Lock-in frequency {hz!r} Hz: only a lock-in (AC) measurement's frequency changes, and it "
+                             f"must stay above 0. This value has not been sent.")
+        self.mfli.oscs[0].freq(float(hz))
+
     def require_bias_zero(self) -> None:
         """Raise if any DC is on the bias path (used to keep the gate 'outside' the bias)."""
         if self.kind == "sigout":
