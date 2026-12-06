@@ -7,7 +7,8 @@ event; whether it needs an end value). The description's checks (engine/sweep.py
 it (the check, the panel) read these. Moving an instrument is still the engine's own code (stage 2 makes its order
 follow the kinds).
 
-    CONTROLS["V_g"].kind == "gate"        CONTROLS["field_z"].short == "B"        declared("pulse.high").unit == "V"
+    CONTROLS["V_g"].kind == "gate"    CONTROLS["field_z"].short == "B"    declared("pulse.high").unit == "V"
+    declared("lockin.amplitude").kind == "free"
 
 THE KINDS, and where each is left at the end of a measurement:
     bias    an output switched on and off only at 0 V; always ends at 0 V with its output off (end can't say otherwise)
@@ -17,16 +18,20 @@ THE KINDS, and where each is left at the end of a measurement:
             if the measurement completes (end must say where; after a stop it is held where it is)
     time    an axis only: nothing is set
     pulse   a setting of the measurement's pulse (pulse.<setting>, pulses/settings.py): an axis only
+    free    no place in the order: a lock-in setting (lockin.<setting>, config/settings.py's SWEEPABLE), an axis
+            only, changed by a step between points. Nothing to leave: switching the bias off turns the AC off, and
+            the next measurement's settings are applied afresh.
 """
 
 from dataclasses import dataclass
 from typing import Optional
 
+from config.settings import SWEEPABLE, is_lockin_setting, lockin_setting_of
 from measurements.instrument_helpers.temperature import COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE
 from pulses.settings import column_of, is_pulse_setting, setting_of, unit_of
 
 TIME = "time"
-KINDS = ("bias", "gate", "slow", "time", "pulse")
+KINDS = ("bias", "gate", "slow", "time", "pulse", "free")
 
 
 @dataclass(frozen=True)
@@ -48,8 +53,8 @@ class Control:
 
     @property
     def holdable(self) -> bool:
-        """May be held (time and the pulse's settings: only an axis)."""
-        return self.kind not in ("time", "pulse")
+        """May be held (time, the pulse's settings and the lock-in's: only an axis)."""
+        return self.kind not in ("time", "pulse", "free")
 
     @property
     def needs_end(self) -> bool:
@@ -74,12 +79,18 @@ FRIDGE_CONTROLS = tuple(FRIDGE)          # T_mc, P_mc: only one of them in a mea
 
 
 def declared(name: str) -> Control:
-    """The declaration of a control by its name in the queue: one of CONTROLS, or a setting of the measurement's
-    pulse (pulse.<setting>). KeyError for anything else (Sweep's checks say so first, with the list)."""
+    """The declaration of a control by its name in the queue: one of CONTROLS, a setting of the measurement's
+    pulse (pulse.<setting>), or a lock-in setting that can be swept (lockin.<setting>). KeyError for anything else
+    (Sweep's checks say so first, with the list)."""
     if is_pulse_setting(name):
         setting = setting_of(name)
         return Control(name, words=f"the pulse's {setting}", what=f"the pulse's {setting}", unit=unit_of(setting),
                        short=name, column=column_of(name), kind="pulse", instrument="awg")
+    if is_lockin_setting(name):
+        setting = lockin_setting_of(name)
+        words = f"the lock-in's {setting.replace('_', ' ')}"
+        return Control(name, words=words, what=words, unit=SWEEPABLE[setting], short=name,
+                       column=name.replace(".", "_"), kind="free", instrument="mfli")
     return CONTROLS[name]
 
 

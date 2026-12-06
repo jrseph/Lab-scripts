@@ -167,6 +167,7 @@ from qcodes.parameters import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
+from config.settings import check_sweepable, is_lockin_setting, lockin_setting_of
 from config.user_config import UserConfig
 from config.wiring import Wiring
 from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_metadata,
@@ -188,6 +189,10 @@ from pulses.swept import plan_swept_pulse
 
 # The controls a description can use, and what each is (its kind, names, unit, where it may be written):
 # engine/controls.py
+
+# Lock-in settings as axes (lockin.<setting>) are being built (docs/design_controls.md, stage 3): each step adds the
+# settings it makes work. Until then, the others are refused.
+LOCKIN_AXES_BUILT: tuple = ()
 
 
 def _either(names: list[str]) -> str:
@@ -307,6 +312,21 @@ class Sweep(BaseModel):
                                      f"pulse=\"...\".")
                 if swept.count(control) > 1:
                     raise ValueError(f"{control} appears more than once.")
+            elif is_lockin_setting(control):
+                setting = lockin_setting_of(control)
+                if control in self.hold or control in self.end:
+                    raise ValueError(f"{control}: a lock-in setting can only be swept. To fix it at one value, write "
+                                     f"it in lockin=, e.g. lockin={{'{setting}': ...}}.")
+                check_sweepable(control)
+                if swept.count(control) > 1:
+                    raise ValueError(f"{control} appears more than once.")
+                if isinstance(self.lockin, dict) and setting in self.lockin:
+                    raise ValueError(f"{control} is swept, and '{setting}' is also written in this measurement's "
+                                     f"lockin=: which one is meant? Take it out of lockin= (the measurement starts at "
+                                     f"the axis's first value).")
+                if setting not in LOCKIN_AXES_BUILT:
+                    raise ValueError(f"{control}: sweeping the lock-in's settings is still being built "
+                                     f"(docs/design_controls.md, stage 3), so it can't be used yet.")
             elif control not in CONTROLS:
                 raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}, and the "
                                  f"pulse's settings as pulse.<setting>.")
@@ -414,7 +434,7 @@ class Sweep(BaseModel):
         One that doesn't leaves the bias and gate exactly as they are, and doesn't need the MFLI connected."""
         named = ({axis.control for axis in self.axes} | set(self.hold) | set(self.end)
                  | {control for event in self.events for control in event.set})
-        return (any(name in CONTROLS and CONTROLS[name].instrument == "mfli" for name in named)
+        return (any(declared(name).instrument == "mfli" for name in named)    # (every name checked by then)
                 or self.pulse is not None or any(isinstance(a, Demod) for a in self.acquisitions()))
 
     def uses_field(self) -> bool:
@@ -436,6 +456,12 @@ class Sweep(BaseModel):
         if self.pulse is not None:
             needed.add("awg")
         return needed
+
+    def lockin_axes(self) -> dict[str, list[float]]:
+        """The lock-in settings this measurement sweeps, {setting: every value, in order}: config/settings.py's
+        resolve_settings checks them and starts the measurement at each one's first value."""
+        return {lockin_setting_of(axis.control): [float(v) for v in axis.points()]
+                for axis in self.axes if is_lockin_setting(axis.control)}
 
     def values_of(self, control: str) -> np.ndarray:
         """Every value this control takes during the sweep (if it is held: its value, then any events' values)."""

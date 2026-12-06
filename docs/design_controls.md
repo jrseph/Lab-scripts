@@ -195,17 +195,28 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
 - The refusals: frequency 0, a DC measurement, a bias beyond the range at the largest amplitude, and a setting
   written twice.
 - The recordings (the original scripts and the safe order) are unchanged and not made again.
-- **The time estimates:** before step 4, the estimate of every example queue and test queue is recorded (every
-  number); after it, they must be identical, since a measurement with no lock-in axis has the same wait as today.
-  For a time constant axis, the estimate's settling must equal the waits a simulated run actually makes.
+- **The time estimates:** before step 2, the estimate of every example queue and test queue is recorded (every
+  number); after each step, they must be identical, since a measurement with no lock-in axis has the same waits as
+  today. (Before step 2, not 4: from step 2 a lock-in axis reaches the estimate, where today any control it doesn't
+  name is counted as the magnet.) For a time constant axis, the estimate's settling must equal the waits a
+  simulated run actually makes.
 
 **Steps (each a commit):**
 
-1. The names, the checks and the first value. Nothing new moves yet.
-2. Sweeping the amplitude: set between points, dI/dV per point, the simulator, the metadata and the panel.
+1. The names, the checks and the first value. Nothing new moves yet. **Done 2026-12-05:** `lockin.<setting>`
+   declared (kind "free", `engine/controls.py`); which settings can be swept, and why the others can't, in
+   `config/settings.py` (`SWEEPABLE`, `NOT_SWEPT`); `Sweep`'s checks (an axis only, not also in `lockin=`);
+   `resolve_settings` checks every value, AC only, and starts the measurement at each axis's first value (read by
+   the run, the pre-flight and the panel through `check_queue`). The time constant (> 0), the order (1 to 8) and
+   settle (> 0) are now checked for `lockin=` too (before, e.g. an order of 9 got through). A lock-in axis is
+   refused as "still being built" until its step adds it to `LOCKIN_AXES_BUILT` (`engine/sweep.py`).
+2. Sweeping the amplitude: first the limits from the largest amplitude (a test with a bias that fits at the
+   first amplitude but not the largest, seen to fail before the fix); then set between points, dI/dV per point,
+   the simulator, the estimate's own case for a lock-in setting (the estimates recorded first, above), the
+   metadata and the panel.
 3. Sweeping the frequency: the same, with the warnings for every frequency.
 4. Sweeping the time constant, order and settle: the wait per point follows them, in the run and in the
-   estimate (the estimates recorded first, above).
+   estimate.
 
 Then the docs (running_measurements.md's lock-in section, and an example).
 

@@ -12,13 +12,26 @@ checked separately (tests/test_engine_matches_old_scripts.py).
 
 import os
 import sys
+from contextlib import contextmanager
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder
 
+from engine import sweep as sweep_module  # noqa: E402
 from engine.controls import CONTROLS, KINDS, declared  # noqa: E402
 from engine.sweep import Axis, Sweep  # noqa: E402
+
+
+@contextmanager
+def built(*settings):
+    """As if these lock-in settings could already be swept (docs/design_controls.md, stage 3, is built in steps)."""
+    before = sweep_module.LOCKIN_AXES_BUILT
+    sweep_module.LOCKIN_AXES_BUILT = tuple(settings)
+    try:
+        yield
+    finally:
+        sweep_module.LOCKIN_AXES_BUILT = before
 
 
 def _refused(make, expected: str):
@@ -52,6 +65,36 @@ def test_the_controls_and_their_kinds():
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}), "Say where the gate should be left afterwards")
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0, "V_sd": 0}),
              "The bias always ends at 0 V with its output off")
+
+
+def test_lockin_settings_as_controls():
+    """Lock-in settings as axes (docs/design_controls.md, stage 3): their declaration, and the description's checks.
+    Until each is built, an axis of it is refused (LOCKIN_AXES_BUILT)."""
+    amplitude = declared("lockin.amplitude")
+    assert (amplitude.kind, amplitude.column, amplitude.unit, amplitude.instrument) == ("free", "lockin_amplitude", "V", "mfli")
+    assert not amplitude.holdable and not amplitude.needs_end
+    assert declared("lockin.time_constant").words == "the lock-in's time constant"
+    assert [declared(f"lockin.{s}").unit for s in ("frequency", "time_constant", "order", "settle")] == ["Hz", "s", "", ""]
+    bias = Axis(control="V_sd", values=[0, 1e-3])
+
+    def sweep(control="lockin.amplitude", **settings):
+        return Sweep(name="x", axes=[Axis(control=control, values=[1e-5, 2e-5]), bias],
+                     **{"hold": {"V_g": 0.5}, "end": {"V_g": 0.5}, **settings})
+    _refused(lambda: Sweep(name="x", axes=[bias], hold={"V_g": 0.5, "lockin.amplitude": 1e-5}, end={"V_g": 0.5}),
+             "lockin.amplitude: a lock-in setting can only be swept. To fix it at one value, write it in lockin=")
+    _refused(lambda: sweep("lockin.harmonic"), "lockin.harmonic can't be swept: at another harmonic")
+    _refused(lambda: sweep("lockin.sigout_range"), "lockin.sigout_range can't be swept: it is part of how the inputs")
+    _refused(lambda: sweep("lockin.amplitud"), "no lock-in setting 'amplitud'. Did you mean 'lockin.amplitude'?")
+    _refused(lambda: sweep(lockin={"preset": "dIdV", "amplitude": 3e-5}),
+             "lockin.amplitude is swept, and 'amplitude' is also written in this measurement's lockin=")
+    _refused(lambda: sweep(lockin="dIdV"), "lockin.amplitude: sweeping the lock-in's settings is still being built")
+    # (once built: a preset name is fine, and lockin_axes() gives the values for config/settings.py)
+    with built("amplitude"):
+        s = sweep(lockin="dIdV")
+        assert s.lockin_axes() == {"amplitude": [1e-5, 2e-5]} and s.uses_mfli() and s.instruments() == {"mfli"}
+        assert s.dataset_name() == "x | lockin.amplitude = 1e-05 to 2e-05 V, V_sd = 0 to 0.001 V, V_g = 0.5 V"
+        _refused(lambda: Sweep(name="x", axes=[Axis(control="lockin.amplitude", values=[1e-5], pause=2)],
+                               hold={"V_g": 0.5, "V_sd": 0}, end={"V_g": 0.5}), "pause is for")
 
 
 def test_axis_takes_arrays_and_lists():

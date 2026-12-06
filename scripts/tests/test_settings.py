@@ -94,6 +94,42 @@ def test_mistakes_are_refused_with_the_measurement_and_the_setting():
     refused(lambda: resolve(None, lockin={**SETUP, **LOCKIN, "sigin_50Ohm": True}), "Did you mean 'sigin_50ohm'?")
     refused(lambda: resolve(None, lockin_presets={"bad": {"freq": 0}}), "lockin_presets['bad']: unknown setting 'freq'")
     refused(lambda: magnet_settings({"ramp_rate": 0.1, "max_field": 9.0}), "'max_field' = 9.0 is not allowed")
+    refused(lambda: resolve({"order": 9}), "measurement 1: 'order' = 9 is not allowed")     # the MFLI's orders: 1 to 8
+    refused(lambda: resolve({"time_constant": 0}), "'time_constant' = 0 is not allowed")
+    refused(lambda: resolve({"settle": 0}), "'settle' = 0 is not allowed")
+    refused(lambda: resolve({"frequency": -79.0}), "'frequency' = -79.0 is not allowed")
+
+
+def test_a_swept_lockin_setting_starts_at_its_first_value():
+    """Lock-in settings as axes (docs/design_controls.md, stage 3): the measurement starts at each axis's first value;
+    what it carries forward is its settings as written, not the axis's values."""
+    s = resolve(None, "dIdV", None, swept=[{}, {"amplitude": [10e-6, 20e-6, 50e-6], "time_constant": [0.3, 0.03]}, {}])
+    assert s[1].config.sigout.amplitude_device == 10e-6 and s[1].config.demod.filter_time_constant == 0.3
+    assert s[1].values["amplitude"] == 30e-6 and s[1].values["time_constant"] == 0.5, "its settings as written"
+    assert s[1].swept == {"amplitude": [10e-6, 20e-6, 50e-6], "time_constant": [0.3, 0.03]}
+    assert (s[2].config.sigout.amplitude_device, s[2].config.demod.filter_time_constant) == (30e-6, 0.5), \
+        "the axis's values don't carry forward"
+    assert not s[2].swept and not s[2].changed
+    assert not s[0].swept and s[0].config == resolve(None)[0].config, "no axes: as before"
+    order = resolve(None, swept=[{"order": [1.0, 2.0, 4.0]}])[0].config.demod.filter_order
+    assert order == 1 and isinstance(order, int), "an axis's values are numbers: the order is taken as a whole number"
+    both = resolve("current", swept=[{"amplitude": [1e-5, 2e-5], "frequency": [79.0, 137.0]}])[0].config
+    assert (both.oscillator.frequency, both.sigout.amplitude_device) == (79.0, 1e-5), "the AC from the frequency axis"
+
+
+def test_every_value_of_a_swept_lockin_setting_is_checked():
+    refused(lambda: resolve(None, swept=[{"order": [4.0, 9.0]}]),
+            "measurement 1, the axis lockin.order: 'order' = 9.0 is not allowed")
+    refused(lambda: resolve(None, swept=[{"order": [2.5]}]), "'order' = 2.5 is not allowed")
+    refused(lambda: resolve(None, swept=[{"time_constant": [0.1, 0.0]}]), "'time_constant' = 0.0 is not allowed")
+    refused(lambda: resolve(None, swept=[{"settle": [5.0, -1.0]}]), "'settle' = -1.0 is not allowed")
+    refused(lambda: resolve(None, swept=[{"frequency": [79.0, 0.0]}]),
+            "measurement 1: lockin.frequency must be above 0 at every point")
+    refused(lambda: resolve(None, "current", swept=[{}, {"amplitude": [1e-5, 2e-5]}]),
+            "measurement 2 sweeps lockin.amplitude, but its lock-in is at DC (frequency 0)")
+    refused(lambda: resolve(None, swept=[{"amplitude": [0.0, 1e-5]}]), "lockin.amplitude must be above 0 at every point")
+    refused(lambda: resolve(None, swept=[{"amplitude": [-1e-5]}]), "'amplitude' = -1e-05 is not allowed")
+    refused(lambda: resolve(None, swept=[{"harmonic": [1.0, 2.0]}]), "lockin.harmonic can't be swept")
 
 
 def test_settling_percentages():

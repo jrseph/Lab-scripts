@@ -9,14 +9,14 @@ from pydantic import BaseModel, Field
 
 
 class OscConfig(BaseModel):
-    frequency: float
+    frequency: float = Field(ge=0.0)          # Hz; 0 = DC
 
 class DemodConfig(BaseModel):
     input_type: Literal["sigin", "currin"]
     harmonic: int = 1
-    filter_order: int = 4
-    filter_time_constant: float
-    filter_settling_tc_multiple: float = 5.0
+    filter_order: int = Field(default=4, ge=1, le=8)            # the MFLI's filter orders
+    filter_time_constant: float = Field(gt=0.0)                 # s
+    filter_settling_tc_multiple: float = Field(default=5.0, gt=0.0)   # the wait per point, in time constants
     sinc: bool = False
     rate: float = 500.0
 

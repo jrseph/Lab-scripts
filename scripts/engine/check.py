@@ -59,7 +59,8 @@ def check_queue(*, queue, acquire_always, wiring, dividers, amp_sensitivity, loc
     be understood (e.g. an unknown preset). start: where the gate and field are, e.g. {"V_g": 0.3} (default 0)."""
     queue = acquire_in_every(queue, acquire_always)
     active_wiring = resolve_wiring(wiring, dividers, amp_sensitivity)
-    settings = resolve_settings([sweep.lockin for sweep in queue], lockin=lockin, lockin_presets=lockin_presets)
+    settings = resolve_settings([sweep.lockin for sweep in queue], lockin=lockin, lockin_presets=lockin_presets,
+                                swept=[sweep.lockin_axes() for sweep in queue])   # (each starts at its axes' first values)
     magnet = magnet_settings(magnet_setup)
     ask.check_answers(unattended_answers)
     configs = [UserConfig(mfli=s.config, mips=magnet) for s in settings]

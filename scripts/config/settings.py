@@ -18,6 +18,11 @@ Changes carry forward to the measurements after it.
 A loop in the queue gives one measurement per value:
     *[Sweep(name=f"dIdV_map_{a * 1e6:g}uV", ..., lockin={"preset": "dIdV", "amplitude": a}) for a in (10e-6, 20e-6)]
 
+Or a measurement sweeps a lock-in setting as an axis (SWEEPABLE below; docs/design_controls.md, stage 3):
+    Sweep(..., axes=[Axis(control="lockin.amplitude", values=[10e-6, 20e-6, 50e-6]), Axis(control="V_sd", ...)])
+It starts at the axis's first value. The setting can't also be written in that measurement's lockin=, and the
+axis's values don't carry forward: the next measurement gets the settings as written.
+
 Every value is checked (unknown names, wrong types, values out of range) before anything runs, with a
 message that names the setting. A measurement may change anything except float_inputs (the input
 grounding), which is set once in `lockin` for the whole run.
@@ -27,6 +32,7 @@ import difflib
 from dataclasses import dataclass, field
 from typing import Optional
 
+import numpy as np
 from pydantic import ValidationError
 
 from config.mfli_config import MFLIConfig
@@ -62,6 +68,40 @@ SETUP_ONLY = {"float_inputs"}
 PER_MEASUREMENT = [name for name in ALL_NAMES if name not in SETUP_ONLY]
 MAGNET = {"ramp_rate": "ramp_rate", "max_field": "max_field_z"}    # T/min, T
 _REVERSE = {where: name for name, where in ALL_NAMES.items()}
+
+# The lock-in settings a measurement can sweep as an axis, Axis(control="lockin.amplitude", ...), with their units
+LOCKIN_PREFIX = "lockin."
+SWEEPABLE = {"amplitude": "V", "frequency": "Hz", "time_constant": "s", "order": "", "settle": ""}
+# ...and why the others can't be
+NOT_SWEPT = {
+    "harmonic": "at another harmonic the lock-in measures something else (at the 2nd, R isn't dI/dV), so what is "
+                "measured would change in the middle of the dataset",
+    "sinc": "it is on or off",
+    "rate": "each point reads one sample, so the rate doesn't change the data",
+    **{name: "it is part of how the inputs and outputs are set up, not a condition at the device" for name in SETUP},
+}
+
+
+def is_lockin_setting(control: str) -> bool:
+    return control.startswith(LOCKIN_PREFIX)
+
+
+def lockin_setting_of(control: str) -> str:
+    """"lockin.amplitude" -> "amplitude"."""
+    return control[len(LOCKIN_PREFIX):]
+
+
+def check_sweepable(control: str) -> None:
+    """ValueError, saying why, if `control` (lockin.<setting>) isn't a lock-in setting that can be swept."""
+    setting = lockin_setting_of(control)
+    if setting in NOT_SWEPT:
+        raise ValueError(f"{control} can't be swept: {NOT_SWEPT[setting]}. The lock-in settings that can be: "
+                         f"{', '.join(LOCKIN_PREFIX + name for name in SWEEPABLE)}.")
+    if setting not in SWEEPABLE:
+        close = difflib.get_close_matches(setting, list(SWEEPABLE), n=1)
+        hint = f" Did you mean '{LOCKIN_PREFIX}{close[0]}'?" if close else ""
+        raise ValueError(f"{control}: no lock-in setting '{setting}'.{hint} The lock-in settings that can be swept: "
+                         f"{', '.join(LOCKIN_PREFIX + name for name in SWEEPABLE)}.")
 
 
 def _check_names(where: str, given: dict, allowed, required=()) -> None:
@@ -105,19 +145,45 @@ def magnet_settings(magnet_setup: dict) -> MiPSConfig:
 @dataclass
 class Settings:
     """One measurement's lock-in settings, worked out from `lockin`, the presets and the queue."""
-    values: dict                         # every setting, by its name in `lockin`
-    config: MFLIConfig
+    values: dict                         # every setting, by its name in `lockin`, as written (what carries forward)
+    config: MFLIConfig                   # as the measurement starts: a swept setting at its axis's first value
     changed: set = field(default_factory=set)    # names that differ from the measurement before (none for the first)
     preset: Optional[str] = None
+    swept: dict = field(default_factory=dict)    # the settings it sweeps as axes: {name: every value, in order}
 
 
-def resolve_settings(requests: list, *, lockin: dict, lockin_presets: dict) -> list[Settings]:
+def _starting_config(values: dict, axes: dict, where: str) -> MFLIConfig:
+    """The settings a measurement starts with, each swept setting at its axis's first value. Every value of every axis
+    is checked first, like a value written in lockin=; the amplitude and the frequency are swept only with the AC
+    lock-in (at DC the lock-in measures the current, not dI/dV)."""
+    for name, points in axes.items():
+        check_sweepable(LOCKIN_PREFIX + name)
+        for value in points:
+            mfli_settings({**values, name: value}, f"{where}, the axis {LOCKIN_PREFIX}{name}")
+    if "frequency" in axes and any(np.isclose(f, 0.0) for f in axes["frequency"]):
+        raise ValueError(f"{where}: {LOCKIN_PREFIX}frequency must be above 0 at every point. At 0 (DC) the lock-in "
+                         f"measures the current, not dI/dV: what is measured would change in the middle of the dataset.")
+    if "amplitude" in axes:
+        if "frequency" not in axes and np.isclose(values["frequency"], 0.0):
+            raise ValueError(f"{where} sweeps {LOCKIN_PREFIX}amplitude, but its lock-in is at DC (frequency 0): the "
+                             f"amplitude is the AC excitation's. Use the AC lock-in (a frequency above 0).")
+        if any(np.isclose(a, 0.0) for a in axes["amplitude"]):
+            raise ValueError(f"{where}: {LOCKIN_PREFIX}amplitude must be above 0 at every point (it is the AC "
+                             f"excitation, V peak at the device).")
+    return mfli_settings({**values, **{name: points[0] for name, points in axes.items()}}, where)
+
+
+def resolve_settings(requests: list, *, lockin: dict, lockin_presets: dict,
+                     swept: Optional[list] = None) -> list[Settings]:
     """
     The settings for each measurement of a queue, from what each one asks for (`requests`: each None, a
     preset name, or a dict of changes, optionally with "preset"). `lockin`: every setting, as the first
-    measurement uses them. See the module docstring for the rules.
+    measurement uses them. swept: for each measurement, the lock-in settings it sweeps as axes, {name: every
+    value, in order} (engine/sweep.py's Sweep.lockin_axes(); left out: none). See the module docstring for the rules.
     Raises ValueError, naming the measurement and the setting, if anything is wrong.
     """
+    swept = [{}] * len(requests) if swept is None else swept
+    assert len(swept) == len(requests), "one `swept` per measurement"
     _check_names("lockin", lockin, ALL_NAMES, required=ALL_NAMES)
     for preset, changes in lockin_presets.items():
         if not isinstance(changes, dict):
@@ -127,7 +193,7 @@ def resolve_settings(requests: list, *, lockin: dict, lockin_presets: dict) -> l
     mfli_settings(start, "lockin")
 
     resolved, previous = [], start
-    for number, request in enumerate(requests, start=1):
+    for number, (request, axes) in enumerate(zip(requests, swept), start=1):
         where = f"measurement {number}"
         preset, changes = None, {}
         if isinstance(request, str):
@@ -144,10 +210,13 @@ def resolve_settings(requests: list, *, lockin: dict, lockin_presets: dict) -> l
         base = {**start, **lockin_presets[preset]} if preset is not None else previous
         values = {**base, **changes}
         config = mfli_settings(values, where)
+        if axes:
+            config = _starting_config(values, axes, where)
         # (the first has no measurement before it: nothing is marked, its preset tag says where it comes from)
         changed = set() if number == 1 else {name for name in values if values[name] != previous[name]}
-        resolved.append(Settings(values=values, config=config, preset=preset, changed=changed))
-        previous = values
+        resolved.append(Settings(values=values, config=config, preset=preset, changed=changed,
+                                 swept={name: list(points) for name, points in axes.items()}))
+        previous = values                              # as written: an axis's values don't carry forward
     return resolved
 
 
