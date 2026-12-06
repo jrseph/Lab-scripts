@@ -135,6 +135,22 @@ def test_a_queue_runs_into_its_own_database_marked_simulated():
     assert len(conductance) == 3 and all(abs(g * R_DEVICE - 1) < 1e-9 for g in conductance), conductance
 
 
+def test_a_lockin_amplitude_axis_runs_simulated():
+    """The whole path (docs/design_controls.md, stage 3): the queue starts the measurement at the axis's first
+    amplitude (config/settings.py), the run steps it between lines, and the simulated lock-in measures the amplitude
+    actually set on its sigout: the same dI/dV at every amplitude, the current in proportion to it."""
+    sweep = Sweep(name="iv_vs_amplitude", axes=[Axis(control="lockin.amplitude", values=[10e-6, 20e-6, 50e-6]),
+                                                Axis(control="V_sd", values=[0.0, 1e-3])],
+                  hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="dIdV")
+    code, _, text, runs = simulate([sweep])
+    assert code == 0 and len(runs) == 1, text[-2000:]
+    data = saved_data(load_by_id(runs[0]), "dIdV", "demod_X")
+    assert all(abs(g * R_DEVICE - 1) < 1e-9 for g in data["dIdV"]["dIdV"]), data["dIdV"]
+    x = data["demod_X"]["demod_X"]
+    assert abs(x[2] / x[0] - 2) < 1e-9 and abs(x[4] / x[0] - 5) < 1e-9, x
+    assert "amplitude swept 10 to 50 uV at the device" in text, "the run's log says so"
+
+
 def test_qcodes_is_given_the_shape_of_each_measurement():
     field_map = Sweep(name="field_map", axes=[Axis(control="field_z", values=[0.0, 0.01]),
                                               Axis(control="V_g", values=[0.4, 0.5, 0.6])],

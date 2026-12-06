@@ -13,10 +13,12 @@ R_DEVICE = 1e6  # ohms
 class FakeNode:
     def __init__(self, mfli, label, value=0.0):
         self.mfli, self.label, self._v = mfli, label, value
+        self.was_set = False
     def value(self, v=None):
         if v is None:
             return self._v
         self._v = v
+        self.was_set = True
         self.mfli._log(self.label, v)
 
 
@@ -77,7 +79,9 @@ class FakeOutput:
 
 
 class FakeDemod:
-    """sigin voltage from a resistor: AC -> R from the excitation, DC -> Y from the DC at the device."""
+    """sigin voltage from a resistor: AC -> R from the excitation, DC -> Y from the DC at the device. The excitation:
+    the amplitude set on the sigout (/ the divider), once one has been set (the settings applied, or a lock-in
+    amplitude axis); before that, the settings' own (for the tests that don't apply the settings)."""
     def __init__(self, mfli, cfg):
         self.mfli, self.cfg = mfli, cfg
     def sample(self):
@@ -86,7 +90,10 @@ class FakeDemod:
             i_dc = self.mfli.device_dc() / R_DEVICE
             x, y = 0.0, i_dc / sens                      # DC signal appears in Y (as on the real setup)
         else:
-            i_rms = (self.cfg.sigout.amplitude_device / R_DEVICE) / np.sqrt(2)
+            set_on_sigout = self.mfli.sigouts[0].amplitudes[0]
+            excitation = (set_on_sigout.value() / self.mfli.divider if set_on_sigout.was_set
+                          else self.cfg.sigout.amplitude_device)
+            i_rms = (excitation / R_DEVICE) / np.sqrt(2)
             x, y = i_rms / sens, 0.0
         route = self.mfli.route
         aux_in_1 = self.mfli.auxouts[route[1]].value() if route[0] == "aux_add" else 0.0   # cabled into Aux In 1

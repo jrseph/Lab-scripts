@@ -172,7 +172,9 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
   forward to it.
 - **Metadata:** the axis's min, max and points, as for any axis. The single values (e.g.
   `oscillator_amplitude_device`, `oscillator_amplitude_output`, `oscillator_frequency`, `filter_time_constant`,
-  `settling_time_s`) are left out for a swept setting rather than recording only the first. **The panel:** the
+  `settling_time_s`) are left out for a swept setting rather than recording only the first. (`config_mfli`, the
+  settings as one JSON string, records them as the measurement starts: a swept setting's values are in its own
+  column, at every point.) **The panel:** the
   lock-in column says e.g. "swept 10 to 100 uV"; the run's log says so too.
 
 **Not in stage 3:**
@@ -213,7 +215,16 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
 2. Sweeping the amplitude: first the limits from the largest amplitude (a test with a bias that fits at the
    first amplitude but not the largest, seen to fail before the fix); then set between points, dI/dV per point,
    the simulator, the estimate's own case for a lock-in setting (the estimates recorded first, above), the
-   metadata and the panel.
+   metadata and the panel. **Done 2026-12-06:** `tests/test_estimates.py` records every number of the estimates of
+   the 34 example measurements (fixed settings), unchanged since. `config/settings.py`'s `at_largest_amplitude`
+   gives the limits, in the pre-flight and in the run; `MFLIOutputs.set_amplitude` never goes above it. The run sets
+   the first amplitude before anything is switched on (the queue has already applied it), then steps it between
+   points; `MFLIReadout.set_excitation` keeps dI/dV right. The tests' simulated MFLI now measures the amplitude set
+   on its sigout (the `--simulate` lab already did). The estimate's last case now takes only the field (any other
+   control without a case of its own stops the check, rather than being counted as the magnet).
+   `tests/test_lockin_axes.py` (the limits, a run on a resistor, the guard, the estimate, the panel) and a
+   simulated run through the whole queue (`tests/test_simulate.py`); one test seen to fail with the dI/dV update
+   taken out.
 3. Sweeping the frequency: the same, with the warnings for every frequency.
 4. Sweeping the time constant, order and settle: the wait per point follows them, in the run and in the
    estimate.

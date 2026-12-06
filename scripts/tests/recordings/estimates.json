@@ -1,0 +1,417 @@
+{
+ "against_time 1: heating | t = 0 to 1800 s": {
+  "points": 1801,
+  "seconds": {
+   "settling": 0.0,
+   "voltage ramps": 0.0,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "waiting": 1800.0
+  },
+  "warnings": [
+   "Time axis: a point every 1 s, but DECS gives a new fridge reading only about every 5 s (sometimes 10 s): several points in a row will have the same temperature."
+  ],
+  "problems": []
+ },
+ "against_time 2: current_vs_time | t = 0 to 600 s, V_g = 0.5 V, V_sd = 5e-05 V": {
+  "points": 301,
+  "seconds": {
+   "settling": 4.02,
+   "voltage ramps": 0.5,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "waiting": 600.0
+  },
+  "warnings": [
+   "Time axis: a point every 2 s, but DECS gives a new fridge reading only about every 5 s (sometimes 10 s): several points in a row will have the same temperature.",
+   "The sigout reaches at most 0.05 V, 0.5 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "against_time 3: joule_heating | t = 0 to 600 s, V_g = 0.5 V, V_sd = 0 V": {
+  "points": 3001,
+  "seconds": {
+   "settling": 0.42000000000000004,
+   "voltage ramps": 0.0,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "waiting": 600.0
+  },
+  "warnings": [
+   "Time axis: a point every 0.2 s, but DECS gives a new fridge reading only about every 5 s (sometimes 10 s): several points in a row will have the same temperature."
+  ],
+  "problems": []
+ },
+ "against_time 4: gate_trace_vs_time | t = 0 to 18000 s, V_g = 0.4 to 0.6 V, V_sd = 5e-06 V": {
+  "points": 1581,
+  "seconds": {
+   "settling": 1682.370000000062,
+   "voltage ramps": 6.300000000000003,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "waiting": 16366.09999999994
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "against_time 5: fridge_state": {
+  "points": 1,
+  "seconds": {
+   "settling": 0.0,
+   "voltage ramps": 0.0,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "against_time 6: lockin_once | V_g = 0.5 V, V_sd = 0.001 V": {
+  "points": 1,
+  "seconds": {
+   "settling": 4.02,
+   "voltage ramps": 0.2,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "basic_sweeps 1: IV_sweep | V_g = 0.5 V": {
+  "points": 251,
+  "seconds": {
+   "settling": 255.2699999999992,
+   "voltage ramps": 1.3,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "basic_sweeps 2: IV_sweep | V_g = 0.5 V": {
+  "points": 162,
+  "seconds": {
+   "settling": 165.8249999999996,
+   "voltage ramps": 0.8,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "basic_sweeps 3: gate_trace | V_sd = 5e-06 V": {
+  "points": 2001,
+  "seconds": {
+   "settling": 2014.0200000001032,
+   "voltage ramps": 0.30000000000000004,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "basic_sweeps 4: gate_trace_current | V_sd = 0.001 V": {
+  "points": 201,
+  "seconds": {
+   "settling": 205.0199999999994,
+   "voltage ramps": 0.30000000000000004,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "magnet 1: gate_trace_vs_field | B = -0.1 to 0.1 T, V_g = 0.4 to 0.6 V, V_sd = 5e-06 V": {
+  "points": 802401,
+  "seconds": {
+   "settling": 807622.0200033615,
+   "voltage ramps": 80.6000000000006,
+   "magnet ramps": 1045.9999999999923,
+   "magnet pauses": 2005.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "magnet 2: IV_vs_field | B = 0 to 1 T, V_sd = -0.002 to 0.002 V, V_g = 0.5 V": {
+  "points": 486,
+  "seconds": {
+   "settling": 506.5199999999981,
+   "voltage ramps": 1.3,
+   "magnet ramps": 1216.0,
+   "magnet pauses": 180.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "magnet 3: IV_at_1T | V_g = 0.5 V, B = 1 T": {
+  "points": 81,
+  "seconds": {
+   "settling": 84.41999999999996,
+   "voltage ramps": 0.2,
+   "magnet ramps": 604.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "magnet 4: signal_vs_field | V_g = 0.5 V, V_sd = 5e-06 V": {
+  "points": 101,
+  "seconds": {
+   "settling": 104.51999999999987,
+   "voltage ramps": 0.0,
+   "magnet ramps": 2006.0,
+   "magnet pauses": 202.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "magnet 5: gate_trace_vs_field_100mK | B = 0 to 0.5 T, V_g = 0.4 to 0.6 V, V_sd = 5e-06 V, T_mc = 0.1 K": {
+  "points": 2211,
+  "seconds": {
+   "settling": 2255.2200000001267,
+   "voltage ramps": 2.3,
+   "magnet ramps": 626.0,
+   "magnet pauses": 0.0,
+   "fridge": 671.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "magnet 6: charge_stability_B0T | V_g = 0.4 to 0.6 V, V_sd = -0.001 to 0.001 V, B = 0 T": {
+  "points": 4141,
+  "seconds": {
+   "settling": 4466.220000000338,
+   "voltage ramps": 10.299999999999981,
+   "magnet ramps": 4.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "magnet 7: charge_stability_B0.5T | V_g = 0.4 to 0.6 V, V_sd = -0.001 to 0.001 V, B = 0.5 T": {
+  "points": 4141,
+  "seconds": {
+   "settling": 4466.220000000338,
+   "voltage ramps": 10.299999999999981,
+   "magnet ramps": 304.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "magnet 8: charge_stability_B1T | V_g = 0.4 to 0.6 V, V_sd = -0.001 to 0.001 V, B = 1 T": {
+  "points": 4141,
+  "seconds": {
+   "settling": 4466.220000000338,
+   "voltage ramps": 10.299999999999981,
+   "magnet ramps": 904.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "maps 1: charge_stability | V_g = 0.4 to 0.6 V, V_sd = -0.0012 to 0.0008 V": {
+  "points": 4221,
+  "seconds": {
+   "settling": 4848.120000000353,
+   "voltage ramps": 21.100000000000023,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "maps 2: charge_stability | V_g = 0.4 to 0.6 V, V_sd = -0.0012 to 0.0008 V": {
+  "points": 4221,
+  "seconds": {
+   "settling": 4848.120000000353,
+   "voltage ramps": 1.1,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "maps 3: current_map | V_g = 0.4 to 0.6 V, V_sd = -0.0012 to 0.0008 V": {
+  "points": 4221,
+  "seconds": {
+   "settling": 4848.120000000353,
+   "voltage ramps": 21.100000000000023,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "maps 4: dIdV_map | V_g = 0.4 to 0.6 V, V_sd = -0.0012 to 0.0008 V": {
+  "points": 4221,
+  "seconds": {
+   "settling": 4848.120000000353,
+   "voltage ramps": 21.100000000000023,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "maps 5: dIdV_map_10uV | V_g = 0.4 to 0.6 V, V_sd = -0.0012 to 0.0008 V": {
+  "points": 4221,
+  "seconds": {
+   "settling": 4848.120000000353,
+   "voltage ramps": 21.100000000000023,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "maps 6: dIdV_map_20uV | V_g = 0.4 to 0.6 V, V_sd = -0.0012 to 0.0008 V": {
+  "points": 4221,
+  "seconds": {
+   "settling": 4848.120000000353,
+   "voltage ramps": 21.100000000000023,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "maps 7: dIdV_map_50uV | V_g = 0.4 to 0.6 V, V_sd = -0.0012 to 0.0008 V": {
+  "points": 4221,
+  "seconds": {
+   "settling": 4848.120000000353,
+   "voltage ramps": 21.100000000000023,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "pulses 1: peak_split | V_sd = 5e-05 V, pulse square": {
+  "points": 401,
+  "seconds": {
+   "settling": 406.0199999999985,
+   "voltage ramps": 0.6000000000000001,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "AWG": 0.23600000000000002
+  },
+  "warnings": [
+   "The sigout reaches at most 0.08 V, 0.8 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "pulses 2: IV_pulsed | V_g = 0.5 V, pulse square": {
+  "points": 201,
+  "seconds": {
+   "settling": 205.0199999999994,
+   "voltage ramps": 0.30000000000000004,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "AWG": 0.23600000000000002
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "pulses 3: charge_stability_pulsed | V_g = 0.4 to 0.6 V, V_sd = -0.0012 to 0.0008 V, pulse square": {
+  "points": 4221,
+  "seconds": {
+   "settling": 4848.120000000353,
+   "voltage ramps": 20.80000000000002,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "AWG": 0.23600000000000002
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "pulses 4: split_vs_height | pulse.high = 0 to 0.01 V, V_g = 0.4 to 0.6 V, V_sd = 5e-05 V, pulse square": {
+  "points": 4411,
+  "seconds": {
+   "settling": 4466.220000000366,
+   "voltage ramps": 2.6,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "AWG": 2.5960000000000005
+  },
+  "warnings": [
+   "The sigout reaches at most 0.08 V, 0.8 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "pulses 5: line_gain | pulse.frequency = 100000 to 1e+07 Hz, V_g = 0.4 to 0.6 V, V_sd = 5e-05 V, pulse sine": {
+  "points": 3609,
+  "seconds": {
+   "settling": 3654.1800000002786,
+   "voltage ramps": 1.7999999999999998,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "AWG": 0.09899999999999999
+  },
+  "warnings": [
+   "The sigout reaches at most 0.08 V, 0.8 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "temperature 1: iv_at_100mK | V_g = 0.5 V, T_mc = 0.1 K": {
+  "points": 101,
+  "seconds": {
+   "settling": 104.51999999999987,
+   "voltage ramps": 0.6000000000000001,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "fridge": 61.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "temperature 2: gate_trace_vs_T | T_mc = 0.02 to 0.5 K, V_g = 0.4 to 0.6 V, V_sd = 5e-06 V": {
+  "points": 1005,
+  "seconds": {
+   "settling": 1025.099999999996,
+   "voltage ramps": 1.0999999999999999,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "fridge": 755.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "temperature 3: signal_vs_T | V_g = 0.5 V, V_sd = 5e-06 V": {
+  "points": 5,
+  "seconds": {
+   "settling": 8.04,
+   "voltage ramps": 0.1,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "fridge": 305.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "temperature 4: heater_steps": {
+  "points": 5,
+  "seconds": {
+   "settling": 0.0,
+   "voltage ramps": 0.0,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "fridge": 1500.0
+  },
+  "warnings": [],
+  "problems": []
+ }
+}

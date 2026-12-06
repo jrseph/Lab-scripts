@@ -401,6 +401,14 @@ class MFLIReadout:
         else:
             self.primary = Parameter("dIdV", label="Differential conductance", unit="S")
 
+    def set_excitation(self, amplitude_device: float) -> None:
+        """The AC amplitude now at the device (V peak), after the engine has changed it (a lock-in amplitude axis):
+        dI/dV is divided by it from the next reading on."""
+        if self.is_dc or not amplitude_device > 0:
+            raise ValueError(f"An excitation of {amplitude_device!r} V for a {'DC' if self.is_dc else 'lock-in'} "
+                             f"readout: only a lock-in readout's amplitude changes, and it must be above 0.")
+        self.excitation_at_device = float(amplitude_device)
+
     @property
     def parameters(self) -> list[Parameter]:
         """Primary readout first, so plottr lists it at the top."""

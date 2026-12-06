@@ -23,6 +23,9 @@ CONTROLS (the things a description can sweep or hold), so far:
     "T_mc"   the mixing chamber's setpoint, in K; "P_mc" its heater power, in W. See THE FRIDGE below
     "time"   time, in s: an axis only, see TIME below
     "pulse.<setting>"   a setting of the measurement's pulse, see PULSES below
+    "lockin.amplitude"  the lock-in's AC amplitude (V peak at the device), as an axis only; more lock-in settings to
+                        come (docs/design_controls.md, stage 3). Each value checked first (the output limits from the
+                        largest), a step between points, dI/dV divided by the amplitude at each point
 Which outputs V_sd and V_g are comes from the wiring in my_setup/device.py (see instrument_helpers/outputs.py).
 
 WHAT IS ACQUIRED at each point: acquire=[...] (engine/acquire.py). Left out: [Demod()], the lock-in's
@@ -167,7 +170,8 @@ from qcodes.parameters import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
-from config.settings import check_sweepable, is_lockin_setting, lockin_setting_of
+from config.settings import (LOCKIN_PREFIX, at_largest_amplitude, check_sweepable, is_lockin_setting,
+                             lockin_setting_of)
 from config.user_config import UserConfig
 from config.wiring import Wiring
 from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_metadata,
@@ -192,7 +196,14 @@ from pulses.swept import plan_swept_pulse
 
 # Lock-in settings as axes (lockin.<setting>) are being built (docs/design_controls.md, stage 3): each step adds the
 # settings it makes work. Until then, the others are refused.
-LOCKIN_AXES_BUILT: tuple = ()
+LOCKIN_AXES_BUILT: tuple = ("amplitude",)
+# The metadata that gives a lock-in setting as one value (instrument_helpers/mfli.py's MFLIReadout and outputs.py's
+# MFLIOutputs): left out when that setting is swept, rather than recording only one of its values
+ONE_VALUE_METADATA = {"amplitude": ("oscillator_amplitude_device", "oscillator_amplitude_output"),
+                      "frequency": ("oscillator_frequency",),
+                      "time_constant": ("filter_time_constant", "settling_time_s"),
+                      "order": ("filter_order", "settling_time_s"),
+                      "settle": ("filter_settling_tc_multiple", "settling_time_s")}
 
 
 def _either(names: list[str]) -> str:
@@ -328,8 +339,8 @@ class Sweep(BaseModel):
                     raise ValueError(f"{control}: sweeping the lock-in's settings is still being built "
                                      f"(docs/design_controls.md, stage 3), so it can't be used yet.")
             elif control not in CONTROLS:
-                raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}, and the "
-                                 f"pulse's settings as pulse.<setting>.")
+                raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}, the "
+                                 f"pulse's settings as pulse.<setting>, and the lock-in's as lockin.<setting>.")
             elif not CONTROLS[control].holdable and (control in self.hold or control in self.end):
                 raise ValueError(f"{control} can only be an axis"
                                  + (": Axis(control='time', every=..., duration=...)." if control == TIME else "."))
@@ -579,10 +590,14 @@ def run_sweep(station, exp, sweep: Sweep, *,
             # Field as read back from the iPS once it is holding at each step (one value per field step)
             field_measured = Parameter(name="Field_measured", label="Measured field (z)", unit="T")
 
-    # --- Bias (device volts, range-checked) and gate (within the device limits), from the wiring ---
+    # --- Bias (device volts, range-checked) and gate (within the device limits), from the wiring. With an amplitude
+    #     axis, the limits come from its largest amplitude (config/settings.py's at_largest_amplitude) ---
     outputs = None
+    lockin_axes = sweep.lockin_axes()                         # {setting: values}: lock-in settings swept as axes
     if uses_mfli:
-        outputs = MFLIOutputs(station.mfli, wiring, config.mfli, voltage_steps, device_limits)
+        assert config.mfli is not None
+        outputs = MFLIOutputs(station.mfli, wiring, at_largest_amplitude(config.mfli, lockin_axes),
+                              voltage_steps, device_limits)
         controls.update({"V_sd": outputs.V_sd, "V_g": outputs.V_g})
 
         # --- Checks, BEFORE anything moves (every value, including the events') ---
@@ -684,6 +699,25 @@ def run_sweep(station, exp, sweep: Sweep, *,
     settling_time = max((reading.settle_s for reading in readings), default=0.0)
     demod = next((reading for reading in readings if isinstance(reading, DemodReading)), None)
 
+    # --- Lock-in settings swept as axes (lockin.<setting>; docs/design_controls.md, stage 3): each changed by a step,
+    #     between points (and to its first value before anything is switched on). Every value was checked first
+    #     (config/settings.py; the output limits from the largest amplitude, above). dI/dV is divided by the
+    #     amplitude in force at each point ---
+    def set_lockin(setting: str, value: float) -> None:
+        assert outputs is not None
+        if setting == "amplitude":
+            outputs.set_amplitude(float(value))
+            if demod is not None:
+                demod.readout.set_excitation(float(value))
+        else:
+            raise ValueError(f"lockin.{setting} can't be swept yet (LOCKIN_AXES_BUILT).")
+        logging.debug(f"Lock-in: {setting} = {float(value):g} {declared(LOCKIN_PREFIX + setting).unit}")
+    for setting in lockin_axes:
+        control = declared(LOCKIN_PREFIX + setting)
+        controls[control.name] = Parameter(name=control.column, label=f"Lock-in {setting.replace('_', ' ')}"
+                                           + (" (at the device)" if setting == "amplitude" else ""),
+                                           unit=control.unit, set_cmd=partial(set_lockin, setting))
+
     # --- Time, and the controls that events change (saved at every point) ---
     if time_axis is not None:
         controls[TIME] = Parameter(name=TIME, label="Time (from the start of the time axis)", unit="s")
@@ -761,11 +795,17 @@ def run_sweep(station, exp, sweep: Sweep, *,
         **(fridge.metadata() if fridge is not None else {}),     # e.g. fridge_T_mc_start, if it can be read
         **extra_metadata,
     }
+    for setting in lockin_axes:      # a swept lock-in setting isn't one value (its axis's min, max, points: above)
+        for key in ONE_VALUE_METADATA[setting]:
+            full_metadata.pop(key, None)
 
     if demod is not None:
         mfli_cfg = config.mfli
+        amplitude = (f"amplitude swept {min(lockin_axes['amplitude']) * 1e6:g} to "
+                     f"{max(lockin_axes['amplitude']) * 1e6:g} uV" if "amplitude" in lockin_axes else
+                     f"{mfli_cfg.sigout.amplitude_device * 1e6:g} uV")
         excitation = ("DC" if np.isclose(mfli_cfg.oscillator.frequency, 0.0) else
-                      f"{mfli_cfg.oscillator.frequency:g} Hz, {mfli_cfg.sigout.amplitude_device * 1e6:g} uV at the device")
+                      f"{mfli_cfg.oscillator.frequency:g} Hz, {amplitude} at the device")
         logging.info(f"Lock-in: {excitation}, TC {mfli_cfg.demod.filter_time_constant:g} s, order "
                      f"{mfli_cfg.demod.filter_order} -> {demod.settle_s:.3g} s per point ({4 * demod.settle_s:.3g} s "
                      f"before the first{'' if outer is None else ' of each line'})")
@@ -812,6 +852,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
             player.load()   # the pulse onto the AWG, its output still off
         if outputs is not None:
             outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
+        for setting, values in lockin_axes.items():   # each swept lock-in setting at its first value (the queue has
+            set_lockin(setting, values[0])             # applied it already), before anything is switched on
 
         # How each control used gets to its first value; engine/safe_order.py's start() does it in the safe order:
         # the field, then the fridge -> the gate -> the pulse on (the tee settled) -> the bias on (at 0 V DC) and up

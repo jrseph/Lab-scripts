@@ -173,6 +173,18 @@ def _starting_config(values: dict, axes: dict, where: str) -> MFLIConfig:
     return mfli_settings({**values, **{name: points[0] for name, points in axes.items()}}, where)
 
 
+def at_largest_amplitude(config: MFLIConfig, swept: dict) -> MFLIConfig:
+    """`config` with the amplitude at the largest value of an amplitude axis (`swept`: {setting: values}, e.g.
+    Sweep.lockin_axes()), or `config` itself if there is none. The output limits are worked out from this: the AC
+    takes the most room in the sigout at the largest amplitude (|V_DC| + V_pk within its range), so a bias that
+    fits there fits at every amplitude. (Only for the limits: the measurement starts at the axis's first value.)"""
+    if "amplitude" not in swept:
+        return config
+    largest = config.model_copy(deep=True)
+    largest.sigout.amplitude_device = max(swept["amplitude"])
+    return largest
+
+
 def resolve_settings(requests: list, *, lockin: dict, lockin_presets: dict,
                      swept: Optional[list] = None) -> list[Settings]:
     """
@@ -241,13 +253,20 @@ PANEL_COLUMNS = [
 ]
 
 
+def _amplitude_text(s: Settings) -> str:
+    """e.g. "30 uV", "swept 10 to 100 uV" (an amplitude axis), "-" (DC)."""
+    if "amplitude" in s.swept:
+        return f"swept {min(s.swept['amplitude']) * 1e6:g} to {max(s.swept['amplitude']) * 1e6:g} uV"
+    return "-" if s.values["frequency"] == 0 else f"{s.values['amplitude'] * 1e6:g} uV"
+
+
 def panel_group(s: Settings) -> dict:
     """One measurement's lock-in settings as the panel's Plan tab shows them: a group of columns (engine/check.py's
     check_data), each with its text, whether it changed from the measurement before, and more under hover."""
     v = s.values
     dc = v["frequency"] == 0
     texts = {"frequency": "DC" if dc else f"{v['frequency']:g} Hz",
-             "amplitude": "-" if dc else f"{v['amplitude'] * 1e6:g} uV",
+             "amplitude": _amplitude_text(s),
              "time_constant": f"{v['time_constant']:g} s",
              "order": str(v["order"]),
              "settle": f"{v['settle']:g} tc ({settled_percent(v['order'], v['settle'])})"}
@@ -279,7 +298,7 @@ def format_settings(names: list[str], settings: list[Settings], used: Optional[l
             continue
         v = s.values
         frequency = "DC" if v["frequency"] == 0 else f"{v['frequency']:g} Hz"
-        amplitude = "-" if v["frequency"] == 0 else f"{v['amplitude'] * 1e6:g} uV"
+        amplitude = _amplitude_text(s)
         time_constant = f"{v['time_constant']:g} s"
         settle = f"{v['settle']:g} tc ({settled_percent(v['order'], v['settle'])})"
         others = sorted(n for n in s.changed if n not in ("frequency", "amplitude", "time_constant", "order", "settle"))

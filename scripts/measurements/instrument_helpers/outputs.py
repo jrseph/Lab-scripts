@@ -188,6 +188,20 @@ class MFLIOutputs:
                                f"DC step at the device; ramp the DC to 0 by hand, then switch the sigout off.") from None
         s.on(False)
 
+    def set_amplitude(self, device_volts: float) -> None:
+        """
+        The AC excitation's amplitude, V peak AT THE DEVICE (sent x the wiring's sigout divider), by a step: a lock-in
+        excitation is a small perturbation (a lock-in amplitude axis, docs/design_controls.md, stage 3).
+
+        Never above the amplitude these outputs' limits were worked out for (with an amplitude axis, its largest:
+        config/settings.py's at_largest_amplitude), so |V_DC| + V_pk stays within the sigout range.
+        """
+        largest = self._cfg.sigout.amplitude_device
+        if not 0 < device_volts <= largest * (1 + 1e-9):
+            raise ValueError(f"AC amplitude {device_volts:.6g} V at the device: the limits were worked out for up to "
+                             f"{largest:.6g} V (and it must be above 0). This value has not been sent.")
+        self._sigout.amplitudes[0].value(device_volts * self.wiring.divider("V_ac"))
+
     def require_bias_zero(self) -> None:
         """Raise if any DC is on the bias path (used to keep the gate 'outside' the bias)."""
         if self.kind == "sigout":

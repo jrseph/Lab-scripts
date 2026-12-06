@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from config.settings import settled_percent
+from config.settings import at_largest_amplitude, is_lockin_setting, settled_percent
 from config.user_config import UserConfig
 from core.utils import duration_text
 from reference.MFLI_demod_filter_settling import settling_df
@@ -144,9 +144,11 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
         report.problems.append("No lock-in (MFLI) settings.")
         return report
 
-    # --- The same parameters and limits the engine builds, with no instrument behind them ---
+    # --- The same parameters and limits the engine builds, with no instrument behind them (with an amplitude axis:
+    #     at its largest amplitude, where the AC takes the most room in the sigout) ---
     try:
-        outputs = MFLIOutputs(_NoInstrument(), wiring, config.mfli, voltage_steps, device_limits, offline=True)
+        outputs = MFLIOutputs(_NoInstrument(), wiring, at_largest_amplitude(config.mfli, sweep.lockin_axes()),
+                              voltage_steps, device_limits, offline=True)
     except ValueError as e:
         report.problems.append(str(e))
         return report
@@ -294,12 +296,13 @@ def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: 
                         "the 50 ohm load roughly halves the preamp's output, so the current reads too low. Set "
                         "'sigin_50ohm': False unless that is intended.")
 
-    # The sigout range: how much of it this measurement uses (the DC bias, if the sigout carries it, plus the AC)
+    # The sigout range: how much of it this measurement uses (the DC bias, if the sigout carries it, plus the AC, at
+    # its largest)
     used = 0.0
     if outputs.kind == "sigout":
         used += float(np.max(np.abs(sweep.values_of("V_sd")))) * wiring.divider("V_sd")
     if not dc:
-        used += cfg.sigout.amplitude_output(wiring.divider("V_ac"))
+        used += at_largest_amplitude(cfg, sweep.lockin_axes()).sigout.amplitude_output(wiring.divider("V_ac"))
     smaller = [r for r in SIGOUT_RANGES if r < cfg.sigout.range and used <= 0.9 * r]
     if used > 0 and used < RANGE_USED_AT_LEAST * cfg.sigout.range and smaller:
         warnings.append(f"The sigout reaches at most {used:.3g} V, {100 * used / cfg.sigout.range:.2g} % of its "
@@ -345,6 +348,9 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
 
     def set_control(control: str, value: float) -> None:
         value = float(value)
+        if is_lockin_setting(control):  # a step: no time of its own (the settling waits that follow are counted below)
+            now[control] = value
+            return
         if is_pulse_setting(control):   # a new pulse: uploaded (or set), then the tee settles
             if swept is not None and value != now[control]:
                 now[control] = value
@@ -363,7 +369,7 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
             if now.get(control) != value:
                 t["fridge"] += fridge_wait
         else:                       # the magnet: at the configured rate, then the settle pause
-            assert rate is not None
+            assert control == "field_z" and rate is not None, f"no time worked out for {control}"
             t["magnet ramps"] += abs(value - now["field_z"]) / rate + FIELD_SETTLE_S
         now[control] = value
 
