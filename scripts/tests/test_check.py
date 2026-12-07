@@ -160,6 +160,29 @@ def test_the_panels_check_with_a_typo_and_with_a_setting_it_cant_understand():
     assert code == 0 and not data["ok"] and "Unknown wiring preset 'no_such_preset'" in data["error"], (stderr, data)
 
 
+def test_more_outputs_are_checked_and_an_older_main_py_needs_none():
+    """more_outputs (my_setup/device.py) are part of the check's wiring, and the steps and limits given by name are
+    checked with them: one for a name that isn't in the wiring is refused. A main.py written before them, which
+    neither imports nor passes more_outputs, still checks (run_main and the panel's check use none)."""
+    heater = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}
+    changes = {"more_outputs": heater, "dividers": {**SETTINGS["dividers"], "aux2": 1},
+               "voltage_steps": {**SETTINGS["voltage_steps"], "V_h_increment": 1.0},
+               "device_limits": {**SETTINGS["device_limits"], "V_hg": (-2.0, 2.0)}}
+    checked = check_queue(**{**{name: SETTINGS[name] for name in CHECK_ARGS}, **changes})
+    assert list(checked.wiring.more_outputs) == ["V_h", "V_hg"] and checked.ok
+    code, text, data = check(**changes)
+    assert code == 0 and data["ok"] and "V_h = aux2 (bias) | V_hg = aux3 (gate)" in text, text
+    code, text, data = check(**{**changes, "more_outputs": {"V_hg": heater["V_hg"]}})     # V_h's step, but no V_h
+    assert code == 1 and "voltage_steps['V_h_increment']: there is no V_h in the wiring" in data["error"], data
+    # A main.py from before more_outputs: run_main without it, and the panel's check of a main.py that has none
+    path = os.path.join(tempfile.mkdtemp(), "check.json")
+    older = {name: value for name, value in SETTINGS.items() if name != "more_outputs"}
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert run_main(**older, command_line=["--check", "--json", path]) == 0
+    code, stderr, data = plan_check(a_main_py("", settings_changes="\ndel more_outputs\n"))
+    assert code == 0 and data is not None and data["ok"] and data["error"] is None, (stderr[-2000:], data)
+
+
 def test_an_older_main_py_that_drops_what_was_typed_is_refused():
     """main.py's last line before 2026-12-02 didn't pass command_line: python main.py --check would have run."""
     original = sys.argv

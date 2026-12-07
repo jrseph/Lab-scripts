@@ -83,13 +83,15 @@ def main(argv=None) -> int:
     module = load_main(args.main)            # an error here (a typo in the files): traceback on stderr, exit 1
 
     from engine.check import check_data, check_queue, error_data, write_json    # (the same check as main.py's)
-    names = [name for name in inspect.signature(check_queue).parameters if name != "start"]
-    missing = [name for name in names + ["unattended"] if not hasattr(module, name)]
+    parameters = {name: p for name, p in inspect.signature(check_queue).parameters.items() if name != "start"}
+    needed = [name for name, p in parameters.items() if p.default is inspect.Parameter.empty]
+    missing = [name for name in needed + ["unattended"] if not hasattr(module, name)]
     if missing:
         data = error_data(f"main.py has no {', '.join(missing)} (is it the version of main.py that goes with this "
                           f"code?)")
     else:
-        settings = {name: getattr(module, name) for name in names}
+        # (a setting with a default, e.g. more_outputs, may be missing from an older main.py: its default is used)
+        settings = {name: getattr(module, name) for name in parameters if hasattr(module, name)}
         try:
             data = check_data(check_queue(**settings), unattended=module.unattended,
                               unattended_answers=settings["unattended_answers"])

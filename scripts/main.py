@@ -26,6 +26,7 @@ from my_setup.device import (                           # the device and the set
     database_path, show_debug, keep_logs_days,          #   where the data and logs go
     wafer_name, chip_name, device_name, sample_name, experiment_name,
     wiring, dividers, amp_sensitivity, awg_lines,       #   what is cabled to what
+    more_outputs,                                       #   more outputs, by name (e.g. a heater's)
     magnet_setup, voltage_steps, device_limits,         #   the magnet, ramp steps, safety limits
     read_fridge, temperature_settle,                    #   the fridge
 )
@@ -99,7 +100,7 @@ if __name__ == "__main__":
         database_path=database_path, show_debug=show_debug, keep_logs_days=keep_logs_days,
         experiment_name=experiment_name, sample_name=sample_name, extra_metadata=extra_metadata,
         wiring=wiring, dividers=dividers, amp_sensitivity=amp_sensitivity, awg_lines=awg_lines,
-        magnet_setup=magnet_setup, voltage_steps=voltage_steps, device_limits=device_limits,
+        more_outputs=more_outputs, magnet_setup=magnet_setup, voltage_steps=voltage_steps, device_limits=device_limits,
         read_fridge=read_fridge, temperature_settle=temperature_settle,
         lockin=lockin, lockin_presets=lockin_presets, pulses=pulses,
         unattended=unattended, unattended_answers=unattended_answers, acquire_always=acquire_always,

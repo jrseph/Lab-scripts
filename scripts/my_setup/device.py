@@ -33,7 +33,19 @@ wiring = "standard"                 # sigout = V_sd (DC offset + AC excitation);
 # wiring = "aux_dc_add"             # aux0 cabled into Aux In 1, added onto the sigout by the MFLI; aux1 = V_g
 # wiring = {"V_sd": "sigout", "V_ac": "sigout", "V_g": "aux1"}   # ...or write the roles out yourself
 
-# Divider on each output that carries V_sd or V_ac: V at the output / V at the device (1 = no divider).
+# More outputs, under names you choose (e.g. a heater's bias and gate): each a "bias" or a "gate", on an auxout the
+# wiring above doesn't use. "aux0" to "aux3" are the MFLI's Aux Out 1 to 4 (the code counts from 0). Names start
+# with V_. A bias is in V at the device, like V_sd (give its output's divider below, 1 if none); a gate is in V at
+# its output, like V_g. Adding one, or moving it, is a re-cable: the next run makes its output safe and asks first.
+# (A measurement can't set them yet: that is being built, docs/design_controls.md stage 4.)
+more_outputs = {}
+# more_outputs = {                                  # e.g. a heater transistor next to the device:
+#     "V_h":  {"kind": "bias", "output": "aux2"},   #   Aux Out 3 (aux2): its bias (dividers: "aux2": 1)
+#     "V_hg": {"kind": "gate", "output": "aux3"},   #   Aux Out 4 (aux3): its gate
+# }
+
+# Divider on each output that carries a bias (V_sd, or one in more_outputs) or V_ac: V at the output / V at the
+# device (1 = no divider). A gate takes none: a divider other than 1 on a gate's output is refused.
 # For external summing, give each path's EFFECTIVE ratio through the summing box, MEASURED (e.g. with a DMM),
 # e.g. {"sigout": 1e5, "aux0": 1000}.
 dividers = {"sigout": 1000}
@@ -62,7 +74,8 @@ magnet_setup = {
     "max_field": 8.0,              # T (z): fields beyond this are refused before anything moves
 }
 
-# For large voltage changes, we pause between successive steps.
+# For large voltage changes, we pause between successive steps. By kind; an output in more_outputs may have its own,
+# by name: "<name>_increment" and "<name>_pause" (e.g. "V_h_increment": 1e-3, in V at the device for a bias).
 voltage_steps = {
     "gate_increment": 50e-3,       # V at the gate's auxout
     "gate_pause": 50e-3,           # s
@@ -71,6 +84,7 @@ voltage_steps = {
 }
 
 # Device safety limits: every gate value a measurement will visit (incl. its end value) is checked first.
+# An output in more_outputs may have its own, by name, e.g. "V_hg": (-2.0, 2.0) (a bias's in V at the device).
 device_limits = {
     "V_g": (-6.0, 6.0),            # V at the gate's auxout. SET FOR YOUR DEVICE (e.g. dielectric breaks down ~8 V -> 6 V)
     "T_mc": (0.0, 1.5),            # K: mixing chamber setpoints. Never above 1.5 K, whatever is written here

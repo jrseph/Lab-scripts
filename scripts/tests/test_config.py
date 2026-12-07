@@ -5,6 +5,7 @@ inputs, and how metadata is stored. No instruments needed.
 Run from the scripts folder:      python tests/test_config.py
 """
 
+import json
 import sqlite3
 
 import helpers  # noqa: F401  (sets up the import path)
@@ -13,7 +14,7 @@ from helpers import fixed_config, refused, run_tests, temporary_experiment
 from qcodes.dataset import load_by_id, new_data_set  # noqa: E402
 
 from config.mfli_config import MFLIConfig  # noqa: E402
-from config.wiring import resolve_wiring  # noqa: E402
+from config.wiring import check_output_settings, connector, resolve_wiring  # noqa: E402
 import config.wiring_state as ws  # noqa: E402
 from core.metadata import add_metadata, format_metadata  # noqa: E402
 from core.setup_mfli import apply_input_float  # noqa: E402
@@ -53,6 +54,98 @@ def test_wiring_mistakes_are_refused():
         except ValueError:
             continue
         raise AssertionError(f"accepted: {label}")
+
+
+THERMOMETRY = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}   # the heater
+
+
+def test_connector_names_are_the_panels_one_higher_for_an_auxout():
+    """my_setup names the auxouts aux0..aux3; the MFLI's panel and LabOne number them from 1. What is shown about
+    cabling gives both, as this off-by-one is an easy mistake to make."""
+    assert [connector(o) for o in ("sigout", "aux0", "aux1", "aux2", "aux3")] == \
+        ["Signal Output", "Aux Out 1 (aux0)", "Aux Out 2 (aux1)", "Aux Out 3 (aux2)", "Aux Out 4 (aux3)"]
+
+
+def test_more_outputs_by_name():
+    """A thermometer on "aux_dc_add" and a heater transistor: its bias V_h on aux2 (through a /10 divider) and its gate
+    V_hg on aux3. Each has a kind and a route, in the order written; without more_outputs, nothing changes."""
+    w = resolve_wiring("aux_dc_add", {"sigout": 1000, "aux2": 10}, 1e-7, more_outputs=THERMOMETRY)
+    assert list(w.more_outputs) == ["V_h", "V_hg"] and w.names() == ["V_sd", "V_ac", "V_g", "V_h", "V_hg"]
+    assert [w.kind_of(name) for name in w.names()] == ["bias", None, "gate", "bias", "gate"]
+    assert w.divider("V_h") == 10 and w.divider("V_hg") == 1 and w.route_of("V_hg").label == "aux3"
+    assert w.describe() == ("V_sd = aux0+add (/1000) | V_ac = sigout (/1000) | V_g = aux1 | V_h = aux2 (bias, /10) | "
+                            "V_hg = aux3 (gate) | preamp 1e-07 A/V   [preset: aux_dc_add]"), w.describe()
+    meta = w.metadata()
+    assert json.loads(meta["wiring_json"])["more_outputs"] == THERMOMETRY, meta["wiring_json"]
+    assert (meta["V_h_output"], meta["V_h_divider"], meta["V_hg_output"]) == ("aux2", 10.0, "aux3")
+    assert "V_hg_divider" not in meta, "a gate takes no divider"
+    plain = resolve_wiring("aux_dc_add", {"sigout": 1000}, 1e-7)     # (as in the recordings of the original scripts)
+    assert plain.describe() == "V_sd = aux0+add (/1000) | V_ac = sigout (/1000) | V_g = aux1 | preamp 1e-07 A/V   " \
+                               "[preset: aux_dc_add]" and plain.more_outputs == {}
+    assert plain.metadata()["wiring_json"] == ('{"roles":{"V_sd":"aux0+add","V_ac":"sigout","V_g":"aux1"},'
+                                               '"dividers":{"sigout":1000.0},"preset":"aux_dc_add",'
+                                               '"amp_sensitivity":1e-07}'), plain.metadata()["wiring_json"]
+
+
+def test_more_outputs_mistakes_are_refused():
+    def heater(more, dividers=None, preset="aux_dc_add"):
+        return lambda: resolve_wiring(preset, dividers or {"sigout": 1000, "aux2": 1}, 1e-7, more_outputs=more)
+    bias, gate = {"kind": "bias", "output": "aux2"}, {"kind": "gate", "output": "aux3"}
+    for label, make, says in (
+            ("a name without V_", heater({"heater": bias}), "starts with V_"),
+            ("a name of two words", heater({"V_h 1": bias}), "starts with V_"),
+            ("V_ alone", heater({"V_": bias}), "starts with V_"),
+            ("a role's name", heater({"V_g": gate}), "one of the wiring's roles"),
+            ("V_ac", heater({"V_ac": bias}), "one of the wiring's roles"),
+            ("neither a bias nor a gate", heater({"V_h": {"kind": "heater", "output": "aux2"}}), "'bias' or a 'gate'"),
+            ("the Signal Output", heater({"V_h": {"kind": "bias", "output": "sigout"}}), "must be on an auxout"),
+            ("'+add'", heater({"V_h": {"kind": "bias", "output": "aux2+add"}}), "must be on an auxout"),
+            ("an unknown output", heater({"V_h": {"kind": "bias", "output": "aux4"}}), "unknown output 'aux4'"),
+            ("V_g's auxout", heater({"V_hg": {"kind": "gate", "output": "aux1"}}), "V_hg and V_g can't both use aux1"),
+            ("the added V_sd's auxout", heater({"V_h": {"kind": "bias", "output": "aux0"}}, {"sigout": 1000, "aux0": 1}),
+             "V_h and V_sd can't both use aux0"),
+            ("two names on one auxout", heater({"V_h": bias, "V_hg": {"kind": "gate", "output": "aux2"}}),
+             "can't both use aux2"),
+            ("a bias without its divider", heater({"V_h": bias}, {"sigout": 1000}), "No divider given for 'aux2'"),
+            ("a divider on a named gate's output", heater({"V_hg": gate}, {"sigout": 1000, "aux3": 10}),
+             "carries the gate V_hg"),
+            ("a divider on V_g's output", lambda: resolve_wiring("standard", {"sigout": 1000, "aux0": 10}, 1e-7),
+             "carries the gate V_g"),
+            ("an entry written another way", heater({"V_h": ("bias", "aux2")}), "write it as"),
+            ("a divider in the entry", heater({"V_h": {**bias, "divider": 10}}), "dividers go in `dividers`"),
+            ("more_outputs not a dict", heater([("V_h", "bias", "aux2")]), "more_outputs must be a dict")):
+        try:
+            refused(make, says)
+        except AssertionError as e:
+            raise AssertionError(f"{label}: {e}") from None
+    # A divider of 1 on a gate's output is fine (1 = none); one for an unused output, or for the auxout added onto the
+    # Signal Output, isn't refused (not applied: the Setup box says so)
+    resolve_wiring("standard", {"sigout": 1000, "aux0": 1}, 1e-7)
+    resolve_wiring("standard", {"sigout": 1000, "aux3": 10}, 1e-7)
+    resolve_wiring("aux_dc_add", {"sigout": 1000, "aux0": 10}, 1e-7)
+
+
+def test_steps_and_limits_by_name_are_for_outputs_in_the_wiring():
+    w = resolve_wiring("aux_dc_add", {"sigout": 1000, "aux2": 1}, 1e-7, more_outputs=THERMOMETRY)
+    steps = {"gate_increment": 0.05, "gate_pause": 0.05, "bias_increment": 1e-3, "bias_pause": 0.05}
+    check_output_settings(w, {**steps, "V_h_increment": 1.0, "V_h_pause": 0.0, "V_hg_increment": 0.01},
+                          {"V_g": (-6, 6), "V_hg": (-2, 2), "V_h": (0, 0.05), "T_mc": (0, 1.5)})
+    for label, given, limits, says in (
+            ("a misspelt name's step", {**steps, "V_hh_increment": 1.0}, {}, "there is no V_hh in the wiring"),
+            ("V_sd's own step", {**steps, "V_sd_increment": 1e-3}, {}, "'bias_increment'"),
+            ("V_g's own pause", {**steps, "V_g_pause": 0.1}, {}, "'gate_pause'"),
+            ("a step of 0", {**steps, "V_h_increment": 0}, {}, "must be above 0"),
+            ("a negative pause", {**steps, "V_h_pause": -1}, {}, "must be 0 or more"),
+            ("a step that isn't a number", {**steps, "V_h_increment": "1 mV"}, {}, "must be a number"),
+            ("a misspelt name's limits", steps, {"V_hgg": (-1, 1)}, "there is no V_hgg in the wiring"),
+            ("limits the wrong way round", steps, {"V_hg": (2, -2)}, "low < high"),
+            ("one number as limits", steps, {"V_h": 0.05}, "must be (low, high)")):
+        try:
+            refused(lambda: check_output_settings(w, given, limits), says)
+        except AssertionError as e:
+            raise AssertionError(f"{label}: {e}") from None
+    # Anything else is as before (not checked here): e.g. the fridge's limits, a key without a name
+    check_output_settings(w, {**steps, "something_else": 1}, {"P_mc": (0, 1e-4)})
 
 
 def test_preamp_sensitivity():

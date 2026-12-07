@@ -15,14 +15,16 @@ Rules, as for the measurements:
   - output voltages are always read from the instrument, never assumed;
   - each ramp uses the most cautious step size of what that output WAS and WILL BE
     (unknown: the smallest configured step, as output volts);
-  - the gate stays 'outside' the bias: bias outputs go to 0 before gate outputs.
+  - every gate stays 'outside' every bias: bias outputs go to 0 before gate outputs, by kind (the outputs named in
+    more_outputs too).
+Outputs are shown by their names on the MFLI's panel, with the code's: "Aux Out 3 (aux2)".
 """
 
 import logging
 import math
 
-from config.wiring import Wiring
-from config.wiring_state import load_record, output_roles, same_cabling, save_record
+from config.wiring import STEP_KEYS, Wiring, connector
+from config.wiring_state import load_record, output_kinds, output_roles, same_cabling, save_record
 from core import ask
 from core.safety import UserAbort, ctrl_c_guard
 from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, _aux_is_manual, ramp_DC_offset_mfli,
@@ -67,18 +69,28 @@ def is_safe(name: str, st: dict) -> bool:
 # ---------------------------------------------------------------- step sizes and order
 
 def _role_step(role: str, wiring: Wiring, steps: dict):
-    """(step, pause) in OUTPUT volts for the DC of a role, or None if the role has no DC (V_ac)."""
-    if role == "V_g" and "gate_increment" in steps:
-        return float(steps["gate_increment"]), float(steps.get("gate_pause", 0.05))
-    if role == "V_sd" and "bias_increment" in steps:
-        return float(steps["bias_increment"]) * wiring.divider("V_sd"), float(steps.get("bias_pause", 0.05))
-    return None
+    """(step, pause) in OUTPUT volts for the DC of a role or a named output, or None if it has no DC (V_ac) or no step
+    is given. A named output's own steps (<name>_increment, <name>_pause) if given, else its kind's; a bias's step
+    is in V at the device, so it is multiplied by its divider."""
+    kind = wiring.kind_of(role)
+    if kind is None:
+        return None
+    increment_key, pause_key = STEP_KEYS[kind]
+    own = role in wiring.more_outputs
+    increment = steps.get(f"{role}_increment", steps.get(increment_key)) if own else steps.get(increment_key)
+    if increment is None:
+        return None
+    pause = steps.get(f"{role}_pause", steps.get(pause_key, 0.05)) if own else steps.get(pause_key, 0.05)
+    return float(increment) * (wiring.divider(role) if kind == "bias" else 1.0), float(pause)
 
 
 def cautious_step(steps: dict):
-    """The smallest configured step (taken as output volts) and the longest pause: for outputs of unknown role."""
-    values = [float(steps[k]) for k in ("gate_increment", "bias_increment") if k in steps] or [0.01]
-    pauses = [float(steps[k]) for k in ("gate_pause", "bias_pause") if k in steps] or [0.05]
+    """The smallest configured step (taken as output volts) and the longest pause, the named outputs' own included:
+    for outputs of unknown role."""
+    values = [float(v) for k, v in steps.items() if k in ("gate_increment", "bias_increment")
+              or (k.startswith("V_") and k.endswith("_increment"))] or [0.01]
+    pauses = [float(v) for k, v in steps.items() if k in ("gate_pause", "bias_pause")
+              or (k.startswith("V_") and k.endswith("_pause"))] or [0.05]
     return min(values), max(pauses)
 
 
@@ -98,13 +110,13 @@ def ramp_plan(output: str, old_wiring, old_steps: dict, new_wiring, new_steps: d
 
 
 def order_outputs(outputs, old_wiring) -> list:
-    """Bias outputs first, gate outputs last (the gate stays 'outside' the bias). Unknown: sigout first."""
-    roles = output_roles(old_wiring)
+    """Bias outputs first, gate outputs last (every gate stays 'outside' every bias), by kind, the named outputs'
+    too. Unknown: sigout first."""
+    kinds = output_kinds(old_wiring)
     def key(o):
         if old_wiring is None:
             return (0 if o == "sigout" else 1, o)
-        r = roles[o]
-        return (0 if "V_sd" in r else (2 if "V_g" in r else 1), o)
+        return (0 if "bias" in kinds[o] else (2 if "gate" in kinds[o] else 1), o)
     return sorted(outputs, key=key)
 
 
@@ -139,19 +151,34 @@ def make_outputs_safe(mfli, outputs, plan: dict) -> list[str]:
 # ---------------------------------------------------------------- what to show the user
 
 def _route_text(wiring, role) -> str:
+    """Where a role or a named output comes from, by the connector's name, e.g. "Aux Out 3 (aux2) /10"; "-" if the
+    wiring hasn't got it, "unknown" if the wiring isn't known."""
     if wiring is None:
         return "unknown"
-    route = getattr(wiring, role)
-    if route is None:
+    try:
+        route = wiring.route_of(role)
+    except KeyError:
         return "-"
+    if route.kind == "sigout":
+        where = "Signal Output"
+    elif route.kind == "aux":
+        where = connector(route.label)
+    else:                                               # an auxout added onto the Signal Output
+        where = f"{connector(f'aux{route.aux_index}')} + add"
     div = wiring.divider(role)
-    return route.label + (f" /{div:g}" if div != 1 else "")
+    return where + (f" /{div:g}" if div != 1 else "")
 
 
 def _wiring_table(old, new, old_label: str) -> str:
-    rows = [f"    {'':12s} {old_label:40s} now (my_setup/device.py)"]
-    for role, desc in (("V_sd", "V_sd (DC)"), ("V_ac", "V_ac (AC)"), ("V_g", "V_g")):
-        rows.append(f"    {desc:12s} {_route_text(old, role):40s} {_route_text(new, role)}")
+    described = [("V_sd", "V_sd (DC)"), ("V_ac", "V_ac (AC)"), ("V_g", "V_g")]
+    for wiring in (old, new):
+        for name, named in (wiring.more_outputs.items() if wiring is not None else ()):
+            if name not in [role for role, _ in described]:
+                described.append((name, f"{name} ({named.kind})"))
+    width = max(12, *(len(desc) for _, desc in described))
+    rows = [f"    {'':{width}s} {old_label:40s} now (my_setup/device.py)"]
+    for role, desc in described:
+        rows.append(f"    {desc:{width}s} {_route_text(old, role):40s} {_route_text(new, role)}")
     return "\n".join(rows)
 
 
@@ -176,14 +203,23 @@ def _connect_text(output: str, wiring: Wiring) -> str:
         parts.append("the AC input of the summing box (the excitation)" + (f", through the /{div:g} divider" if div != 1 else ""))
     if "V_g" in roles:
         parts.append("the gate")
+    for name in roles:
+        if name in wiring.more_outputs:
+            if wiring.kind_of(name) == "bias":
+                div = wiring.divider(name)
+                parts.append(f"{name}'s line (a bias" + (f", through the /{div:g} divider" if div != 1 else "") + ")")
+            else:
+                parts.append(f"{name}'s line (a gate)")
     return "; ".join(parts)
 
 
 def _output_signature(output: str, wiring) -> list:
-    """Everything about an output that a re-cable would change: its roles, how they're routed, dividers."""
+    """Everything about an output that a re-cable would change: its roles and named outputs, their kinds, how they're
+    routed, dividers."""
     if wiring is None:
         return None
-    return sorted((role, getattr(wiring, role).label, wiring.divider(role)) for role in output_roles(wiring)[output])
+    return sorted((name, str(wiring.kind_of(name)), wiring.route_of(name).label, wiring.divider(name))
+                  for name in output_roles(wiring)[output])
 
 
 def _bring_to_safe(mfli, must_be_safe, old_wiring, old_steps, new_wiring, new_steps) -> None:
@@ -191,11 +227,12 @@ def _bring_to_safe(mfli, must_be_safe, old_wiring, old_steps, new_wiring, new_st
     while True:
         state = read_outputs(mfli)
         unsafe = [o for o in must_be_safe if not is_safe(o, state[o])]
-        # Gate outside the bias: if a gate output has to move, its bias output must be made safe first
-        old_roles = output_roles(old_wiring)
+        # Every gate outside every bias: if a gate's output has to move, every bias output must be made safe first
+        # (by kind: the named outputs' too)
+        old_kinds = output_kinds(old_wiring)
         added_for_gate = []
-        if any("V_g" in old_roles[o] for o in unsafe):
-            added_for_gate = [o for o in OUTPUTS if "V_sd" in old_roles[o] and not is_safe(o, state[o]) and o not in unsafe]
+        if any("gate" in old_kinds[o] for o in unsafe):
+            added_for_gate = [o for o in OUTPUTS if "bias" in old_kinds[o] and not is_safe(o, state[o]) and o not in unsafe]
             unsafe += added_for_gate
         if not unsafe:
             return
@@ -206,7 +243,8 @@ def _bring_to_safe(mfli, must_be_safe, old_wiring, old_steps, new_wiring, new_st
             step, pause = plan[o]
             n = math.ceil(abs(state[o]["offset"]) / step) if step > 0 else 0
             why = "   (the bias: so the gate is never moved with the bias on)" if o in added_for_gate else ""
-            lines.append(f"    {o:7s} {describe_output(o, state[o]):40s} -> ramp to 0 in steps of {step:g} V (~{n * pause:.1f} s){why}")
+            lines.append(f"    {connector(o):16s} {describe_output(o, state[o]):40s} -> ramp to 0 in steps of {step:g} V "
+                         f"(~{n * pause:.1f} s){why}")
         lines.append("  [r] ramp them to 0 now, in that order\n"
                      "  [m] I'll do it myself (LabOne...), then re-check\n"
                      "  [a] abort")
@@ -224,7 +262,7 @@ def _bring_to_safe(mfli, must_be_safe, old_wiring, old_steps, new_wiring, new_st
 def _ask_rewired(outputs, new_wiring) -> None:
     lines = ["\n  Now connect the cables to match the NEW wiring:"]
     for o in outputs:
-        lines.append(f"    {o:7s} -> {_connect_text(o, new_wiring)}")
+        lines.append(f"    {connector(o):16s} -> {_connect_text(o, new_wiring)}")
     reply = ask.text("wiring_rewired", "Type 'rewired' when the cables match (anything else aborts): ",
                      message="\n".join(lines), safe="")
     if reply.strip().lower() != "rewired":
@@ -255,7 +293,8 @@ def check_wiring(mfli, wiring: Wiring, voltage_steps: dict) -> None:
                  _wiring_table(None, wiring, "before"),
                  "\n  Outputs right now:"]
         for o in OUTPUTS:
-            lines.append(f"    {o:7s} {describe_output(o, state[o]):40s} will be: {'+'.join(new_roles[o]) or 'unused'}")
+            lines.append(f"    {connector(o):16s} {describe_output(o, state[o]):40s} will be: "
+                         f"{'+'.join(new_roles[o]) or 'unused'}")
         lines.append("  [c] the cables already match this wiring - continue (nothing is moved)\n"
                      "  [r] I need to re-cable first: make the outputs safe, then re-cable\n"
                      "  [a] abort")
@@ -272,8 +311,8 @@ def check_wiring(mfli, wiring: Wiring, voltage_steps: dict) -> None:
                  _wiring_table(old, wiring, f"before (confirmed {record.confirmed})"),
                  "\n  Outputs whose role changes, and what they are doing right now:"]
         for o in involved:
-            lines.append(f"    {o:7s} {'+'.join(old_roles[o]) or 'unused':>10s} -> {'+'.join(new_roles[o]) or 'unused':10s} "
-                         f"{describe_output(o, state[o])}")
+            lines.append(f"    {connector(o):16s} {'+'.join(old_roles[o]) or 'unused':>10s} -> "
+                         f"{'+'.join(new_roles[o]) or 'unused':10s} {describe_output(o, state[o])}")
         ask.tell("\n".join(lines))
         _bring_to_safe(mfli, involved, old, old_steps, wiring, voltage_steps)
         _ask_rewired(involved, wiring)

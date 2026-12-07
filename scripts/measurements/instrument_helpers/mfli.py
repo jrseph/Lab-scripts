@@ -7,6 +7,7 @@ from qcodes.validators import Numbers
 
 from config.mfli_config import MFLIConfig
 from config.settings import FILTER, at_values
+from config.wiring import connector
 from core import ask
 from core.safety import UserAbort
 
@@ -284,11 +285,13 @@ def make_aux_bias_parameter(mfli, aux_index: int, increment: float, pause_time: 
                          f"with 'add' (|V_DC| + V_pk <= {SIGOUT_ADD_LIMIT:g} V at the sigout).")
     max_device_bias = max_output_dc / divider
     if ac_peak_output:
-        why = (f"Why: the DC from aux{aux_index} and the AC excitation are added in the same sigout ('add'), so "
+        why = (f"Why: the DC from {connector(f'aux{aux_index}')} and the AC excitation are added in the same sigout "
+               f"('add'), so "
                f"|V_DC| + V_pk <= {SIGOUT_ADD_LIMIT:g} V there; the AC takes {ac_peak_output:.4g} Vpk of it, and the "
                f"divider is {divider:g}. To allow more: a smaller AC amplitude or a smaller divider")
     else:
-        why = (f"Why: aux{aux_index} can output at most ±{AUXOUT_RANGE[1]:g} V and its divider is {divider:g}. "
+        why = (f"Why: {connector(f'aux{aux_index}')} can output at most ±{AUXOUT_RANGE[1]:g} V and its divider is "
+               f"{divider:g}. "
                f"To allow more: a smaller divider")
     return Parameter(
         name=name,
@@ -322,27 +325,27 @@ def take_manual_control(mfli, aux_index: int, max_jump: float = AUX_TO_MANUAL_MA
     (e.g. an auxout showing lock-in noise), the switch is made straight away and logged; a bigger change is
     asked about first ("aux_to_manual": switch anyway, or abort and do it in LabOne).
     """
-    auxout = mfli.auxouts[aux_index]
+    auxout, name = mfli.auxouts[aux_index], connector(f"aux{aux_index}")      # e.g. "Aux Out 3 (aux2)"
     if _aux_is_manual(auxout):
         return
     try:
         present, offset = float(auxout.value()), float(auxout.offset())
         preoffset, scale = float(auxout.preoffset()), float(auxout.scale())
     except Exception as e:
-        raise RuntimeError(f"aux{aux_index} is in demodulator mode and its state could not be read "
+        raise RuntimeError(f"{name} is in demodulator mode and its state could not be read "
                            f"({type(e).__name__}: {e}). Set it to manual in LabOne (Aux tab), then run again.") from None
     # In manual mode the output is first offset + preoffset x scale, then offset once the preoffset is zeroed
     jump = max(abs(offset + preoffset * scale - present), abs(offset - present))
     if jump > max_jump:
         choice = ask.choose(
             "aux_to_manual",
-            f"\n[WARNING] aux{aux_index} is in demodulator mode (LabOne's default), outputting {present:.6g} V. In manual "
+            f"\n[WARNING] {name} is in demodulator mode (LabOne's default), outputting {present:.6g} V. In manual "
             f"mode it will output its offset, {offset:.6g} V: a change of up to {jump:.6g} V on whatever it is "
             f"connected to.\n  [s] switch it to manual now\n  [a] abort (set it in LabOne yourself)",
             options=("s", "a"), prompt="Choose s / a: ", safe="a")
         if choice == "a":
-            raise UserAbort(f"aux{aux_index} left in demodulator mode")
-    logging.info(f"aux{aux_index}: demodulator mode -> manual (output {present:.4g} V -> {offset:.4g} V).")
+            raise UserAbort(f"{name} left in demodulator mode")
+    logging.info(f"{name}: demodulator mode -> manual (output {present:.4g} V -> {offset:.4g} V).")
     auxout.outputselect("manual")
     auxout.preoffset(0.0)
     auxout.scale(1)

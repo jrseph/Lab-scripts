@@ -18,7 +18,7 @@ from typing import Optional
 
 import yaml
 
-from config.wiring import Wiring, resolve_wiring
+from config.wiring import OUTPUT_NAMES, Wiring, resolve_wiring
 
 
 def state_folder() -> str:
@@ -56,7 +56,8 @@ def load_record() -> tuple[Optional[WiringRecord], str]:
             data = yaml.safe_load(f) or {}
         if data.get("computer") != this_computer():
             return None, f"the saved record was made on another computer ({data.get('computer')!r})"
-        wiring = resolve_wiring(data["roles"], data["dividers"])
+        # (a record written before more_outputs existed has none)
+        wiring = resolve_wiring(data["roles"], data["dividers"], more_outputs=data.get("more_outputs"))
         wiring.preset = data.get("preset")
         return WiringRecord(wiring, data.get("voltage_steps") or {}, str(data.get("confirmed", "?")),
                             data["computer"]), ""
@@ -73,6 +74,8 @@ def save_record(wiring: Wiring, voltage_steps: dict, confirmed: Optional[str] = 
         "computer": this_computer(),
         "confirmed": confirmed or datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
         "roles": {r: getattr(wiring, r).label for r in ("V_sd", "V_ac", "V_g") if getattr(wiring, r) is not None},
+        "more_outputs": {name: {"kind": out.kind, "output": out.route.label}       # (in the wiring's order)
+                         for name, out in wiring.more_outputs.items()},
         "dividers": dict(wiring.dividers),
         "preset": wiring.preset,
         "voltage_steps": {k: float(v) for k, v in voltage_steps.items()},
@@ -83,8 +86,9 @@ def save_record(wiring: Wiring, voltage_steps: dict, confirmed: Optional[str] = 
 
 
 def output_roles(wiring: Optional[Wiring]) -> dict[str, list[str]]:
-    """Which roles each MFLI output plays, e.g. {"sigout": ["V_sd", "V_ac"], "aux0": ["V_g"], ...}."""
-    roles = {name: [] for name in ("sigout", "aux0", "aux1", "aux2", "aux3")}
+    """Which roles and named outputs each MFLI output carries, e.g. {"sigout": ["V_sd", "V_ac"], "aux0": ["V_g"],
+    "aux2": ["V_h"], ...}."""
+    roles = {name: [] for name in OUTPUT_NAMES}
     if wiring is None:
         return roles
     for role in ("V_sd", "V_ac", "V_g"):
@@ -92,11 +96,26 @@ def output_roles(wiring: Optional[Wiring]) -> dict[str, list[str]]:
         if route is not None:
             for out in route.driven_outputs:
                 roles[out].append(role)
+    for name, named in wiring.more_outputs.items():
+        for out in named.route.driven_outputs:
+            roles[out].append(name)
     return roles
 
 
+def output_kinds(wiring: Optional[Wiring]) -> dict[str, set]:
+    """What each MFLI output carries, by kind: {"sigout": {"bias"}, "aux0": {"gate"}, "aux2": {"bias"}, ...}. (V_ac,
+    the excitation, has no kind: a Signal Output carrying only the AC has none.)"""
+    kinds = {name: set() for name in OUTPUT_NAMES}
+    if wiring is None:
+        return kinds
+    for out, names in output_roles(wiring).items():
+        kinds[out] = {wiring.kind_of(name) for name in names} - {None}
+    return kinds
+
+
 def same_cabling(a: Optional[Wiring], b: Optional[Wiring]) -> bool:
-    """True if both wirings put the same roles on the same outputs, with the same dividers where it matters."""
+    """True if both wirings put the same roles and named outputs on the same outputs, each of the same kind, with the
+    same dividers where it matters. (The order of more_outputs alone isn't a re-cable.)"""
     if a is None or b is None:
         return False
     if output_roles(a) != output_roles(b):
@@ -106,5 +125,8 @@ def same_cabling(a: Optional[Wiring], b: Optional[Wiring]) -> bool:
         if (ra is None) != (rb is None):
             return False
         if ra is not None and (ra.label != rb.label or a.divider(role) != b.divider(role)):
+            return False
+    for name, named in a.more_outputs.items():          # (the same names on the same outputs: output_roles)
+        if named.kind != b.more_outputs[name].kind or a.divider(name) != b.divider(name):
             return False
     return True

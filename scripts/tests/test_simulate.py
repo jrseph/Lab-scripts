@@ -9,6 +9,7 @@ Checked:
     every run's metadata says simulated; the data is the simulated device's (a resistor: I = V/R, dI/dV = 1/R);
   - fast: the waits are skipped (an hour against time takes seconds), and every module that waits is made fast;
   - every example (examples/*.py, the large axes thinned) runs, simulated, with no question but the usual two;
+  - a wiring with more outputs (a heater's bias and gate in more_outputs) runs, and the metadata says where they are;
   - the real lab is left alone: the real wiring record is never read or written, and afterwards (also after an
     error) every module has its real clock back and the environment is as it was;
   - --real-time only goes with --simulate.
@@ -21,6 +22,7 @@ import glob
 import importlib
 import inspect
 import io
+import json
 import os
 import re
 import tempfile
@@ -251,6 +253,25 @@ def test_the_simulated_fridge_settles_at_its_setpoint():
     fridge.heater_off()
     clock.sleep(600.0)
     assert abs(fridge.fresh("T_mc")[0] - fridge.BASE_K) < 1e-6
+
+
+def test_a_queue_runs_with_more_outputs_in_the_wiring():
+    """The thermometry setup: the thermometer on "aux_dc_add", and a heater's bias and gate in more_outputs. A run that
+    doesn't use them goes as before (the first run on a lab of its own: the usual wiring question), and its metadata
+    says where they are. (A measurement can't set them yet: stage 4, step 2.)"""
+    heater = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}
+    original = lab_mod.FOLDER
+    lab_mod.FOLDER = tempfile.mkdtemp(prefix="test_simulate_heater_")       # (a simulated lab of its own)
+    try:
+        code, asked, text, runs = simulate([IV_DC], wiring="aux_dc_add", more_outputs=heater,
+                                           dividers={"sigout": 1000, "aux2": 1})
+    finally:
+        lab_mod.FOLDER = original
+    assert code == 0 and len(runs) == 1 and set(asked) <= set(USUAL), (asked, text[-2000:])
+    assert "V_h = aux2 (bias) | V_hg = aux3 (gate)" in text, "the wiring, on the confirmation screen"
+    meta = load_by_id(runs[0]).metadata
+    assert meta["V_h_output"] == "aux2" and meta["V_hg_output"] == "aux3" and float(meta["V_h_divider"]) == 1.0, meta
+    assert "V_hg_divider" not in meta and json.loads(meta["wiring_json"])["more_outputs"] == heater, meta
 
 
 def test_real_time_only_goes_with_simulate():

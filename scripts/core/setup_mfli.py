@@ -1,5 +1,6 @@
 import logging
 from config.user_config import UserConfig
+from config.wiring import connector
 from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, take_manual_control
 
 
@@ -55,7 +56,8 @@ def apply_input_float(mfli, want_float: bool, bias_aux_index: int | None = None)
                            f"of {sigout.offset():.6g} V at the sigout. Ramp the bias to 0 first, or set "
                            f"\"float_inputs\" in my_setup/lockin.py to match the instrument's current state.")
     if bias_aux_index is not None and abs(mfli.auxouts[bias_aux_index].offset()) > BIAS_ZERO_TOL:
-        raise RuntimeError(f"Not changing the signal inputs to {wanted} while the DC bias output aux{bias_aux_index} "
+        raise RuntimeError(f"Not changing the signal inputs to {wanted} while the DC bias output "
+                           f"{connector(f'aux{bias_aux_index}')} "
                            f"is at {mfli.auxouts[bias_aux_index].offset():.6g} V. Ramp the bias to 0 first (e.g. "
                            f"make_safe.py), or set \"float_inputs\" in my_setup/lockin.py to match the instrument's "
                            f"current state.")
@@ -123,12 +125,14 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     osc.freq(config.mfli.oscillator.frequency)
 
 
-    # -------- Auxout settings: every auxout with a role must be in manual mode --------
-    # LabOne starts them on demodulator signals; take_manual_control only switches one automatically if
-    # nothing can jump, otherwise it stops and asks for it to be done in LabOne.
-    role_auxes = sorted({r.aux_index for r in (wiring.V_sd, wiring.V_g) if r is not None and r.kind != "sigout"})
-    for i in role_auxes:
-        logging.debug(f"Applying auxiliary output settings (aux{i}: manual mode)")
+    # -------- Auxout settings: every auxout in the wiring must be in manual mode --------
+    # (V_sd's and V_g's, and every named output's in more_outputs.) LabOne starts them on demodulator signals;
+    # take_manual_control only switches one automatically if nothing can jump, otherwise it stops and asks for it
+    # to be done in LabOne. An auxout the wiring doesn't use is left as it is.
+    routes = [wiring.V_sd, wiring.V_g] + [named.route for named in wiring.more_outputs.values()]
+    wired_auxes = sorted({r.aux_index for r in routes if r is not None and r.kind != "sigout"})
+    for i in wired_auxes:
+        logging.debug(f"Applying auxiliary output settings ({connector(f'aux{i}')}: manual mode)")
         take_manual_control(mfli, i)
 
     # -------- 'add': Aux In 1 added onto the sigout, only for the "aux_dc_add" wiring --------

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from config.settings import magnet_settings, panel_group, resolve_settings
 from config.user_config import UserConfig
-from config.wiring import resolve_wiring
+from config.wiring import check_output_settings, resolve_wiring
 from config.wiring_state import load_record, same_cabling
 from core import ask
 from engine.acquire import Demod, Temperature
@@ -54,11 +54,13 @@ class Checked:
 
 def check_queue(*, queue, acquire_always, wiring, dividers, amp_sensitivity, lockin, lockin_presets, magnet_setup,
                 unattended_answers, voltage_steps, device_limits, pulses, awg_lines, temperature_settle,
-                start=None) -> Checked:
+                more_outputs=None, start=None) -> Checked:
     """Everything written in main.py and my_setup/, checked; nothing is connected. ValueError for a setting that can't
-    be understood (e.g. an unknown preset). start: where the gate and field are, e.g. {"V_g": 0.3} (default 0)."""
+    be understood (e.g. an unknown preset). more_outputs: the outputs by name in my_setup/device.py (None: none, as
+    from a main.py older than them). start: where the gate and field are, e.g. {"V_g": 0.3} (default 0)."""
     queue = acquire_in_every(queue, acquire_always)
-    active_wiring = resolve_wiring(wiring, dividers, amp_sensitivity)
+    active_wiring = resolve_wiring(wiring, dividers, amp_sensitivity, more_outputs)
+    check_output_settings(active_wiring, voltage_steps, device_limits)     # (the steps and limits given by name)
     settings = resolve_settings([sweep.lockin for sweep in queue], lockin=lockin, lockin_presets=lockin_presets,
                                 swept=[sweep.lockin_axes() for sweep in queue])   # (each starts at its axes' first values)
     magnet = magnet_settings(magnet_setup)

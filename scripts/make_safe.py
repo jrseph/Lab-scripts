@@ -4,9 +4,9 @@ make_safe.py - make the MFLI and AWG outputs safe before touching any cables.
 Ramps the DC on every MFLI output to 0 V and switches the sigout and its AC excitation off, and switches
 every AWG output off (then stops the AWG). It shows the live state first and asks before moving anything.
 
-The order is the measurements' own: bias outputs first, then the AWG outputs, then the gate outputs. If
-the outputs' roles aren't known (no wiring record on this PC), the AWG goes last, so it is never switched
-while a bias might still be on.
+The order is the measurements' own: bias outputs first, then the AWG outputs, then the gate outputs (by kind:
+the named outputs in my_setup/device.py's more_outputs too). If the outputs' roles aren't known (no wiring record
+on this PC), the AWG goes last, so it is never switched while a bias might still be on.
 
 Step sizes come from the wiring last confirmed on this PC (see config/wiring_state.py); if there is
 no record, small cautious steps are used. The AWG is checked if config/station_config.yaml has one; if it
@@ -22,7 +22,8 @@ import logging
 import sys
 import traceback
 
-from config.wiring_state import load_record, output_roles
+from config.wiring import connector
+from config.wiring_state import load_record, output_kinds, output_roles
 from core import ask, run_lock
 from core.safety import ctrl_c_guard
 from core.setup_station import initialise_station
@@ -38,7 +39,8 @@ def show(state, record):
     roles = output_roles(record.wiring if record else None)
     for o in OUTPUTS:
         role = "+".join(roles[o]) or ("unused" if record else "role unknown")
-        print(f"    {o:7s} {describe_output(o, state[o]):40s} ({role}){'' if is_safe(o, state[o]) else '   <- live'}")
+        print(f"    {connector(o):16s} {describe_output(o, state[o]):40s} ({role})"
+              f"{'' if is_safe(o, state[o]) else '   <- live'}")
 
 
 def connect_awg(station):
@@ -60,17 +62,18 @@ def show_awg(awg, on):
     if awg is None:
         return
     if on:
-        print(f"    AWG     output ON on channel {', '.join(map(str, on))}   <- live")
+        print(f"    {'AWG':16s} output ON on channel {', '.join(map(str, on))}   <- live")
     else:
-        print("    AWG     every output off")
+        print(f"    {'AWG':16s} every output off")
 
 
 def split_at_gates(ordered, record):
-    """(the outputs before the AWG, the gate outputs after it). Unknown roles: all before (the AWG goes last)."""
+    """(the outputs before the AWG, the gate outputs after it), by kind: every output that carries a gate and no
+    bias, the named outputs' too. Unknown roles: all before (the AWG goes last)."""
     if record is None:
         return list(ordered), []
-    roles = output_roles(record.wiring)
-    gates = [o for o in ordered if "V_g" in roles[o] and "V_sd" not in roles[o]]
+    kinds = output_kinds(record.wiring)
+    gates = [o for o in ordered if "gate" in kinds[o] and "bias" not in kinds[o]]
     return [o for o in ordered if o not in gates], gates
 
 
@@ -104,11 +107,12 @@ def main():
     before, gates = split_at_gates(live, record)
     print("\n  Plan, in this order:")
     for o in before:
-        print(f"    {o:7s} -> 0 V in steps of {plan[o][0]:g} V" + (", then AC and output OFF" if o == "sigout" else ""))
+        print(f"    {connector(o):16s} -> 0 V in steps of {plan[o][0]:g} V"
+              + (", then AC and output OFF" if o == "sigout" else ""))
     if awg_on:
-        print(f"    AWG     -> output OFF on channel {', '.join(map(str, awg_on))}, then the AWG stopped")
+        print(f"    {'AWG':16s} -> output OFF on channel {', '.join(map(str, awg_on))}, then the AWG stopped")
     for o in gates:
-        print(f"    {o:7s} -> 0 V in steps of {plan[o][0]:g} V")
+        print(f"    {connector(o):16s} -> 0 V in steps of {plan[o][0]:g} V")
     if ask.choose("make_safe_confirm", "", options=("y", "n"), prompt="Make these outputs safe now? (y/n): ",
                   safe="n") != "y":
         logging.info("Nothing was changed.")
@@ -128,7 +132,7 @@ def main():
     try:
         show_awg(awg, outputs_on(awg) if awg is not None else [])
     except Exception as e:
-        print(f"    AWG     could not be read ({type(e).__name__})")
+        print(f"    {'AWG':16s} could not be read ({type(e).__name__})")
     for p in problems:
         logging.warning(f"Could not make safe: {p}")
     if not problems:

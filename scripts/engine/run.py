@@ -43,9 +43,10 @@ from engine.queue import run_queue
 def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, sample_name, extra_metadata,
              wiring, dividers, amp_sensitivity, awg_lines, magnet_setup, voltage_steps, device_limits,
              read_fridge, temperature_settle, lockin, lockin_presets, pulses,
-             unattended, unattended_answers, acquire_always, queue, command_line=None):
+             unattended, unattended_answers, acquire_always, queue, more_outputs=None, command_line=None):
     """Check, connect, confirm and run `queue`, with the settings from main.py and my_setup/. Returns main.py's exit
-    code. command_line: what was typed after  python main.py  (e.g. ["--simulate"]; None: nothing)."""
+    code. more_outputs: the outputs by name in my_setup/device.py (None: none, as from a main.py older than them).
+    command_line: what was typed after  python main.py  (e.g. ["--simulate"]; None: nothing)."""
     settings = dict(locals())                       # every setting above, by name
     typed = sys.argv[1:] if os.path.basename(sys.argv[0] or "") == "main.py" else []
     if command_line is None and typed:
@@ -104,7 +105,7 @@ def parse_command_line(command_line) -> argparse.Namespace:
 
 def _check_only(json_path, *, queue, acquire_always, wiring, dividers, amp_sensitivity, lockin, lockin_presets,
                 magnet_setup, unattended, unattended_answers, voltage_steps, device_limits, pulses, awg_lines,
-                temperature_settle, **unused) -> int:
+                temperature_settle, more_outputs, **unused) -> int:
     """python main.py --check: print the check (engine/check.py); with json_path, also write it as data. Exit code 0
     if nothing stops the queue, 1 otherwise."""
     try:
@@ -112,7 +113,7 @@ def _check_only(json_path, *, queue, acquire_always, wiring, dividers, amp_sensi
                               amp_sensitivity=amp_sensitivity, lockin=lockin, lockin_presets=lockin_presets,
                               magnet_setup=magnet_setup, unattended_answers=unattended_answers,
                               voltage_steps=voltage_steps, device_limits=device_limits, pulses=pulses,
-                              awg_lines=awg_lines, temperature_settle=temperature_settle)
+                              awg_lines=awg_lines, temperature_settle=temperature_settle, more_outputs=more_outputs)
     except ValueError as e:
         print(f"\n{e}")
         write_json(json_path, error_data(str(e)))
@@ -127,7 +128,7 @@ def _check_only(json_path, *, queue, acquire_always, wiring, dividers, amp_sensi
 def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_days, experiment_name, sample_name,
          extra_metadata, wiring, dividers, amp_sensitivity, awg_lines, magnet_setup, voltage_steps, device_limits,
          read_fridge, temperature_settle, lockin, lockin_presets, pulses,
-         unattended, unattended_answers, acquire_always, queue):
+         unattended, unattended_answers, acquire_always, queue, more_outputs=None):
     """run_main's work. lab: a simulated/lab.py SimulatedLab (a simulated run), or None (the real instruments).
     lock: the core/run_lock.py lock this run holds. from_panel: started by the panel's Start button (logged)."""
     # (status.outcome: how the run ended, for the panel: each return below says it)
@@ -160,7 +161,7 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
                               amp_sensitivity=amp_sensitivity, lockin=lockin, lockin_presets=lockin_presets,
                               magnet_setup=magnet_setup, unattended_answers=unattended_answers,
                               voltage_steps=voltage_steps, device_limits=device_limits, pulses=pulses,
-                              awg_lines=awg_lines, temperature_settle=temperature_settle)
+                              awg_lines=awg_lines, temperature_settle=temperature_settle, more_outputs=more_outputs)
     except ValueError as e:
         logging.error(str(e))
         status.outcome(f"the settings can't be used ({e}): nothing was run")

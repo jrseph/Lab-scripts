@@ -1,10 +1,10 @@
 # Design: controls declared in one place
 
 **Agreed 2026-12-04** (the decisions are at the end); stages 1 and 2 done 2026-12-04 (stage 2's short lab check
-still to do); stage 3 done 2026-12-07; stage 4 agreed 2026-12-07 (its plan is below). It builds on
-[design.md](design.md): block 1, "Control: anything that can be set" (a QCoDeS parameter plus the facts the engine
-needs to move it safely, and the safety classes), and build step 8 (named roles for more outputs; virtual gates).
-Nothing here changes how queues are written today.
+still to do); stage 3 done 2026-12-07; stage 4 agreed 2026-12-07 (its plan is below; step 1a done 2026-12-07).
+It builds on [design.md](design.md): block 1, "Control: anything that can be set" (a QCoDeS parameter plus the
+facts the engine needs to move it safely, and the safety classes), and build step 8 (named roles for more outputs;
+virtual gates). Nothing here changes how queues are written today.
 
 ## Why
 
@@ -515,6 +515,14 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
      - Every auxout in the wiring is put in manual mode.
      - Nothing moves a named output in a measurement yet: a `Sweep` that uses one is still refused, as an unknown
        control.
+     - **Done 2026-12-07:**
+       - The code: `config/wiring.py` (`more_outputs`, `connector`, `check_output_settings`),
+         `config/wiring_state.py` (`output_kinds`), `rewiring.py`, `make_safe.py` and `core/setup_mfli.py`.
+       - An older `main.py`: the panel's check (`gui/plan_check.py`) also reads one without `more_outputs` as
+         having none. The new `main.py` needs `more_outputs = {}` in `device.py`.
+       - The messages about an output name it as the MFLI's panel does, with the code's name: "Aux Out 3 (aux2)".
+       - Tests: `test_config.py`, `test_rewiring.py`, `test_check.py`, and a simulated run with the heater in the
+         wiring (`test_simulate.py`).
    - **1b, what is shown:** the Setup box's connector rows, in the panel and the console (`CHECK_VERSION` 5).
 2. **The names in measurements:** declarations made from the wiring, accepted by the queue's check; the
    pre-flight's checks (limits, ranges) and estimate; the metadata; the check's and the panel's text. A
