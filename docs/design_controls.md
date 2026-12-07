@@ -1,9 +1,10 @@
 # Design: controls declared in one place
 
 **Agreed 2026-12-04** (the decisions are at the end); stages 1 and 2 done 2026-12-04 (stage 2's short lab check
-still to do); stage 3 agreed 2026-12-05 (its plan is below). It builds on [design.md](design.md): block 1, "Control: anything that can be
-set" (a QCoDeS parameter plus the facts the engine needs to move it safely, and the safety classes), and build
-step 8 (named roles for more outputs; virtual gates). Nothing here changes how queues are written today.
+still to do); stage 3 done 2026-12-07; stage 4 agreed 2026-12-07 (its plan is below). It builds on
+[design.md](design.md): block 1, "Control: anything that can be set" (a QCoDeS parameter plus the facts the engine
+needs to move it safely, and the safety classes), and build step 8 (named roles for more outputs; virtual gates).
+Nothing here changes how queues are written today.
 
 ## Why
 
@@ -67,7 +68,8 @@ gates move before any bias is switched on, and park only once every bias is at 0
 moments outputs are switched on and off: DURING a measurement any gate steps or sweeps with the biases on, as every
 gate trace and map does today (so tuning a side gate is unaffected). Still open, for when the sensor comes: whether
 a bias (e.g. the sensor's) should ever stay on BETWEEN measurements; today every measurement ends with its bias at 0
-and off.
+and off. (2026-12-07: it may, when `end` says so (decision 10). At the end it still goes to 0 before the gates
+park, then back up to its end value (decision 13).)
 
 ## Where the declarations live
 
@@ -116,10 +118,12 @@ and off.
    bias and gate, the field, the fridge), each given its moves by name in `run_sweep`; making them from the
    wiring's outputs is stage 4, with `make_safe.py`.
 3. **Lock-in settings as swept controls** (decision 3): `lockin.amplitude`, `lockin.frequency`... in the free
-   class, each value checked first, the settling wait after each change. **Agreed 2026-12-05; plan below.**
-4. **More outputs, by name:** e.g. a sensor's bias and side gate from the wiring. The checks (two biases, the
-   limits of each output), `make_safe.py` (from the classes: biases first, then the pulse, then the gates), new
-   tests with two gates and two biases on the simulated MFLI.
+   class, each value checked first, the settling wait after each change. **Agreed 2026-12-05; done 2026-12-07
+   (plan and notes below).**
+4. **More outputs, by name:** first the thermometry heater's bias and gate, later e.g. a sensor's bias and side
+   gate, all from the wiring. The checks (two biases, the limits of each output), `make_safe.py` (from the
+   classes: biases first, then the pulse, then the gates), new tests with two gates and two biases on the
+   simulated MFLI. **Agreed 2026-12-07; plan below.**
 5. **Later, each on its own:** a Keithley as a bias or a gate; virtual gates (a control that moves several others,
    design.md).
 
@@ -278,6 +282,252 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
    recording (nothing else in it changed). The tests that check the examples and main.py's queue now give the
    settings check the measurements' lock-in axes, as the queue's own check does.
 
+## Stage 4: more outputs, by name (agreed 2026-12-07)
+
+What was asked for (2026-12-07): voltages named freely (`V_sd`, `V_g`, `V_a`, `V_b`...), each told which output it
+comes from, with its own ramp steps, and handled by its kind. The first use is a thermometry experiment:
+- **The thermometer** is on the wiring "aux_dc_add": Aux Out 1 is its bias, added onto the Signal Output; Aux Out 2
+  is its gate.
+- **The heater** is a nearby, already characterised transistor on Aux Out 3 (its bias) and Aux Out 4 (its gate).
+  Its current goes to ground and isn't measured.
+- **Events on a time axis** switch the heater on and off while the thermometer is read.
+
+Agreed 2026-12-07: decisions 9 to 18, at the end.
+
+What you would write in my_setup/device.py:
+
+```python
+wiring = "aux_dc_add"              # V_sd: Aux Out 1 (aux0), added onto the Signal Output; V_g: Aux Out 2 (aux1)
+more_outputs = {                   # more outputs, under names you choose: each a bias or a gate, on a free auxout
+    "V_h":  {"kind": "bias", "output": "aux2"},     # Aux Out 3: the heater transistor's bias
+    "V_hg": {"kind": "gate", "output": "aux3"},     # Aux Out 4: its gate
+}
+dividers = {"sigout": 1000, "aux2": 1}             # a bias's output needs its divider, as V_sd's does (1 = none)
+voltage_steps = {"gate_increment": 50e-3, "gate_pause": 50e-3, "bias_increment": 1e-3, "bias_pause": 50e-3,
+                 "V_h_increment": 1.0, "V_h_pause": 0.0}   # by name (optional): the heater on and off in one step
+device_limits = {"V_g": (-6.0, 6.0), "V_hg": (-2.0, 2.0), "V_h": (0.0, 50e-3), ...}
+```
+
+and in the queue (time as the only axis, like the Joule heating in `examples/against_time.py`):
+
+```python
+Sweep(name="heater_response",
+      axes=[Axis(control="time", every=0.2, duration=300)],
+      hold={"V_sd": 0.5e-3, "V_g": 1.2, "V_h": 0.0, "V_hg": 0.8},
+      events=[At(30.0, set={"V_h": 20e-3}), At(150.0, set={"V_h": 0.0})],
+      end={"V_g": 1.2, "V_hg": 0.0},
+      lockin="dIdV")
+```
+
+**The wiring:**
+
+- **`more_outputs`:** each name, its kind (`"bias"` or `"gate"`, as `V_sd` and `V_g` are) and its output.
+  - The output must be a free auxout: one of `"aux0"` to `"aux3"` that `V_sd`, `V_g` and the other names don't use.
+    These are DC only.
+  - The Signal Output carries `V_sd`'s AC, and Aux In 1's "add" belongs to `V_sd`, so neither can be given to a name.
+- **Names:** they start with `V_`, so a name can't clash with the data's other columns, and a typo in
+  any other control is still refused when the `Sweep` is written (below). `V_sd`, `V_ac` and `V_g` can't be used:
+  they are the wiring's roles.
+- **Units, by kind:**
+  - **A bias** is in volts AT THE DEVICE, like `V_sd`. Its output's divider must be given, as `V_sd`'s must (1 if
+    there is none). Its steps and limits are at the device too, since a heater's power depends on the voltage at
+    the device.
+  - **A gate** is in volts AT ITS OUTPUT, like `V_g`, and so are its steps and limits.
+  - **A divider other than 1 on a gate's output is refused:** a gate takes no divider, so it wouldn't be applied.
+    Today one given for `V_g`'s output is shown in the wiring's description but never applied, which can only
+    mislead.
+  - A divider given for an output where it isn't applied otherwise is shown in that output's Setup row as not
+    applied, and isn't refused (to be decided). That is an unused output, or the auxout whose DC is added onto the
+    Signal Output (`V_sd`'s divider is then the Signal Output's).
+- **Steps:** by kind, as now (`gate_increment`, `bias_increment`...), or for an output in `more_outputs` with
+  `<name>_increment` and `<name>_pause`. These are flat keys because the wiring record saves every `voltage_steps`
+  value as a number. With a large increment, every change of that output is one step, e.g. a heater switched
+  sharply on and off.
+  - A key naming an output that isn't in the wiring is refused (e.g. a misspelt name).
+  - `V_sd`'s and `V_g`'s steps stay the kind's keys for now: `V_sd_increment` and `V_g_increment` are refused
+    rather than ignored.
+- **Limits:** in `device_limits`, by name. A bias may have them too (today only `V_g`, the field and the fridge
+  have them). Before anything moves, every value a measurement will visit, its end value included, is checked
+  against them, as for `V_g`. It is also checked against the output's range: ±10 V at the output, which for a bias
+  is ±10 V / divider at the device. A `V_` name that isn't in the wiring is refused.
+- **The wiring record and the re-cabling check cover every output in the wiring.** Today they only know the three
+  roles:
+  - `config/wiring_state.py`'s `output_roles`, `same_cabling` and `save_record`, and `rewiring.py`'s
+    `_output_signature`, only look at `V_sd`, `V_ac` and `V_g`.
+  - So a named output wouldn't be noticed: moving the heater from aux2 to aux3 wouldn't count as a re-cable, and
+    `make_safe.py` would call its output "unused".
+  - Once they are covered, adding `V_h` on aux2 IS a re-cable of aux2. Before anything else moves, the first run
+    after it makes Aux Out 3 safe (manual, 0 V) and asks you to confirm the cable. That is how the heater gets
+    cabled safely.
+  - A record written before stage 4 still reads, as having no named outputs.
+- **Every auxout in the wiring is in manual mode** whenever the MFLI is set up for a measurement, whether that
+  measurement uses it or not. LabOne starts an auxout on a demodulator's signal, which would reach
+  the heater even if no measurement mentions it. Today only `V_sd`'s and `V_g`'s auxouts are switched
+  (`core/setup_mfli.py`'s `apply_lockin_config`). `take_manual_control` asks first if switching would make the
+  output jump.
+
+**In a measurement:**
+
+- **A name is used like `V_sd` or `V_g`:** swept, held or changed by events, by its kind's rules. A gate needs
+  `end`; for a bias's end, see "Bias end values" below. `V_sd` and `V_g` are still needed whenever the MFLI is used,
+  as now. A named output is needed only when the measurement uses it.
+- **An output the measurement doesn't mention is never moved:** it stays where it is, in manual mode. Its value
+  is read at the start and saved in the metadata (e.g. `V_h_at_start`), so a dataset
+  records a heater that was left on.
+- **The order is as now, by kind.**
+  - At the start: the field and the fridge, then every gate to its first value, then the pulse, then every bias on
+    at 0 V and up.
+  - At the end: every bias to 0 and off, the pulse off, then every gate to its end value.
+  - Within a kind, the wiring's order: `V_sd`, `V_g`, then `more_outputs` as written.
+  - During the measurement every output steps freely, as `V_g` does today.
+  - "Every bias" means every bias the measurement uses: its gates wait for those to be at 0. A bias it doesn't
+    mention is never moved, so if one was left on, its gates move with that bias on. The queue's check warns about
+    this (it knows where earlier measurements leave their biases), and so does the run, from the value it reads at
+    the start.
+- **Events:**
+  - An event may change any bias or gate in the wiring. The changes in one event are made in the order written,
+    each in that output's own steps (one step if its increment is at least the change).
+  - Each output an event changes gets a column with its value at every point, as `V_sd` and `V_g` do now.
+  - The estimate counts each change's steps.
+- **The names are checked by the queue's check.**
+  - A `Sweep` is checked when it is written, without the wiring. It still refuses every name it doesn't know,
+    except one starting with `V_`, which it takes as a name from the wiring.
+  - The queue's check (`check_queue`: the panel's Plan tab, and before a run starts) then checks that name against
+    the wiring, before anything moves, e.g. "V_gg isn't in the wiring (V_sd, V_g, V_h, V_hg)".
+  - `run_sweep` also checks the names itself before anything moves, as it does the lock-in axes' values.
+  - The code that looks controls up in the fixed `CONTROLS` today will use the declarations made from the wiring:
+    the events' check, the event columns, the end checks, the pre-flight's estimate, the metadata, and the text of
+    the check and the panel.
+- **The gate's start check** (a gate already outside its limits is ramped back only with the bias at 0) checks
+  every bias the measurement uses. Today it checks only `V_sd`'s.
+- **The metadata:** for each output in the wiring: its connector, kind, divider, steps and limits. For an output
+  the measurement uses, also what `V_g` gets now (the held value or the axis's range, and the end value).
+  `wiring_json` includes `more_outputs`.
+- **After a stop, an error or a lost connection:** as now, for every output used: every bias to 0 and off, then
+  every gate to its end value. This includes the queue's cleanup after a lost connection (`engine/queue.py`).
+- **`make_safe.py`:** every output in the wiring, by its kind: the biases first, then the AWG, then the gates, each
+  in its own steps (from the wiring record).
+
+**Bias end values (the user's rule, 2026-12-07):**
+
+- `end={"V_sd": 1e-3}` is allowed: the bias is left there, on. Without it, as now: 0 V and off.
+- **Switched off only at 0:**
+  - The Signal Output, the only output with a switch, is switched off when its bias ends at 0.
+  - With a non-zero end it stays on, in all three wirings. With "standard" and "aux_dc_add" the Signal Output
+    carries `V_sd`'s DC. With "aux_dc_external" it is part of the summing network, so switching it off would change
+    the DC at the device.
+  - The AC is switched off in every case. Note that `apply_lockin_config` switches every AC
+    excitation off before each measurement that uses the MFLI. So neither way below keeps the excitation on between
+    measurements (e.g. to avoid a thermal transient on a thermometer); that would be a change of its own.
+  - An auxout has no switch: it is ramped to its end value (0 by default).
+- **After a stop, every bias goes to 0 and off, whatever `end` says.** The end value is only for a
+  measurement that completes, as for the field and the fridge (which, after a stop, are held where they are).
+- **It collides with three of today's rules:**
+  - (a) **The cleanup:** every gate is parked only once every bias is at 0. `engine/safe_order.py`'s `end_steps`
+    guards each gate's move with each bias's `at_zero`, so with a bias left on, the gate's park would raise in the
+    middle of the cleanup.
+  - (b) **The next measurement's start:** its gates move before its biases are switched on, so with a bias left on,
+    a gate moves with that bias on. (Today, an output found on is carried on from where it is, with a warning.)
+  - (c) **The next measurement's lock-in settings** are applied by `apply_lockin_config` before it starts. If
+    `V_sd` was left on, they are applied to a live Signal Output, and a change of its range, 50 ohm or differential
+    output can put a glitch on the bias (see "Not in stage 3").
+- **Two ways to resolve it. (i) was chosen (2026-12-07, decision 13): there is little need for a bias to stay on
+  without a break.**
+  - (i) **Keep the order:**
+    - At the end: every bias to 0, every gate to its end value, THEN each bias with a non-zero end back up to it.
+    - The next measurement that uses that bias brings it to 0 first, before its gates move.
+    - So a bias "left on" stays on until the next measurement that uses it: through the end of the queue, or
+      through a field or fridge measurement. Decision 1 is unchanged for the biases a measurement uses; a bias it
+      doesn't mention may still be on (see "The order" above).
+  - (ii) **Carry on live** (not chosen):
+    - The gates park with that bias on: each gate waits for each bias to be where it is left, not at 0.
+    - The next measurement's gates move with that bias on.
+    - The check warns when a measurement starts with a bias left on, and when the next measurement's lock-in
+      settings change the Signal Output while it is live.
+    - Decision 1 becomes "every gate is outside every bias, except a bias left on by `end`".
+
+**The panel's Setup box: the connectors (the user's request, 2026-12-07).** The Setup box (the Plan tab, and the
+console's check) lists every connector, used or not, one row each, by its official name. Each row says whether
+it is an output or an input, what it carries, and its divider, steps and limits, each with where it applies (at
+the device or at the output). For the wiring above:
+
+```
+MFLI Signal Output     output: V_sd's AC excitation, with V_sd's DC added from Aux In 1 · divider 1000
+MFLI Aux Out 1 (aux0)  output: V_sd's DC, into Aux In 1 · steps 1 mV / 50 ms at the device
+MFLI Aux Out 2 (aux1)  output: V_g · steps 50 mV / 50 ms, limits -6 to 6 V, at the output
+MFLI Aux Out 3 (aux2)  output: V_h (bias) · divider 1 · one step · limits 0 to 50 mV at the device
+MFLI Aux Out 4 (aux3)  output: V_hg (gate) · steps 50 mV / 50 ms, limits -2 to 2 V, at the output
+MFLI Signal Input      input: the current, through the preamp at 1e-07 A/V (read by measurements 1 and 3)
+MFLI Current Input     input: not read by this queue
+MFLI Aux In 1          input: V_sd's DC from Aux Out 1, added onto the Signal Output
+MFLI Aux In 2          input: unused
+AWG channel 1          output: pulses onto V_g · bias tee 1.1 ms · 13 dB   (only when a measurement plays a pulse)
+On this PC             the wiring as confirmed on ...
+```
+
+What is worth a second look is in bold, as now (e.g. the preamp's gain when the Signal Input is read). The rows fit
+the Setup box as it is (a label and a text per row), so the panel's window doesn't change. What does change:
+- `engine/check.py`'s `_setup`, and `CHECK_VERSION`;
+- the console's confirmation screen (`engine/confirmation.py`), which prints `wiring.describe()` today, for both
+  `main.py --check` and a run;
+- the tests that read the Setup box's labels (`tests/test_panel.py`).
+
+**Not in stage 4:**
+
+- A named output on the Signal Output, on a second MFLI or on a Keithley (stage 5).
+- AC on a named output: that needs a second oscillator, which the MF-MD option provides, so it can come later.
+- Pulses onto another gate: the AWG lines still name `V_g`.
+- Reading an output at every point. It is read only at the start, for the metadata.
+- More readouts: a second demodulator, the Signal Input and Current Input at once, Aux In 2. The MF-MD option is
+  installed; these are acquisitions, and come with the charge sensor.
+- Virtual gates (stage 5).
+
+**Tests:**
+
+- **Two gates and two biases on the simulated MFLI:** the order of the commands at the start and at the end (on
+  completion, Ctrl+C, an error, and the queue's cleanup after a lost connection). The switching rules
+  (`simulated/mfli.check_rules`) apply to every output in the wiring, not only `V_sd`'s and `V_g`'s.
+- **A heater switched by events on a time axis:** each change in one step, at its time, with its own column.
+- **The refusals:**
+  - an output used twice;
+  - the Signal Output or "+add" given to a name;
+  - a name that clashes with another;
+  - a bias without its divider;
+  - a divider on a gate's output;
+  - a step or a limit for a name that isn't in the wiring;
+  - a name not in the wiring, refused by the queue's check and by `run_sweep`.
+- **The wiring record:** one written before stage 4 still reads; adding `V_h` asks to re-cable aux2, and nothing
+  else.
+- **`make_safe.py`:** with two gates and two biases, every bias goes to 0 first, then the AWG, then every gate.
+- **The bias end values:** their own tests (way (i)).
+- **Unchanged:** a queue with no named output gives the same commands, waits, data and metadata. The recordings
+  (the original scripts, the safe order, the estimates) are not made again.
+
+**Steps (each a commit):**
+
+1. **The wiring,** in two commits:
+   - **1a, the safety code:**
+     - `more_outputs` is read and checked: the names, outputs, dividers, steps and limits. `main.py` passes it
+       on (`run_main(more_outputs=...)`, which defaults to none, for a `main.py` written before it).
+     - The wiring record and the re-cabling check cover every output.
+     - `make_safe.py` goes by kind, for every output in the wiring. It shares the re-cabling check's code, so it
+       comes with it: once that code knows a named gate, `make_safe.py` must already put it after the AWG.
+     - Every auxout in the wiring is put in manual mode.
+     - Nothing moves a named output in a measurement yet: a `Sweep` that uses one is still refused, as an unknown
+       control.
+   - **1b, what is shown:** the Setup box's connector rows, in the panel and the console (`CHECK_VERSION` 5).
+2. **The names in measurements:** declarations made from the wiring, accepted by the queue's check; the
+   pre-flight's checks (limits, ranges) and estimate; the metadata; the check's and the panel's text. A
+   measurement that uses one is refused by the run, as still being built.
+3. **Moving them:**
+   - The start and the end by kind, the events, and the cleanup after a stop and after a lost connection.
+   - The gate's start check covers every bias.
+   - The tests with two gates and two biases.
+   - Then the "still being built" refusal is removed.
+4. **Bias end values:** the behaviour change (way (i)), with its tests and decision 1's text.
+5. **The docs:** running_measurements.md, a heater example (a time axis with events), and the lab check
+   (roadmap).
+
 ## Decisions (2026-12-04)
 
 1. **Every gate is outside every bias** at the start and end of a measurement; gates step freely during it (see
@@ -298,3 +548,31 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
 7. **A lock-in setting changes by a step**, never a ramp: it is by definition a small perturbation.
 8. **A setting written in `lockin=` and swept is refused; a swept value doesn't carry forward** to the next
    measurement.
+
+## Decisions (2026-12-07), stage 4
+
+9. **More outputs, in a general form.** You choose the names in my_setup/device.py; each is a bias or a gate on a
+   free auxout, with its own steps. `V_sd` and `V_g` stay as they are, as the lock-in's bias and gate. The first
+   use is the thermometry heater.
+10. **A bias may be left at a value,** e.g. `end={"V_sd": 1e-3}`. By default it ends at 0 V and off. An output with
+    a switch (the Signal Output) is switched off only when its bias ends at 0; an auxout is ramped to its end value.
+    This settles decision 1's open question: a bias may stay on between measurements. At the end, every bias
+    still goes to 0 before the gates park (decision 13).
+11. **The panel's Setup box lists every MFLI connector by its official name:** whether it is an output or an
+    input, what it carries, its divider, its steps and limits, and the preamp's gain.
+12. **A divider only on the outputs that carry a bias or the excitation** ("a divider on the bias/sigout only, for
+    now"). One other than 1 on a gate's output is refused: gates, their steps and their limits stay in volts at
+    the output. (One given where it isn't applied otherwise, e.g. for an unused output, is shown in the Setup box;
+    whether to refuse it too is to be decided.)
+13. **Bias end values, way (i):** at the end, every bias goes to 0, every gate to its end value, then each bias
+    with a non-zero end back up to it. The next measurement that uses that bias brings it to 0 first. After a stop,
+    every bias goes to 0 and off, whatever `end` says; the AC is switched off in every case.
+14. **Steps by name** are flat keys in `voltage_steps`: `<name>_increment`, `<name>_pause`, for the outputs in
+    `more_outputs`. (`V_sd`'s and `V_g`'s stay the kind's keys for now.)
+15. **The Setup box has one row per connector,** as the box shows its lines today.
+16. **`aux0` to `aux3` stay the names in my_setup;** every display shows both, e.g. "Aux Out 3 (aux2)": the
+    one-off difference is an easy mistake to make.
+17. **Named outputs start with `V_`.**
+18. **Every auxout in the wiring is put in manual mode** whenever the MFLI is set up ("should have been done
+    earlier"). An output a measurement doesn't mention is never moved, but its value at the start is saved in
+    the metadata.
