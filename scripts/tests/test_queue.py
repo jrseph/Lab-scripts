@@ -259,7 +259,7 @@ def test_a_measurement_without_the_lock_in_gets_no_settings_and_leaves_the_outpu
 def test_main_py_passes_every_check_without_connecting_anything():
     import main
     settings = resolve_settings([s.lockin for s in main.queue], lockin=main.lockin,
-                                lockin_presets=main.lockin_presets)
+                                lockin_presets=main.lockin_presets, swept=[s.lockin_axes() for s in main.queue])
     magnet = magnet_settings(main.magnet_setup)
     wiring = resolve_wiring(main.wiring, main.dividers, main.amp_sensitivity)
     reports = preflight_queue(main.queue, wiring=wiring, config=[UserConfig(mfli=s.config, mips=magnet) for s in settings],

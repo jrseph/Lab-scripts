@@ -29,7 +29,8 @@ def check(module_name: str):
     import main
     module = importlib.import_module(f"examples.{module_name}")
     sweeps = module.EXAMPLES
-    settings = resolve_settings([s.lockin for s in sweeps], lockin=main.lockin, lockin_presets=main.lockin_presets)
+    settings = resolve_settings([s.lockin for s in sweeps], lockin=main.lockin, lockin_presets=main.lockin_presets,
+                                swept=[s.lockin_axes() for s in sweeps])     # (as the queue's check: every axis value)
     reports = preflight_queue(sweeps, wiring=resolve_wiring(main.wiring, main.dividers, main.amp_sensitivity),
                               config=[UserConfig(mfli=s.config, mips=magnet_settings(main.magnet_setup))
                                       for s in settings],
@@ -39,7 +40,7 @@ def check(module_name: str):
 
 
 def test_there_are_examples_of_each_kind():
-    assert FILES == ["against_time", "basic_sweeps", "magnet", "maps", "pulses", "temperature"], FILES
+    assert FILES == ["against_time", "basic_sweeps", "lockin_axes", "magnet", "maps", "pulses", "temperature"], FILES
 
 
 def test_every_example_passes_the_pre_flight_check():
@@ -63,6 +64,9 @@ def test_the_examples_use_what_they_say():
     assert [s.fridge_control() for s in sweeps] == ["T_mc", "T_mc", "T_mc", "P_mc"]
     assert [sorted(r.instruments) for r in fridge] == [["mfli", "proteox"]] * 3 + [["proteox"]]
     assert all(r.seconds.get("fridge", 0) > 0 for r in fridge), "each counts its stability waits"
+    sweeps, lockin = check("lockin_axes")
+    assert [list(s.lockin_axes()) for s in sweeps] == [["amplitude"], ["frequency"], ["time_constant"], ["settle"]]
+    assert [r.instruments for r in lockin] == [{"mfli"}] * 4
 
 
 if __name__ == "__main__":

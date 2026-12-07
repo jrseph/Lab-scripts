@@ -124,6 +124,57 @@
   "warnings": [],
   "problems": []
  },
+ "lockin_axes 1: iv_vs_amplitude | lockin.amplitude = 1e-05 to 0.0001 V, V_sd = -0.001 to 0.001 V, V_g = 0.5 V": {
+  "points": 303,
+  "seconds": {
+   "settling": 313.559999999999,
+   "voltage ramps": 0.8,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "lockin_axes 2: dIdV_vs_frequency | lockin.frequency = 37 to 437 Hz, V_g = 0.4 to 0.6 V, V_sd = 5e-06 V": {
+  "points": 1005,
+  "seconds": {
+   "settling": 1025.099999999996,
+   "voltage ramps": 1.0999999999999999,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "lockin_axes 3: gate_trace_vs_time_constant | lockin.time_constant = 0.3 to 0.01 s, V_g = 0.4 to 0.6 V, V_sd = 5e-06 V": {
+  "points": 804,
+  "seconds": {
+   "settling": 901.6799999999919,
+   "voltage ramps": 0.8,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "lockin_axes 4: gate_trace_vs_settle | lockin.settle = 10 to 3, V_g = 0.4 to 0.6 V, V_sd = 5e-06 V": {
+  "points": 603,
+  "seconds": {
+   "settling": 370.25999999999993,
+   "voltage ramps": 0.6000000000000001,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [
+   "Each point is read after 5 time constants: with filter order 4 the signal has only settled to 63% (99% needs 10). Raise 'settle' if that isn't intended. (lockin.settle: this applies at 5, 3 of the axis's 3 settle values.)",
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
  "magnet 1: gate_trace_vs_field | B = -0.1 to 0.1 T, V_g = 0.4 to 0.6 V, V_sd = 5e-06 V": {
   "points": 802401,
   "seconds": {

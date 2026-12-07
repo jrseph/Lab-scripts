@@ -106,9 +106,9 @@ features in more detail; this page only lists them.
   done 2026-12-04: `engine/controls.py` (today's controls declared; the description's rules read them) and
   `engine/safe_order.py` (the start and the cleanup in order by kind, also for the queue's cleanup after a lost
   connection and the pre-flight's estimate); stage 2's lab check is above. Stage 3, lock-in settings as swept
-  controls: the amplitude, frequency, time constant, order and settle built 2026-12-06 and 07 (the lab check is
-  above); the user's docs and an example still to come. Then stage 4, more outputs by name (and `make_safe.py` by
-  kind).
+  controls: done 2026-12-07, the amplitude, frequency, time constant, order and settle as axes
+  (running_measurements.md, "Sweeping a lock-in setting"; `examples/lockin_axes.py`; the lab check is above). Then
+  stage 4, more outputs by name (and `make_safe.py` by kind).
 - **Keithley sourcemeters, a VNA:** when needed. The panel is ready for them (it follows the parts of a description,
   and each instrument brings its own group of settings and setup lines: design.md). What the ENGINE still needs
   for e.g. VNA reflectometry (S11 against frequency, no lock-in, gate or bias): array acquisitions (below); an

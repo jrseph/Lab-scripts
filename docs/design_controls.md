@@ -271,7 +271,12 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
    - `LOCKIN_AXES_BUILT` is removed: all five are built. The lab check (does the MFLI round a time constant?) is in
      the roadmap.
 
-Then the docs (running_measurements.md's lock-in section, and an example).
+5. The docs (running_measurements.md's lock-in section, and an example). **Done 2026-12-07:** running_measurements.md
+   has "Sweeping a lock-in setting" (and `lockin.<setting>` in its table of controls); `examples/lockin_axes.py`
+   has an IV at several amplitudes, a gate trace at several frequencies, and how fast a measurement can go (the
+   same trace at shorter time constants, or fewer time constants per point). Its four estimates are added to the
+   recording (nothing else in it changed). The tests that check the examples and main.py's queue now give the
+   settings check the measurements' lock-in axes, as the queue's own check does.
 
 ## Decisions (2026-12-04)
 

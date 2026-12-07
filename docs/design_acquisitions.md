@@ -182,10 +182,11 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
 
 ## Proposed for later (not yet agreed)
 
-- **More than two axes, and lock-in settings as controls** (`lockin.amplitude`, `lockin.frequency`), like the
-  pulse's settings: e.g. a dI/dV map at several excitation amplitudes as ONE dataset (today: a loop in the queue,
-  one dataset per amplitude, which stays possible). The engine keeps its own loops rather than QCoDeS's dond:
-  the safe order, the settling at the start of each line, the checks before each move and the cleanup need them.
+- **More than two axes**: e.g. a dI/dV map at several excitation amplitudes as ONE dataset (today: a loop in the
+  queue, one dataset per amplitude, which stays possible). The engine keeps its own loops rather than QCoDeS's
+  dond: the safe order, the settling at the start of each line, the checks before each move and the cleanup need
+  them. (~~Lock-in settings as controls~~: built 2026-12-07 as axes, `lockin.amplitude`, `lockin.frequency`,
+  `lockin.time_constant`, `lockin.order`, `lockin.settle`: design_controls.md, stage 3.)
 - **Queue steps that aren't measurements:** `Wait(minutes=30)`, `Set(field_z=0.5)` (ramp, hold, then go on),
   `Pause("change the preamp gain")` (attended runs only).
 - ~~**A one-off reading:**~~ a `Sweep` with no axes reads every acquisition once (e.g. the fridge's state).

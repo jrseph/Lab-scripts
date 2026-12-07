@@ -74,6 +74,7 @@ Sweep(name="gate_trace",
 | `field_z` | magnetic field (z), in tesla: held, or the **outer** axis (or the only one). It comes **first**: ramped before anything else moves, the fridge included. `end` is required; it is only applied if the run completes (otherwise the magnet is held where it is) |
 | `T_mc`, `P_mc` | the mixing chamber's setpoint (K) or heater power (W): held, or the outer (or only) axis (see [Setting the fridge](#setting-the-fridge)) |
 | `pulse.<setting>` | a setting of the measurement's pulse, e.g. `pulse.high` (see [pulses.md](pulses.md)) |
+| `lockin.<setting>` | a lock-in setting, as an axis only: `lockin.amplitude`, `lockin.frequency`, `lockin.time_constant`, `lockin.order`, `lockin.settle` (see [Sweeping a lock-in setting](#sweeping-a-lock-in-setting)) |
 | `time` | time, in s: an axis only, `Axis(control="time", every=1.0, duration=600)` (see [Against time](#against-time)) |
 
 Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section of my_setup/device.py.
@@ -99,6 +100,7 @@ Examples of every kind of measurement, to copy into the queue, are in `scripts/e
 |---|---|
 | `basic_sweeps.py` | IV sweeps (also there and back), gate traces, a DC current measurement |
 | `maps.py` | charge stability (also zigzag), a current map then a dI/dV map, a loop over excitation amplitudes |
+| `lockin_axes.py` | a lock-in setting as an axis: an IV at several amplitudes, a gate trace at several frequencies, how fast a measurement can go (the same trace at shorter time constants, or fewer time constants per point) |
 | `magnet.py` | gate traces and IV sweeps against field, an IV at a held field, the signal against field, gate traces against field at 100 mK, a loop of maps at several held fields |
 | `temperature.py` | setting the mixing chamber: an IV at 100 mK, gate traces against temperature, a fixed heater power |
 | `pulses.py` | a pulse in a measurement: the peak split (calibrating the line), a pulsed IV and map, sweeping a pulse's height or frequency |
@@ -248,6 +250,54 @@ Any lock-in setting can be changed per measurement, except `float_inputs` (set o
 On the MFLI, frequency 0 means DC: the lock-in then acts like a low-pass filtered sourcemeter and the current
 is read directly (it appears in demod Y). With a non-zero frequency, R gives the RMS of the response, which is
 converted to a differential conductance using the excitation amplitude at the device.
+
+### Sweeping a lock-in setting
+
+Instead of one measurement per value (the loop above), a lock-in setting can be an **axis**: one dataset, with
+the setting saved as a column at every point (examples: `examples/lockin_axes.py`).
+
+```python
+Sweep(name="gate_trace_vs_time_constant",            # how fast can it go? the same trace, shorter time constants
+      axes=[Axis(control="lockin.time_constant", values=[0.3, 0.1, 0.03, 0.01]),
+            Axis(control="V_g", values=lin(0.4, 0.6, 201))],
+      hold={"V_sd": 5e-6}, end={"V_g": 0.4}, plot_x="V_g", lockin="dIdV")
+```
+
+| Axis | Unit | |
+|---|---|---|
+| `lockin.amplitude` | V peak at the device | a lock-in measurement only (frequency above 0), every value above 0. dI/dV is divided by the amplitude in force at each point. The output limits are worked out from the **largest** amplitude (the bias and the AC share the sigout's range) |
+| `lockin.frequency` | Hz | every value above 0: with a frequency axis, the measurement is a lock-in one whatever `lockin=` says |
+| `lockin.time_constant` | s | the wait per point follows it |
+| `lockin.order` | 1 to 8 | doesn't change the wait; how far the filter has settled by then does change (the Plan tab's settling column; the pre-flight warns below 90 %) |
+| `lockin.settle` | time constants | the wait per point itself; nothing is sent to the MFLI |
+
+The last three need a measurement that reads the lock-in (`Demod()`, the default).
+
+- **An axis only.** To fix a setting at one value, write it in `lockin=` as above. A setting both swept and
+  written in the measurement's own `lockin={...}` is refused (which one is meant?); a preset is fine: the axis
+  replaces its value.
+- **It starts at the axis's first value.** Each change is a single step between points, never a ramp. Every value
+  is checked before anything moves, like a value written in `lockin=`.
+- **The wait per point** is time constant × settle + 5 ms (× 4 before the first point of each line), worked out
+  with the values in force at that point, in the run and in the time estimate alike. At a short time constant,
+  reading the MFLI at each point (a few ms or more) becomes a large part of each point's time; the estimate
+  doesn't count it.
+- **Warnings** that depend on these settings (a frequency near a mains harmonic, a time constant shorter than one
+  period, a filter not settled, a time axis faster than the settling) are worked out at every value of the axis,
+  and at every combination when two of them are swept (e.g. the shortest time constant at the lowest frequency).
+  Each is given once, saying where it applies.
+- **Nothing carries forward:** the next measurement gets its settings as written, and they are sent to the MFLI
+  before it starts.
+- **Saved:** the setting as a column (`lockin_amplitude`, `lockin_time_constant`, ...); in the metadata its min,
+  max and points, and not the single value it would otherwise have (e.g. `oscillator_amplitude_device`,
+  `filter_time_constant`, `settling_time_s`). `config_mfli` has the settings as the measurement started. The Plan
+  tab, the confirmation screen and the log say e.g. "swept 0.01 to 0.3 s".
+- **The time constant on the MFLI:** the saved column is the value asked for. The MFLI may round a time constant
+  to one it supports (not checked yet: [roadmap.md](roadmap.md)), so the first time, compare LabOne's time
+  constant with the values asked for.
+- **Not as axes:** the harmonic (at the 2nd, R isn't dI/dV), sinc (on or off), rate (each point reads one sample)
+  and the input and output set-up (ranges, input, coupling, 50 ohm: how things are connected). And two axes at
+  most, so a dI/dV map at several amplitudes is still a loop (one dataset per amplitude).
 
 ## Unattended runs (e.g. overnight)
 
