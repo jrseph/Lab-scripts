@@ -1,6 +1,6 @@
 """
-Lock-in settings as axes (docs/design_controls.md, stage 3): lockin.amplitude and lockin.frequency so far. No
-instruments needed.
+Lock-in settings as axes (docs/design_controls.md, stage 3): lockin.amplitude, frequency, time_constant, order and
+settle. No instruments needed.
 
 Run from the scripts folder:      python tests/test_lockin_axes.py
 
@@ -14,13 +14,18 @@ Checked:
   - the estimate counts no time for the step itself, and the panel and the console say "swept ... to ... uV";
   - a frequency axis: set by a step (first before anything is switched on), always above 0; the pre-flight's
     warnings that depend on the frequency are worked out at every frequency; with one, the measurement is a lock-in
-    one whatever lockin= says, and the check and the panel say so.
+    one whatever lockin= says, and the check and the panel say so;
+  - the time constant, order and settle: the time constant and order sent by a step (settle is only the wait), the
+    wait at each point from the values in force, and the estimate's waits EXACTLY the run's own (six ways the wait
+    can change); every value checked before anything moves; the warnings at every value and every combination
+    (word for word as before when nothing is swept); the panel and the console say "swept ... to ...".
 """
 
 import numpy as np
 
 import helpers  # noqa: F401  (sets up the import path)
-from helpers import LIMITS, STEPS, fixed_config, no_waiting, refused, run_tests, saved_data, temporary_experiment
+from helpers import (LIMITS, STEPS, NoSleep, fixed_config, no_waiting, refused, run_tests, saved_data,
+                     temporary_experiment)
 
 from qcodes.dataset import load_by_id  # noqa: E402
 from qcodes.station import Station  # noqa: E402
@@ -52,15 +57,42 @@ def problems_of(sweep) -> list[str]:
     return check_queue(queue=[sweep], **SETTINGS).reports[0].problems
 
 
-def run(sweep):
-    """`sweep` on a fresh simulated MFLI (the settings' amplitude: 30 uV, not the axis's first value). Its MFLI (with
-    every command in .events) and its dataset."""
-    cfg = fixed_config()
+def run(sweep, checked=None):
+    """`sweep` on a fresh simulated MFLI. Its MFLI (with every command in .events) and its dataset. With the fixed
+    settings (the amplitude 30 uV, TC 0.01 s, settle 1: not the axis's first value), or `checked` (check_queue's)
+    ones: what the queue would run it with."""
+    cfg, wiring = (fixed_config(), WIRING) if checked is None else (checked.configs[0], checked.wiring)
     station = Station()
     station.mfli = FakeMFLI(cfg.mfli)
     run_id = run_sweep(station, temporary_experiment("lockin_axes"), sweep, voltage_steps=STEPS, extra_metadata={},
-                       config=cfg, device_limits=LIMITS, wiring=WIRING)
+                       config=cfg, device_limits=LIMITS, wiring=wiring)
     return station.mfli, load_by_id(run_id)
+
+
+class EngineWaits(NoSleep):
+    """engine/sweep.py's own waits, each recorded: the settling before each point, and a time axis's waits for each
+    point's time. (The voltage ramps wait in instrument_helpers/: not recorded.)"""
+    waits: list = []
+
+    @staticmethod
+    def sleep(dt):
+        EngineWaits.waits.append(dt)
+        NoSleep.sleep(dt)
+
+
+def run_recording_waits(sweep, checked=None):
+    """run(), and the engine's waits, in order."""
+    EngineWaits.waits = []
+    eng.time = EngineWaits
+    try:
+        mfli, dataset = run(sweep, checked)
+    finally:
+        eng.time = NoSleep
+    return mfli, dataset, list(EngineWaits.waits)
+
+
+def commands(mfli, command) -> list:
+    return [value for name, value, *_ in mfli.events if name == command]
 
 
 def test_the_limits_come_from_the_largest_amplitude():
@@ -185,6 +217,174 @@ def test_a_frequency_axis_makes_a_lock_in_measurement():
     columns = {c["key"]: c["text"] for c in shown["groups"][0]["columns"]}
     assert (columns["frequency"], columns["amplitude"]) == ("swept 79 to 137 Hz", "30 uV"), columns
     assert "swept 79 to 137 Hz" in format_settings(["iv_vs_frequency"], checked.settings)
+
+
+def iv_against(control, values, **axis):
+    """An IV (3 points) at each value of a lock-in axis, with the dIdV preset (TC 0.1 s, settle 10)."""
+    return Sweep(name="iv_against", axes=[Axis(control=control, values=values, **axis),
+                                          Axis(control="V_sd", values=[0.0, 1e-3, 2e-3])],
+                 hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="dIdV")
+
+
+def test_a_time_constant_axis_on_a_resistor():
+    """The time constant is set by a step (first before anything is switched on), and the wait at each point is
+    worked out from the time constant in force: x4 before each line's first point, as always."""
+    time_constants = [0.003, 0.01, 0.03]
+    mfli, dataset, waits = run_recording_waits(iv_against("lockin.time_constant", time_constants))   # (settle 1)
+    sent = [(i, value) for i, (command, value, *_) in enumerate(mfli.events) if command == "demods0.timeconstant"]
+    switched_on = next(i for i, (command, value, *_) in enumerate(mfli.events) if command == "sigout0.on" and value)
+    assert sent[0][0] < switched_on and [value for _, value in sent] == [0.003, *time_constants], sent
+    expected = [wait for tc in time_constants for wait in (4 * (5e-3 + tc), 5e-3 + tc, 5e-3 + tc)]
+    assert np.allclose(waits, expected, rtol=1e-12), (waits, expected)
+    assert check_rules(mfli, gate_start=0.5, gate_end=0.5, bias_step_device=1e-3) == []
+    data = saved_data(dataset, "dIdV")["dIdV"]
+    assert np.allclose(data["lockin_time_constant"], np.repeat(time_constants, 3)), "saved at every point"
+    assert np.allclose(data["dIdV"], 1 / R_DEVICE, rtol=1e-9)
+    meta = dataset.metadata
+    assert "filter_time_constant" not in meta and "settling_time_s" not in meta, "neither is one value"
+    assert (float(meta["lockin_time_constant_min"]), float(meta["lockin_time_constant_max"])) == (0.003, 0.03)
+    assert int(meta["filter_order"]) == 4 and float(meta["filter_settling_tc_multiple"]) == 1.0, "the rest as always"
+
+
+def test_the_estimate_waits_as_the_run_does():
+    """For each way a lock-in axis can change the wait, the estimate's settling (and waiting, along a time axis) is
+    exactly what the run waits, with the settings the queue gives it. Each case changes the time constant at a
+    different place: between lines, at every point, on a zigzag (every other line backwards, so its x4 wait comes at
+    the LAST time constant), before a time axis's lines; settle is the wait itself; the order doesn't change it."""
+    time_constants = [0.01, 0.003, 0.03]
+    cases = {
+        "between lines": iv_against("lockin.time_constant", time_constants),
+        "at every point": Sweep(name="tc_inner", axes=[Axis(control="V_g", values=[0.4, 0.5]),
+                                                       Axis(control="lockin.time_constant", values=time_constants)],
+                                hold={"V_sd": 0.0}, end={"V_g": 0.5}, lockin="dIdV"),
+        "zigzag": Sweep(name="tc_zigzag", axes=[Axis(control="V_g", values=[0.4, 0.5]),
+                                                Axis(control="lockin.time_constant", values=time_constants,
+                                                     zigzag=True)],
+                        hold={"V_sd": 0.0}, end={"V_g": 0.5}, lockin="dIdV"),
+        "time axis": Sweep(name="tc_time", axes=[Axis(control="lockin.time_constant", values=time_constants),
+                                                 Axis(control="time", every=1.0, duration=3.0)],
+                           hold={"V_g": 0.5, "V_sd": 0.0}, end={"V_g": 0.5}, lockin="dIdV"),
+        "settle": iv_against("lockin.settle", [1.0, 3.0, 20.0]),
+        "order": iv_against("lockin.order", [1, 8]),
+    }
+    for case, sweep in cases.items():
+        checked = check_queue(queue=[sweep], **SETTINGS)
+        assert checked.ok, (case, checked.reports[0].problems)
+        seconds = checked.reports[0].seconds
+        estimate = seconds["settling"] + seconds.get("waiting", 0.0)
+        _, _, waits = run_recording_waits(sweep, checked)
+        assert abs(sum(waits) - estimate) < 1e-9, (case, sum(waits), seconds)
+    # (each case changes the total if the wait follows the wrong value: e.g. the zigzag's second line starts at
+    # 0.03 s, not 0.01 s)
+    _, _, waits = run_recording_waits(cases["zigzag"], check_queue(queue=[cases["zigzag"]], **SETTINGS))
+    per_point = [5e-3 + tc * 10 for tc in time_constants]       # the dIdV preset: settle 10
+    assert np.allclose(waits, [4 * per_point[0], per_point[1], per_point[2],
+                               4 * per_point[2], per_point[1], per_point[0]], rtol=1e-12), waits
+    _, _, waits = run_recording_waits(cases["order"], check_queue(queue=[cases["order"]], **SETTINGS))
+    assert np.allclose(waits, [4 * 1.005, 1.005, 1.005] * 2, rtol=1e-12), "the order doesn't change the wait"
+
+
+def test_an_order_axis_and_a_settle_axis():
+    """(Run with the fixed settings: TC 0.01 s, settle 1, order 4.)"""
+    mfli, dataset = run(iv_against("lockin.order", [1, 8]))
+    sent = commands(mfli, "demods0.order")
+    assert sent == [1, 1, 8] and all(type(order) is int for order in sent), "whole numbers, as the MFLI takes them"
+    meta = dataset.metadata
+    assert "filter_order" not in meta and np.isclose(float(meta["settling_time_s"]), 0.015), "the wait: one value"
+    refused(lambda: check_queue(queue=[iv_against("lockin.order", [1, 2.5])], **SETTINGS),
+            "the axis lockin.order: 'order' = 2.5 is not allowed (Input should be a valid integer")
+
+    mfli, dataset = run(iv_against("lockin.settle", [1.0, 3.0]))
+    assert not [command for command, *_ in mfli.events if command.startswith("demods0")], \
+        "settle is only the wait: nothing is sent"
+    meta = dataset.metadata
+    assert "filter_settling_tc_multiple" not in meta and "settling_time_s" not in meta
+    assert float(meta["filter_time_constant"]) == 0.01
+
+
+def test_a_filter_value_is_refused_before_anything_moves():
+    station = Station()
+    station.mfli = FakeMFLI(fixed_config().mfli)
+    refused(lambda: run_sweep(station, temporary_experiment("lockin_axes"),
+                              iv_against("lockin.time_constant", [0.01, -1.0]), voltage_steps=STEPS,
+                              extra_metadata={}, config=fixed_config(), device_limits=LIMITS, wiring=WIRING),
+            "iv_against: the axis lockin.time_constant: 'time_constant' = -1.0 is not allowed")
+    assert station.mfli.events == [], "nothing was sent"
+    cfg = fixed_config().mfli
+    readout = MFLIReadout(FakeMFLI(cfg), cfg, 1e-7)
+    refused(lambda: readout.set_filter("frequency", 79.0), "lockin.frequency isn't a setting of the demodulator's filter")
+    refused(lambda: readout.set_filter("order", 0), "'order' = 0 is not allowed")
+    readout.set_filter("time_constant", 0.1)
+    assert readout.settling_time == 5e-3 + 0.1 and cfg.demod.filter_time_constant == 0.01, \
+        "the wait follows; the settings it was given are left as they are"
+
+
+def warnings_of(sweep) -> list[str]:
+    return check_queue(queue=[sweep], **SETTINGS).reports[0].warnings
+
+
+def test_the_warnings_are_given_for_every_combination():
+    """The warnings that depend on the filter, at every value of its axes, and at every combination when two settings
+    they depend on are swept (the shortest time constant at the lowest frequency)."""
+    both = Sweep(name="tc_and_f", axes=[Axis(control="lockin.time_constant", values=[0.003, 0.1]),
+                                        Axis(control="lockin.frequency", values=[7.0, 137.0])],
+                 hold={"V_g": 0.5, "V_sd": 0.0}, end={"V_g": 0.5}, lockin="dIdV")
+    ripple = [w for w in warnings_of(both) if "shorter than one period" in w]
+    assert len(ripple) == 1 and ripple[0].startswith("The time constant (0.003 s) is shorter than one period of the "
+                                                     "lock-in frequency (1/7 Hz"), ripple
+    assert ripple[0].endswith("(lockin.time_constant and lockin.frequency: this applies at 0.003 s with 7 Hz, 0.003 s "
+                              "with 137 Hz, 0.1 s with 7 Hz (3 of the 4 combinations).)"), ripple
+    # The settling: from the order and settle (the dIdV preset: order 4, settle 10, 99%)
+    settled = [w for w in warnings_of(iv_against("lockin.settle", [1.0, 3.0, 20.0])) if "has only settled" in w]
+    assert settled == ["Each point is read after 1 time constants: with filter order 4 the signal has only settled to "
+                       "<50% (99% needs 10). Raise 'settle' if that isn't intended. (lockin.settle: this applies at 1, "
+                       "3 of the axis's 3 settle values.)"], settled
+    settled = [w for w in warnings_of(iv_against("lockin.order", [1, 8])) if "has only settled" in w]
+    assert len(settled) == 1 and settled[0].endswith("(lockin.order: this applies at 8 of the axis's 2 orders.)")
+    # A time axis faster than the settling, at the time constants where it is
+    trace = Sweep(name="tc_time", axes=[Axis(control="lockin.time_constant", values=[0.01, 0.3]),
+                                        Axis(control="time", every=1.0, duration=3.0)],
+                  hold={"V_g": 0.5, "V_sd": 0.0}, end={"V_g": 0.5}, lockin="dIdV")
+    slow = [w for w in warnings_of(trace) if "to settle (time constant x settle)" in w]
+    assert len(slow) == 1 and slow[0].startswith("Time axis: a point every 1 s, but the lock-in takes 3"), slow
+    assert slow[0].endswith("(lockin.time_constant: this applies at 0.3 s of the axis's 2 time constants.)"), slow
+    # A long list of combinations is cut short
+    from engine.preflight import _where
+    axes = {"order": list(range(1, 9)), "settle": [1.0, 2.0]}
+    at = [{"order": o, "settle": 1.0} for o in range(1, 9)] + [{"order": o, "settle": 2.0} for o in range(1, 5)]
+    assert _where(axes, at, 16) == ("lockin.order and lockin.settle: this applies at order 1 with settle 1, order 2 "
+                                    "with settle 1, order 3 with settle 1, order 4 with settle 1, order 5 with settle "
+                                    "1, order 6 with settle 1, order 7 with settle 1, order 8 with settle 1, and 4 more "
+                                    "(12 of the 16 combinations).")
+
+
+def test_without_an_axis_the_warnings_are_as_before():
+    """Word for word, nothing added (the examples' warnings are recorded in tests/test_estimates.py, but none of them
+    has these)."""
+    iv = Sweep(name="iv", axes=[Axis(control="V_sd", values=[0.0, 1e-3])], hold={"V_g": 0.5}, end={"V_g": 0.5},
+               lockin={"preset": "dIdV", "settle": 2})
+    assert [w for w in warnings_of(iv) if "settled" in w] == [
+        "Each point is read after 2 time constants: with filter order 4 the signal has only settled to <50% (99% "
+        "needs 10). Raise 'settle' if that isn't intended."]
+    trace = Sweep(name="trace", axes=[Axis(control="time", every=0.5, duration=2.0)], hold={"V_g": 0.5, "V_sd": 0.0},
+                  end={"V_g": 0.5}, lockin="dIdV")
+    assert [w for w in warnings_of(trace) if "to settle" in w] == [
+        "Time axis: a point every 0.5 s, but the lock-in takes 1 s to settle (time constant x settle): neighbouring "
+        "points are not independent. That's fine for a smooth trace; for independent points, make `every` at least "
+        "1 s."]
+
+
+def test_the_panel_and_the_console_say_the_filter_is_swept():
+    s = resolve_settings(["dIdV", "dIdV"], lockin=SETTINGS["lockin"], lockin_presets=SETTINGS["lockin_presets"],
+                         swept=[{"time_constant": [0.03, 0.003], "order": [1, 8]}, {"settle": [1.0, 20.0]}])
+    first, second = ({c["key"]: c["text"] for c in panel_group(one)["columns"]} for one in s)
+    assert (first["time_constant"], first["order"], first["settle"]) == \
+           ("swept 0.003 to 0.03 s", "swept 1 to 8", "10 tc (63% to 99%)"), first
+    assert (second["time_constant"], second["order"], second["settle"]) == \
+           ("0.1 s", "4", "swept 1 to 20 tc (<50% to 99%)"), second
+    rows = format_settings(["tc_and_order", "settle"], s).splitlines()
+    assert "swept 0.003 to 0.03 s" in rows[1] and "swept 1 to 8" in rows[1] and "10 tc (63% to 99%)" in rows[1], rows
+    assert "swept 1 to 20 tc (<50% to 99%)" in rows[2] and "0.1 s" in rows[2], rows
 
 
 def test_the_panel_and_the_console_say_it_is_swept():

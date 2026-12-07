@@ -165,6 +165,20 @@ def test_a_lockin_frequency_axis_runs_simulated():
     assert "frequency swept 79 to 137 Hz" in text, "the run's log says so"
 
 
+def test_a_lockin_time_constant_axis_runs_simulated():
+    """The same for the time constant: the queue, the run, and the wait per point that follows it (the log gives
+    its range, worked out from the axis)."""
+    sweep = Sweep(name="iv_vs_tc", axes=[Axis(control="lockin.time_constant", values=[0.03, 0.003]),
+                                         Axis(control="V_sd", values=[0.0, 1e-3])],
+                  hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin="dIdV")
+    code, _, text, runs = simulate([sweep])
+    assert code == 0 and len(runs) == 1, text[-2000:]
+    data = saved_data(load_by_id(runs[0]), "dIdV")["dIdV"]
+    assert list(data["lockin_time_constant"]) == [0.03, 0.03, 0.003, 0.003], data
+    assert all(abs(g * R_DEVICE - 1) < 1e-9 for g in data["dIdV"]), data
+    assert "TC swept 0.003 to 0.03 s" in text and "per point, as the axis sets it" in text, "the run's log says so"
+
+
 def test_qcodes_is_given_the_shape_of_each_measurement():
     field_map = Sweep(name="field_map", axes=[Axis(control="field_z", values=[0.0, 0.01]),
                                               Axis(control="V_g", values=[0.4, 0.5, 0.6])],

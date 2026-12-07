@@ -211,7 +211,8 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
    `resolve_settings` checks every value, AC only, and starts the measurement at each axis's first value (read by
    the run, the pre-flight and the panel through `check_queue`). The time constant (> 0), the order (1 to 8) and
    settle (> 0) are now checked for `lockin=` too (before, e.g. an order of 9 got through). A lock-in axis is
-   refused as "still being built" until its step adds it to `LOCKIN_AXES_BUILT` (`engine/sweep.py`).
+   refused as "still being built" until its step adds it to `LOCKIN_AXES_BUILT` (`engine/sweep.py`; removed in
+   step 4, when all were built).
 2. Sweeping the amplitude: first the limits from the largest amplitude (a test with a bias that fits at the
    first amplitude but not the largest, seen to fail before the fix); then set between points, dI/dV per point,
    the simulator, the estimate's own case for a lock-in setting (the estimates recorded first, above), the
@@ -238,7 +239,37 @@ the data, the column is the name with "_" for "." (`lockin_amplitude`...).
    the warnings, a DC preset with a frequency axis) and a simulated run (`tests/test_simulate.py`); the resistor test
    seen to fail with the frequency never sent.
 4. Sweeping the time constant, order and settle: the wait per point follows them, in the run and in the
-   estimate.
+   estimate. **Done 2026-12-07:**
+   - **One function for the settings at a value:** `config/settings.py`'s `at_values` gives the lock-in settings
+     with some changed, as a new, checked copy (the settings the queue checked are never changed). The run, the
+     estimate, the run's log and the pre-flight's warnings all work out the settings at a value with it.
+   - **The run:** `MFLIReadout.set_filter` sends the time constant or the order to the demodulator (settle is only
+     the wait: nothing is sent) and keeps its own copy of the settings, so `settling_time` follows;
+     `DemodReading.settle_s` asks it at each point, and the run asks for the wait at each point (x4 before a line's
+     first). Every value of every lock-in axis is checked by the run itself before anything moves.
+   - **The estimate** works out the wait at each point from the time constant and settle in force (`settling_for`,
+     the run's own function). With neither swept it is the one wait as before: the 34 recorded estimates are
+     unchanged. A test runs six cases and finds the estimate equal to the run's own waits: the time constant
+     changed between lines, at every point, on a zigzag, before each line of a time axis; a settle axis; an order
+     axis. It was seen to fail with the run keeping its first wait, and with the estimate ignoring the axis.
+   - **The order doesn't change the wait** (time constant x settle): with an order axis, `settling_time_s` stays in
+     the metadata as one value. A time constant, order or settle axis needs a measurement that reads the
+     demodulator (`Demod()`): without one it is refused, as nothing it measures would change.
+   - **The warnings** that depend on the swept settings are worked out at every value, and at every combination
+     when two of the settings they depend on are swept (`engine/preflight.py`'s `_at_every_value`): each kind once,
+     saying where it applies. The frequency's at every frequency; a time constant shorter than one period at every
+     time constant and frequency; the settling (how far the filter has settled) at every order and settle; a time
+     axis faster than the settling at every time constant and settle. With none swept, word for word as before
+     (compared with the step 3 code on measurements that give every kind, and in `tests/test_lockin_axes.py`).
+   - **The panel and the console** say e.g. "swept 0.003 to 0.03 s", "swept 1 to 8", "swept 1 to 20 tc (<50% to
+     99%)"; the run's log gives the wait per point's range, worked out from the axes. A setting without a unit no
+     longer leaves a stray space in the dataset name.
+   - **Nothing carries forward on the instrument either:** the queue applies every lock-in setting before each
+     measurement that uses the lock-in (`engine/queue.py`, `core/setup_mfli.py`), so an axis's last value isn't
+     left in force. `tests/test_queue.py` now checks it, on what is sent (the amplitude, time constant, frequency and
+     order), for steps 2 to 4; seen to fail with the settings applied only once.
+   - `LOCKIN_AXES_BUILT` is removed: all five are built. The lab check (does the MFLI round a time constant?) is in
+     the roadmap.
 
 Then the docs (running_measurements.md's lock-in section, and an example).
 

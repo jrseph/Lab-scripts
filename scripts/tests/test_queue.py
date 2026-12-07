@@ -10,6 +10,8 @@ Checked:
     on; an error with the cleanup completed: the queue goes on; the cleanup NOT completed, a field sweep that
     had started, or Ctrl+C: the whole queue stops;
   - a measurement that doesn't use the lock-in doesn't get its settings applied (nor touch the MFLI at all);
+  - after a measurement that sweeps lock-in settings, the next starts with its own settings on the MFLI, not the
+    axes' last values (the amplitude, time constant, frequency and order, as sent);
   - main.py's queue and settings pass every check without connecting anything, and the low-settling
     warning appears (without stopping anything) when it should.
 """
@@ -76,6 +78,25 @@ class _Lockin:
         self._fake = fake
     def __getattr__(self, name):
         return getattr(self._fake, name) if name in ("sigouts", "auxouts") else _Recorder(name)
+
+
+class _Demodulator:
+    """The simulated demodulator's filter (logged in the MFLI's events), a recorder for its other nodes."""
+    def __init__(self, fake):
+        self._fake = fake
+    def __getattr__(self, name):
+        return getattr(self._fake, name) if name in ("timeconstant", "order") else _Recorder(name)
+
+
+class _LockinWithFilter(_Lockin):
+    """_Lockin, with the oscillator and the demodulator's filter on the simulated MFLI too: what the set-up sends
+    them is logged, like the outputs."""
+    def __getattr__(self, name):
+        if name == "oscs":
+            return self._fake.oscs
+        if name == "demods":
+            return [_Demodulator(self._fake.demods[0])]
+        return super().__getattr__(name)
 
 
 def run(queue=QUEUE, prepare=None, unattended=False, answers=None, magnet=None):
@@ -289,6 +310,61 @@ def test_a_low_settling_warning_is_shown_but_does_not_stop_anything():
     assert warned.ok and warned.warnings and "only settled to <50%" in warned.warnings[0] and "99% needs 16" in warned.warnings[0]
     assert fine.ok and not [w for w in fine.warnings if "settled" in w]
     assert "WARNING: Each point is read after 5 time constants" in format_preflight([warned])
+
+
+def test_a_lockin_axis_leaves_nothing_in_force_for_the_next_measurement():
+    """After a measurement that sweeps lock-in settings, the next one starts with its OWN settings on the MFLI, not
+    the axis's last values: the queue applies every setting before each measurement that uses the lock-in. (The
+    amplitude, time constant, frequency and order, as sent; settle is only the wait, worked out afresh each time.)"""
+    hold, end = {"V_g": 0.25, "V_sd": 0.0}, {"V_g": 0.25}
+    queue = [Sweep(name="amplitude_and_tc", axes=[Axis(control="lockin.amplitude", values=[10e-6, 50e-6]),
+                                                  Axis(control="lockin.time_constant", values=[0.03, 0.003])],
+                   hold=hold, end=end, lockin="dIdV"),
+             Sweep(name="frequency_and_order", axes=[Axis(control="lockin.frequency", values=[137.0, 229.0]),
+                                                     Axis(control="lockin.order", values=[1, 8])],
+                   hold=hold, end=end, lockin="dIdV"),
+             Sweep(name="iv", axes=[Axis(control="V_sd", values=[0.0, 1e-3])], hold={"V_g": 0.25}, end=end,
+                   lockin="dIdV")]
+    settings = resolve_settings([s.lockin for s in queue], lockin={**SETUP, **LOCKIN}, lockin_presets=PRESETS,
+                                swept=[s.lockin_axes() for s in queue])
+    station = Station()
+    station.mfli = FakeMFLI(settings[0].config)
+    applied = []
+
+    def apply_settings(st, config, wiring):
+        """The real set-up, with what it sends the oscillator and the demodulator's filter logged too."""
+        applied.append(len(st.mfli.events))
+        stand_in = type("Station", (), {})()
+        stand_in.mfli = _LockinWithFilter(st.mfli)
+        stand_in.components = {"mfli": stand_in.mfli}
+        setup_mod.apply_lockin_config(stand_in, config, wiring)
+        st.mfli.demods[0].cfg = config.mfli
+
+    with keyboard():
+        results = run_queue(station, EXP, queue, settings, wiring=STANDARD, magnet=MAGNET, voltage_steps=STEPS,
+                            device_limits=LIMITS, extra_metadata={}, apply_settings=apply_settings)
+    assert [result.status for result in results] == ["completed"] * 3, results
+    events = station.mfli.events
+
+    def in_force(at: int) -> dict:
+        """The last value sent of each command before events[at]."""
+        found = {}
+        for command, value, *_ in events[:at]:
+            found[command] = value
+        return found
+
+    def switched_on(number: int) -> int:
+        return next(i for i in range(applied[number], len(events)) if events[i][:2] == ("sigout0.on", True))
+    amplitude, tc, frequency, order = "sigout0.amplitudes[0]", "demods0.timeconstant", "oscs0.freq", "demods0.order"
+    left = in_force(applied[1])                      # as the first measurement left them: its axes' last values
+    assert (left[amplitude], left[tc]) == (50e-6 * 1000, 0.003), left
+    second = in_force(switched_on(1))
+    assert (second[amplitude], second[tc]) == (30e-6 * 1000, 0.01), "its own amplitude and time constant"
+    assert (second[frequency], second[order]) == (137.0, 1), "its axes' first values"
+    left = in_force(applied[2])
+    assert (left[frequency], left[order]) == (229.0, 8), left
+    third = in_force(switched_on(2))
+    assert (third[amplitude], third[tc], third[frequency], third[order]) == (30e-6 * 1000, 0.01, 79.0, 4), third
 
 
 if __name__ == "__main__":

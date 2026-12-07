@@ -95,6 +95,18 @@ class FakeDemod:
     amplitude axis); before that, the settings' own (for the tests that don't apply the settings)."""
     def __init__(self, mfli, cfg):
         self.mfli, self.cfg = mfli, cfg
+        self._filter = {"timeconstant": None, "order": None}
+    def _set(self, node, v):
+        if v is None:
+            return self._filter[node]
+        self._filter[node] = v
+        self.mfli._log(f"demods0.{node}", v)
+    def timeconstant(self, v=None):
+        """The filter (a lock-in time constant or order axis sets it): logged like every other command. (It doesn't
+        change what this simulated demodulator reads: a resistor's signal doesn't change.)"""
+        return self._set("timeconstant", v)
+    def order(self, v=None):
+        return self._set("order", v)
     def sample(self):
         sens = self.mfli.amp_sensitivity
         if self.cfg.oscillator.frequency == 0:

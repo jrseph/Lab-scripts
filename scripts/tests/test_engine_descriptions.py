@@ -55,8 +55,7 @@ def test_the_controls_and_their_kinds():
 
 
 def test_lockin_settings_as_controls():
-    """Lock-in settings as axes (docs/design_controls.md, stage 3): their declaration, and the description's checks.
-    Until each is built, an axis of it is refused (engine/sweep.py's LOCKIN_AXES_BUILT)."""
+    """Lock-in settings as axes (docs/design_controls.md, stage 3): their declaration, and the description's checks."""
     amplitude = declared("lockin.amplitude")
     assert (amplitude.kind, amplitude.column, amplitude.unit, amplitude.instrument) == ("free", "lockin_amplitude", "V", "mfli")
     assert not amplitude.holdable and not amplitude.needs_end
@@ -74,8 +73,18 @@ def test_lockin_settings_as_controls():
     _refused(lambda: sweep("lockin.amplitud"), "no lock-in setting 'amplitud'. Did you mean 'lockin.amplitude'?")
     _refused(lambda: sweep(lockin={"preset": "dIdV", "amplitude": 3e-5}),
              "lockin.amplitude is swept, and 'amplitude' is also written in this measurement's lockin=")
-    _refused(lambda: sweep("lockin.time_constant", lockin="dIdV"),
-             "lockin.time_constant: sweeping the lock-in's settings is still being built")
+    # Every setting that can be swept is accepted as an axis; the filter's only by a measurement that reads the
+    # demodulator (the time constant, order and settle change nothing else)
+    from config.settings import FILTER, SWEEPABLE
+    from engine.acquire import Demod, Temperature
+    for setting in SWEEPABLE:
+        assert sweep(f"lockin.{setting}", lockin="dIdV").lockin_axes() == {setting: [1e-5, 2e-5]}
+    for setting in FILTER:
+        _refused(lambda: sweep(f"lockin.{setting}", acquire=[Temperature("T_mc")]),
+                 f"lockin.{setting} is a setting of the lock-in's demodulator filter, but this measurement doesn't "
+                 f"read the demodulator (no Demod() in acquire=)")
+        sweep(f"lockin.{setting}", acquire=[Temperature("T_mc"), Demod()])
+    sweep("lockin.amplitude", acquire=[Temperature("T_mc")])      # (e.g. heating against the excitation: allowed)
     # A preset name is fine, and lockin_axes() gives the values for config/settings.py
     s = sweep(lockin="dIdV")
     assert s.lockin_axes() == {"amplitude": [1e-5, 2e-5]} and s.uses_mfli() and s.instruments() == {"mfli"}

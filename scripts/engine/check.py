@@ -96,12 +96,12 @@ def check_text(checked: Checked, *, unattended: bool, unattended_answers: dict) 
 def _axis_text(axis) -> str:
     """What one axis sweeps, e.g. "V_g 0.4 to 0.6 V (101 values)", "t 0 to 600 s, every 2 s"."""
     control = declared(axis.control)
-    name, unit = control.short, control.unit
+    name, unit = control.short, f" {control.unit}" if control.unit else ""     # (e.g. lockin.order has no unit)
     if axis.control == TIME:
         return f"{name} 0 to {axis.points()[-1]:g} s, every {axis.every:g} s"
     values = list(axis.values)
-    text = (f"{name} {values[0]:g} to {values[-1]:g} {unit} ({len(values)} values)" if len(values) > 1 else
-            f"{name} = {values[0]:g} {unit}")
+    text = (f"{name} {values[0]:g} to {values[-1]:g}{unit} ({len(values)} values)" if len(values) > 1 else
+            f"{name} = {values[0]:g}{unit}")
     return text + (", there and back" if axis.hysteretic else "") + (", zigzag" if axis.zigzag else "")
 
 

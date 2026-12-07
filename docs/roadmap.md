@@ -32,12 +32,19 @@ features in more detail; this page only lists them.
   stopped with Ctrl+C; compare each log's start and cleanup lines, and the data, with the same measurement on the
   code from before stage 2. The simulated recording (`tests/test_safe_order.py`) says they are identical; this
   checks it on the instruments.
-- **A lock-in amplitude axis** (stage 3 of [design_controls.md](design_controls.md), step 2, 2026-12-06): stepping the
-  amplitude while the output is live has only been checked on the simulated MFLI. On the dummy device (or a
-  resistor): `lockin.amplitude` as the outer axis (e.g. 10, 20, 50 uV) with the bias held or swept; dI/dV the same
-  at every amplitude, demod R in proportion to it, the first point of each line not distorted by the step (compare
-  with a later point of the same line), and no `oscillator_amplitude_*` in the metadata. The same check for the
-  frequency and the time constant once their steps are built.
+- **Lock-in axes** (stage 3 of [design_controls.md](design_controls.md), steps 2 to 4, 2026-12-06 and 07): stepping
+  a lock-in setting while the output is live has only been checked on the simulated MFLI. On the dummy device (or a
+  resistor), each as the outer axis with the bias held or swept:
+  - `lockin.amplitude` (e.g. 10, 20, 50 uV): dI/dV the same at every amplitude, demod R in proportion to it, the
+    first point of each line not distorted by the step (compare with a later point of the same line), and no
+    `oscillator_amplitude_*` in the metadata;
+  - `lockin.frequency` (e.g. 79, 137, 229 Hz): dI/dV the same at every frequency (a resistor), the first point of
+    each line not distorted;
+  - `lockin.time_constant` (e.g. 0.3, 0.1, 0.03, 0.01 s): **LabOne's time constant at each step equal to the value
+    asked for** (the MFLI may round it; the saved column is the value asked for), each line's waits as the log says,
+    and the first point of each line settled (compare with a later point). Then, for the question it is for (how
+    fast a measurement can go): the noise of dI/dV against the time constant;
+  - `lockin.order` (e.g. 1, 4, 8): LabOne shows each order.
 - **Setting the mixing chamber with new values** (round 3, T1, T3, T4, T4b): the setpoint read-back was made
   patient after round 3. A long queue with `T_mc` as the outer axis (as run on 2026-12-01) also covers T4b.
 - **R6 again:** an AWG output left on is caught before the queue starts.
@@ -99,8 +106,9 @@ features in more detail; this page only lists them.
   done 2026-12-04: `engine/controls.py` (today's controls declared; the description's rules read them) and
   `engine/safe_order.py` (the start and the cleanup in order by kind, also for the queue's cleanup after a lost
   connection and the pre-flight's estimate); stage 2's lab check is above. Stage 3, lock-in settings as swept
-  controls, under way (the amplitude built 2026-12-06; its lab check is above); then stage 4, more outputs by name
-  (and `make_safe.py` by kind).
+  controls: the amplitude, frequency, time constant, order and settle built 2026-12-06 and 07 (the lab check is
+  above); the user's docs and an example still to come. Then stage 4, more outputs by name (and `make_safe.py` by
+  kind).
 - **Keithley sourcemeters, a VNA:** when needed. The panel is ready for them (it follows the parts of a description,
   and each instrument brings its own group of settings and setup lines: design.md). What the ENGINE still needs
   for e.g. VNA reflectometry (S11 against frequency, no lock-in, gate or bias): array acquisitions (below); an

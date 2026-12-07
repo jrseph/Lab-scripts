@@ -27,7 +27,12 @@ CONTROLS (the things a description can sweep or hold), so far:
                         (the output limits from the largest), a step between points, dI/dV divided by the amplitude
                         at each point
     "lockin.frequency"  the lock-in's frequency (Hz, above 0), as an axis only: a step between points; the pre-flight's
-                        warnings for every frequency. More lock-in settings to come (docs/design_controls.md, stage 3)
+                        warnings for every frequency
+    "lockin.time_constant", "lockin.order", "lockin.settle"   the demodulator's filter (s; 1 to 8; the wait per
+                        point in time constants), as axes only, with Demod(): a step between points, and the wait per
+                        point (time constant x settle + 5 ms; x4 before a line's first point) follows the values in
+                        force, in the run and in the estimate. The order doesn't change the wait.
+                        (docs/design_controls.md, stage 3)
 Which outputs V_sd and V_g are comes from the wiring in my_setup/device.py (see instrument_helpers/outputs.py).
 
 WHAT IS ACQUIRED at each point: acquire=[...] (engine/acquire.py). Left out: [Demod()], the lock-in's
@@ -172,8 +177,8 @@ from qcodes.parameters import Parameter
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
-from config.settings import (LOCKIN_PREFIX, at_largest_amplitude, check_sweepable, is_lockin_setting,
-                             lockin_setting_of)
+from config.settings import (FILTER, LOCKIN_PREFIX, at_largest_amplitude, at_values, check_sweepable,
+                             is_lockin_setting, lockin_setting_of)
 from config.user_config import UserConfig
 from config.wiring import Wiring
 from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_metadata,
@@ -196,15 +201,13 @@ from pulses.swept import plan_swept_pulse
 # The controls a description can use, and what each is (its kind, names, unit, where it may be written):
 # engine/controls.py
 
-# Lock-in settings as axes (lockin.<setting>) are being built (docs/design_controls.md, stage 3): each step adds the
-# settings it makes work. Until then, the others are refused.
-LOCKIN_AXES_BUILT: tuple = ("amplitude", "frequency")
 # The metadata that gives a lock-in setting as one value (instrument_helpers/mfli.py's MFLIReadout and outputs.py's
-# MFLIOutputs): left out when that setting is swept, rather than recording only one of its values
+# MFLIOutputs): left out when that setting is swept, rather than recording only one of its values. (The wait per
+# point, settling_time_s, follows the time constant and settle, not the order.)
 ONE_VALUE_METADATA = {"amplitude": ("oscillator_amplitude_device", "oscillator_amplitude_output"),
                       "frequency": ("oscillator_frequency",),
                       "time_constant": ("filter_time_constant", "settling_time_s"),
-                      "order": ("filter_order", "settling_time_s"),
+                      "order": ("filter_order",),
                       "settle": ("filter_settling_tc_multiple", "settling_time_s")}
 
 
@@ -337,9 +340,10 @@ class Sweep(BaseModel):
                     raise ValueError(f"{control} is swept, and '{setting}' is also written in this measurement's "
                                      f"lockin=: which one is meant? Take it out of lockin= (the measurement starts at "
                                      f"the axis's first value).")
-                if setting not in LOCKIN_AXES_BUILT:
-                    raise ValueError(f"{control}: sweeping the lock-in's settings is still being built "
-                                     f"(docs/design_controls.md, stage 3), so it can't be used yet.")
+                if setting in FILTER and not any(isinstance(a, Demod) for a in self.acquisitions()):
+                    raise ValueError(f"{control} is a setting of the lock-in's demodulator filter, but this "
+                                     f"measurement doesn't read the demodulator (no Demod() in acquire=): add "
+                                     f"Demod() to acquire=, or take the axis out.")
             elif control not in CONTROLS:
                 raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}, the "
                                  f"pulse's settings as pulse.<setting>, and the lock-in's as lockin.<setting>.")
@@ -499,7 +503,8 @@ class Sweep(BaseModel):
         def span(axis):
             values = axis.points() if axis.control == TIME else axis.values
             control = declared(axis.control)
-            return f"{control.short} = {values[0]:g} to {values[-1]:g} {control.unit}"
+            unit = f" {control.unit}" if control.unit else ""          # (e.g. lockin.order has none)
+            return f"{control.short} = {values[0]:g} to {values[-1]:g}{unit}"
         parts = []
         if len(self.axes) == 2:
             parts += [span(axis) for axis in self.axes]
@@ -598,6 +603,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
     lockin_axes = sweep.lockin_axes()                         # {setting: values}: lock-in settings swept as axes
     if uses_mfli:
         assert config.mfli is not None
+        for setting, values in lockin_axes.items():           # each value, as a lock-in setting (the queue's check
+            for value in sorted(set(values)):                  # does this too), before anything moves
+                at_values(config.mfli, {setting: value}, f"{sweep.name}: the axis {LOCKIN_PREFIX}{setting}")
         outputs = MFLIOutputs(station.mfli, wiring, at_largest_amplitude(config.mfli, lockin_axes),
                               voltage_steps, device_limits)
         controls.update({"V_sd": outputs.V_sd, "V_g": outputs.V_g})
@@ -698,13 +706,17 @@ def run_sweep(station, exp, sweep: Sweep, *,
     timing = {"origin_unix": None} if time_axis is not None else None    # the time axis's start, for T_mc_time
     readings = [acquisition.start(station=station, config=config, wiring=wiring, fridge=fridge, timing=timing)
                 for acquisition in sweep.acquisitions()]
-    settling_time = max((reading.settle_s for reading in readings), default=0.0)
     demod = next((reading for reading in readings if isinstance(reading, DemodReading)), None)
+
+    def settling_time() -> float:
+        """The wait before reading a point (the longest any acquisition needs), with the settings in force now: a
+        lock-in time constant or settle axis changes it between points."""
+        return max((reading.settle_s for reading in readings), default=0.0)
 
     # --- Lock-in settings swept as axes (lockin.<setting>; docs/design_controls.md, stage 3): each changed by a step,
     #     between points (and to its first value before anything is switched on). Every value was checked first
     #     (config/settings.py; the output limits from the largest amplitude, above). dI/dV is divided by the
-    #     amplitude in force at each point ---
+    #     amplitude in force at each point; the wait per point follows the filter in force ---
     def set_lockin(setting: str, value: float) -> None:
         assert outputs is not None
         if setting == "amplitude":
@@ -713,8 +725,11 @@ def run_sweep(station, exp, sweep: Sweep, *,
                 demod.readout.set_excitation(float(value))
         elif setting == "frequency":      # (dI/dV doesn't depend on it: the readout is unchanged)
             outputs.set_frequency(float(value))
+        elif setting in FILTER:           # (Sweep refuses these without Demod())
+            assert demod is not None
+            demod.readout.set_filter(setting, float(value))
         else:
-            raise ValueError(f"lockin.{setting} can't be swept yet (LOCKIN_AXES_BUILT).")
+            raise ValueError(f"lockin.{setting}: no way to set it during a run.")
         logging.debug(f"Lock-in: {setting} = {float(value):g} {declared(LOCKIN_PREFIX + setting).unit}")
     for setting in lockin_axes:
         control = declared(LOCKIN_PREFIX + setting)
@@ -812,9 +827,24 @@ def run_sweep(station, exp, sweep: Sweep, *,
                      if "frequency" in lockin_axes else f"{mfli_cfg.oscillator.frequency:g} Hz")
         excitation = ("DC" if np.isclose(mfli_cfg.oscillator.frequency, 0.0) else
                       f"{frequency}, {amplitude} at the device")
-        logging.info(f"Lock-in: {excitation}, TC {mfli_cfg.demod.filter_time_constant:g} s, order "
-                     f"{mfli_cfg.demod.filter_order} -> {demod.settle_s:.3g} s per point ({4 * demod.settle_s:.3g} s "
-                     f"before the first{'' if outer is None else ' of each line'})")
+        first = f"before the first{'' if outer is None else ' of each line'}"
+        if any(setting in lockin_axes for setting in FILTER):
+            # (from the axes' values: the readout is set to their first values only once the run starts)
+            def swept(setting: str, one, unit: str = "") -> str:
+                values = lockin_axes.get(setting)
+                return f"{one:g}{unit}" if values is None else f"swept {min(values):g} to {max(values):g}{unit}"
+            waits = [demod.readout.settling_for(at_values(mfli_cfg, {"time_constant": tc, "settle": settle}))
+                     for tc in set(lockin_axes.get("time_constant", [mfli_cfg.demod.filter_time_constant]))
+                     for settle in set(lockin_axes.get("settle", [mfli_cfg.demod.filter_settling_tc_multiple]))]
+            wait = (f"{waits[0]:.3g} s per point (x4 {first})" if len(waits) == 1 else
+                    f"{min(waits):.3g} to {max(waits):.3g} s per point, as the axis sets it (x4 {first})")
+            logging.info(f"Lock-in: {excitation}, TC {swept('time_constant', mfli_cfg.demod.filter_time_constant, ' s')}"
+                         f", order {swept('order', mfli_cfg.demod.filter_order)}, settle "
+                         f"{swept('settle', mfli_cfg.demod.filter_settling_tc_multiple, ' tc')} -> {wait}")
+        else:
+            logging.info(f"Lock-in: {excitation}, TC {mfli_cfg.demod.filter_time_constant:g} s, order "
+                         f"{mfli_cfg.demod.filter_order} -> {demod.settle_s:.3g} s per point ({4 * demod.settle_s:.3g} s "
+                         f"{first})")
     if "acquire" in added:
         logging.info(f"Acquiring: {added['acquire']}")
     if time_axis is not None:
@@ -924,7 +954,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
             if inner is None:
                 # A one-off reading: nothing is swept. The usual settling (4x, as before a line's first point), then
                 # every acquisition once
-                time.sleep(settling_time * 4)
+                time.sleep(settling_time() * 4)
                 read = [pair for reading in readings for pair in reading.read()]
                 as_set = [(shift_column, gate_now["shift"])] if shift_column is not None else []
                 datasaver.add_result(*read, *as_set)
@@ -974,7 +1004,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
                     if inner.control == TIME:
                         # Nothing is set along a time axis: the usual settling once, then each point at its time
                         if i == 0:
-                            time.sleep(settling_time * 4)
+                            time.sleep(settling_time() * 4)
                             origin = _start_clock(clock, timing)
                         assert origin is not None
                         while pending and pending[0].time <= value:       # events due before this point
@@ -991,8 +1021,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
                         set_inner(value)
                         if inner is field_axis:          # the field as the only axis
                             after_field_step(value)
-                        # An extra conservative wait before the first point of a line, the standard settling time after that
-                        time.sleep(settling_time * 4 if i == 0 else settling_time)
+                        # An extra conservative wait before the first point of a line, the standard settling time after
+                        # that (with the filter in force at this point)
+                        time.sleep(settling_time() * 4 if i == 0 else settling_time())
                     # Each acquisition, in the order written (by default one demod sample -> I or dI/dV, X, Y, R, phase)
                     setpoints = [(set_inner, value)]
                     if set_outer is not None:

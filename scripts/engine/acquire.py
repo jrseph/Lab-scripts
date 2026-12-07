@@ -26,7 +26,8 @@ For the engine (engine/sweep.py), each acquisition has:
     instruments                 what must be connected ("mfli", "proteox")
     describe()                  e.g. "Temperature(T_mc)", for the pre-flight check and the metadata
     start(...)                  as its measurement starts: a reading object for that measurement, with
-        settle_s                    how long to wait after a control changes, before reading
+        settle_s                    how long to wait after a control changes, before reading (asked again at
+                                    each point: it may change during a measurement)
         parameters                  the columns it saves
         read()                      its values at this point, as (parameter, value) pairs
         metadata(), end_metadata()  once at the start, and once at the end
@@ -68,8 +69,12 @@ class DemodReading:
 
     def __init__(self, readout: MFLIReadout):
         self.readout = readout
-        self.settle_s = readout.settling_time
         self.parameters = readout.parameters
+
+    @property
+    def settle_s(self) -> float:
+        """The wait with the filter in force now: a lock-in time constant or settle axis changes it between points."""
+        return self.readout.settling_time
 
     def read(self) -> list:
         return self.readout.read()

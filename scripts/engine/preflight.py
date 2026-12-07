@@ -38,12 +38,14 @@ fridge. Each measurement is assumed to start from where the one before ended (th
 at the `start` values, default 0, and the bias at 0 V, off).
 """
 
+import itertools
 import math
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from config.settings import at_largest_amplitude, is_lockin_setting, settled_percent
+from config.settings import (LOCKIN_PREFIX, SWEEPABLE, at_largest_amplitude, at_values, is_lockin_setting,
+                             settled_percent)
 from config.user_config import UserConfig
 from core.utils import duration_text
 from reference.MFLI_demod_filter_settling import settling_df
@@ -196,13 +198,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
         except ValueError as e:
             report.problems.append(str(e))
             return report
-        order, settle = config.mfli.demod.filter_order, config.mfli.demod.filter_settling_tc_multiple
-        reached = settled_percent(order, settle)
-        if reached in ("<50%", "50%", "63%"):
-            needed = settling_df.loc[int(order), "99%"]
-            report.warnings.append(f"Each point is read after {settle:g} time constants: with filter order {order} the "
-                                   f"signal has only settled to {reached} (99% needs {needed:g}). Raise 'settle' if "
-                                   f"that isn't intended.")
+        report.warnings += _at_every_value(sweep, config.mfli, ("order", "settle"), _settled_warning)
         report.warnings += setting_warnings(sweep, config, wiring, outputs)
     if report.problems:          # no duration for a measurement that can't run as written
         return report
@@ -228,27 +224,27 @@ def _magnet_problems(sweep: Sweep, config: UserConfig) -> list[str]:
     return problems
 
 
-def _demod_settling(config: UserConfig) -> float | None:
-    """Demod()'s wait per point (TC x settle + 5 ms), or None if the lock-in settings are missing."""
-    if config.mfli is None:
-        return None
-    return MFLIReadout.settling_for(config.mfli)
-
-
 def _time_warnings(sweep: Sweep, config: UserConfig) -> list[str]:
-    """Points along a time axis that come faster than what is read can change (warnings: you decide)."""
+    """Points along a time axis that come faster than what is read can change (warnings: you decide). With a lock-in
+    time constant or settle axis, at each of their values."""
     axis = sweep.time_axis()
     if axis is None:
         return []
-    assert axis.every is not None
+    every = axis.every
+    assert every is not None
     warnings = []
     acquisitions = sweep.acquisitions()
-    settling = _demod_settling(config) if any(isinstance(a, Demod) for a in acquisitions) else None
-    if settling is not None and axis.every < settling:
-        warnings.append(f"Time axis: a point every {axis.every:g} s, but the lock-in takes {settling:.3g} s to settle "
-                        f"(time constant x settle): neighbouring points are not independent. That's fine for a "
-                        f"smooth trace; for independent points, make `every` at least {settling:.3g} s.")
-    if any(isinstance(a, Temperature) for a in acquisitions) and axis.every < FRIDGE_READ_EVERY_S:
+
+    def faster_than_settling(cfg) -> dict[str, str]:
+        settling = MFLIReadout.settling_for(cfg)            # Demod()'s wait per point (TC x settle + 5 ms)
+        if every >= settling:
+            return {}
+        return {"settling": f"Time axis: a point every {every:g} s, but the lock-in takes {settling:.3g} s to settle "
+                            f"(time constant x settle): neighbouring points are not independent. That's fine for a "
+                            f"smooth trace; for independent points, make `every` at least {settling:.3g} s."}
+    if config.mfli is not None and any(isinstance(a, Demod) for a in acquisitions):
+        warnings += _at_every_value(sweep, config.mfli, ("time_constant", "settle"), faster_than_settling)
+    if any(isinstance(a, Temperature) for a in acquisitions) and every < FRIDGE_READ_EVERY_S:
         warnings.append(f"Time axis: a point every {axis.every:g} s, but DECS gives a new fridge reading only about "
                         f"every {FRIDGE_READ_EVERY_S:g} s (sometimes 10 s): several points in a row will have the "
                         f"same temperature.")
@@ -261,9 +257,72 @@ SIGOUT_RANGES = (0.01, 0.1, 1.0, 10.0)    # V: the MFLI's sigout ranges
 RANGE_USED_AT_LEAST = 0.1                 # below 10 % of the sigout range used: suggest a smaller range
 
 
-def _frequency_warnings(cfg, frequency: float) -> dict[str, str]:
-    """The warnings that depend on the lock-in frequency, at `frequency`, by kind (in the order they are given)."""
+NOUNS = {"amplitude": "amplitudes", "frequency": "frequencies", "time_constant": "time constants", "order": "orders",
+         "settle": "settle values"}           # a lock-in axis's values, e.g. "of the axis's 4 frequencies"
+SHOWN_AT_MOST = 8                             # combinations listed where a warning applies (then "and N more")
+
+
+def _at_every_value(sweep: Sweep, cfg, depends_on: tuple, warnings_at) -> list[str]:
+    """Warnings that depend on some lock-in settings (`depends_on`): warnings_at(settings) -> {kind: text}, worked out
+    at every combination of the values of those this measurement sweeps (the others as it starts). Each kind is given
+    once, its text at the first combination it applies to, saying where it applies. With none of them swept, just
+    as warnings_at gives them (word for word as before: tests/test_estimates.py)."""
+    axes = {s: list(dict.fromkeys(values)) for s, values in sweep.lockin_axes().items() if s in depends_on}
+    combinations = [dict(zip(axes, values)) for values in itertools.product(*axes.values())]   # ([{}]: none swept)
+    by_kind: dict[str, tuple[str, list]] = {}
+    for combination in combinations:
+        settings = at_values(cfg, combination) if combination else cfg
+        for kind, text in warnings_at(settings).items():
+            by_kind.setdefault(kind, (text, []))[1].append(combination)
+    if len(combinations) == 1:
+        return [text for text, _ in by_kind.values()]
+    return [f"{text} ({_where(axes, at, len(combinations))})" for text, at in by_kind.values()]
+
+
+def _where(axes: dict, at: list, total: int) -> str:
+    """Where a warning applies, e.g. "lockin.frequency: this applies at 49, 151 Hz of the axis's 4 frequencies.", or
+    with two lock-in axes "lockin.time_constant and lockin.frequency: this applies at 0.003 s with 7 Hz, ... (3 of the
+    4 combinations)."."""
+    if len(axes) == 1:
+        (setting,) = axes
+        unit = f" {SWEEPABLE[setting]}" if SWEEPABLE[setting] else ""
+        values = ", ".join(f"{combination[setting]:g}" for combination in at)
+        return f"{LOCKIN_PREFIX}{setting}: this applies at {values}{unit} of the axis's {total} {NOUNS[setting]}."
+
+    def value(setting: str, v: float) -> str:          # e.g. "0.003 s", "order 4"
+        return f"{v:g} {SWEEPABLE[setting]}" if SWEEPABLE[setting] else f"{setting} {v:g}"
+    shown = ", ".join(" with ".join(value(s, combination[s]) for s in axes) for combination in at[:SHOWN_AT_MOST])
+    more = f", and {len(at) - SHOWN_AT_MOST} more" if len(at) > SHOWN_AT_MOST else ""
+    return (f"{' and '.join(LOCKIN_PREFIX + s for s in axes)}: this applies at {shown}{more} ({len(at)} of the "
+            f"{total} combinations).")
+
+
+def _settled_warning(cfg) -> dict[str, str]:
+    """Each point read before the filter has settled to 90 % (the order and settle, from the MFLI's table)."""
+    order, settle = cfg.demod.filter_order, cfg.demod.filter_settling_tc_multiple
+    reached = settled_percent(order, settle)
+    if reached not in ("<50%", "50%", "63%"):
+        return {}
+    needed = settling_df.loc[int(order), "99%"]
+    return {"settled": f"Each point is read after {settle:g} time constants: with filter order {order} the signal has "
+                       f"only settled to {reached} (99% needs {needed:g}). Raise 'settle' if that isn't intended."}
+
+
+def _ripple_warning(cfg) -> dict[str, str]:
+    """A time constant shorter than one period of the lock-in frequency, with the sinc filter off."""
+    frequency, tc = cfg.oscillator.frequency, cfg.demod.filter_time_constant
+    if np.isclose(frequency, 0.0) or cfg.demod.sinc or tc >= 1 / frequency:
+        return {}
+    return {"ripple": f"The time constant ({tc:g} s) is shorter than one period of the lock-in frequency "
+                      f"(1/{frequency:g} Hz = {1 / frequency:.3g} s), and the sinc filter is off: the ripple at twice "
+                      f"the frequency stays in the data. Lengthen the time constant"
+                      + (", or turn the sinc filter on ('sinc': True)." if frequency <= SINC_MAX_FREQUENCY else ".")}
+
+
+def _frequency_warnings(cfg) -> dict[str, str]:
+    """The warnings that depend on the lock-in frequency (only), by kind (in the order they are given)."""
     found = {}
+    frequency = cfg.oscillator.frequency
     dc = bool(np.isclose(frequency, 0.0))
     if cfg.demod.sinc and dc:
         found["sinc"] = ("The sinc filter is on for a DC measurement (frequency 0). It removes the ripple at twice "
@@ -282,33 +341,19 @@ def _frequency_warnings(cfg, frequency: float) -> dict[str, str]:
             found["mains"] = (f"The lock-in frequency, {frequency:g} Hz, is at or near {harmonic * MAINS_HZ:g} Hz, a "
                               f"harmonic of the {MAINS_HZ:g} Hz mains, where pickup is strongest. A frequency between "
                               f"the harmonics (e.g. 137 Hz or 229 Hz) avoids it.")
-        tc = cfg.demod.filter_time_constant
-        if not cfg.demod.sinc and tc < 1 / frequency:
-            found["ripple"] = (f"The time constant ({tc:g} s) is shorter than one period of the lock-in frequency "
-                               f"(1/{frequency:g} Hz = {1 / frequency:.3g} s), and the sinc filter is off: the ripple at "
-                               f"twice the frequency stays in the data. Lengthen the time constant"
-                               + (", or turn the sinc filter on ('sinc': True)." if frequency <= SINC_MAX_FREQUENCY
-                                  else "."))
     return found
 
 
 def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: MFLIOutputs) -> list[str]:
     """Lock-in settings that are allowed but probably not intended for this measurement (warnings: you decide). With
-    a frequency axis, those that depend on the frequency are worked out at every frequency: each kind is given once
-    (at the first frequency it applies to), saying at which of the axis's frequencies it applies."""
+    lock-in axes, those that depend on the swept settings are worked out at every value (_at_every_value): the
+    frequency's at every frequency, the ripple at every combination of time constant and frequency."""
     cfg = config.mfli
     assert cfg is not None
     warnings = []
     dc = bool(np.isclose(cfg.oscillator.frequency, 0.0))
-    frequencies = list(dict.fromkeys(sweep.lockin_axes().get("frequency", [cfg.oscillator.frequency])))
-    by_kind: dict[str, tuple[str, list]] = {}
-    for frequency in frequencies:
-        for kind, text in _frequency_warnings(cfg, frequency).items():
-            by_kind.setdefault(kind, (text, []))[1].append(frequency)
-    for text, at in by_kind.values():
-        warnings.append(text if len(frequencies) == 1 else
-                        f"{text} (lockin.frequency: this applies at {', '.join(f'{f:g}' for f in at)} Hz of the "
-                        f"axis's {len(frequencies)} frequencies.)")
+    warnings += _at_every_value(sweep, cfg, ("frequency",), _frequency_warnings)
+    warnings += _at_every_value(sweep, cfg, ("frequency", "time_constant"), _ripple_warning)
     if cfg.demod.input_type == "sigin" and cfg.sigin.imp50:
         warnings.append("The signal input is set to 50 ohm ('sigin_50ohm': True). With a current preamp driving it, "
                         "the 50 ohm load roughly halves the preamp's output, so the current reads too low. Set "
@@ -343,7 +388,9 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
               start: dict, pulse: AwgPlan | None = None, swept: SweptPulse | None = None,
               fridge_settle: dict | None = None) -> dict:
     """Walk through the run in the engine's order (engine/sweep.py), adding up its waits. outputs None: the
-    measurement doesn't use the MFLI's outputs. fridge_settle: the stability settings, if it sets the fridge."""
+    measurement doesn't use the MFLI's outputs. settling: the wait per point as it starts (0: it doesn't read the
+    demodulator); a lock-in time constant or settle axis changes it, point by point, as in the run.
+    fridge_settle: the stability settings, if it sets the fridge."""
     t = {"settling": 0.0, "voltage ramps": 0.0, "magnet ramps": 0.0, "magnet pauses": 0.0}
     if sweep.time_axis() is not None:
         t["waiting"] = 0.0                         # along a time axis: until each point's time
@@ -363,6 +410,21 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
     now = {"V_g": float(start["V_g"]), "V_sd": 0.0, "field_z": float(start["field_z"])}
     if swept is not None:                          # the first values: what is uploaded at the start
         now.update({f"pulse.{s}": float(sweep.values_of(f"pulse.{s}")[0]) for s in swept.settings})
+    lockin_axes = sweep.lockin_axes()
+    now.update({LOCKIN_PREFIX + s: float(values[0]) for s, values in lockin_axes.items()})   # (each at its first)
+    wait_axes = [s for s in ("time_constant", "settle") if s in lockin_axes]       # what the wait per point follows
+    waits = {}
+
+    def settling_now() -> float:
+        """The wait per point with the lock-in settings in force, as the run's MFLIReadout.settling_time works it
+        out (a time constant or settle axis changes it between points). `settling` itself unless one is swept."""
+        if not wait_axes or not settling:
+            return settling
+        key = tuple(now[LOCKIN_PREFIX + s] for s in wait_axes)
+        if key not in waits:
+            assert config.mfli is not None
+            waits[key] = MFLIReadout.settling_for(at_values(config.mfli, dict(zip(wait_axes, key))))
+        return waits[key]
 
     def set_control(control: str, value: float) -> None:
         value = float(value)
@@ -421,7 +483,7 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
     safe_order.start(starting)                     # (`start` here: where the gate and field begin)
 
     if inner is None:                      # a one-off reading: the usual settling, then one read
-        t["settling"] += settling * 4
+        t["settling"] += settling_now() * 4
         lines = []
     elif outer is None:
         lines = [(None, inner.points())]
@@ -441,7 +503,7 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
             if inner.zigzag and line_number % 2 == 1:
                 line = line[::-1]
         if inner.control == TIME:          # the usual settling once, then each point at its time
-            t["settling"] += settling * 4
+            t["settling"] += settling_now() * 4
             t["waiting"] += float(line[-1])
             for event in sweep.events:     # (its ramps happen while waiting for the next point)
                 now.update({control: float(value) for control, value in event.set.items()})
@@ -451,7 +513,7 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
                 field_step(value)
             else:
                 set_control(inner.control, value)
-            t["settling"] += settling * 4 if i == 0 else settling
+            t["settling"] += settling_now() * 4 if i == 0 else settling_now()
 
     # The end of a run that completes, in the engine's order: the bias to 0, the gate to its end value, the field to
     # its end value. (The fridge's end value is sent, not waited for.)

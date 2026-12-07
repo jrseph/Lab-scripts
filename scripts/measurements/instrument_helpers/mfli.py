@@ -6,6 +6,7 @@ from qcodes.parameters import Parameter
 from qcodes.validators import Numbers
 
 from config.mfli_config import MFLIConfig
+from config.settings import FILTER, at_values
 from core import ask
 from core.safety import UserAbort
 
@@ -409,6 +410,19 @@ class MFLIReadout:
                              f"readout: only a lock-in readout's amplitude changes, and it must be above 0.")
         self.excitation_at_device = float(amplitude_device)
 
+    def set_filter(self, setting: str, value: float) -> None:
+        """A lock-in time constant, order or settle axis (the engine): the filter from the next point on. The time
+        constant and the order are sent to the demodulator; settle is only the wait, so nothing is sent for it. The
+        wait per point (settling_time) follows. The value is checked first, like one written in lockin=: nothing is
+        sent if it isn't allowed. (The settings this readout was given are left as they are: it keeps its own copy.)"""
+        if setting not in FILTER:
+            raise ValueError(f"lockin.{setting} isn't a setting of the demodulator's filter ({', '.join(FILTER)}).")
+        self._cfg = at_values(self._cfg, {setting: value}, f"lockin.{setting}")
+        if setting == "time_constant":
+            self._demod.timeconstant(self._cfg.demod.filter_time_constant)
+        elif setting == "order":
+            self._demod.order(self._cfg.demod.filter_order)          # (checked: a whole number, 1 to 8)
+
     @property
     def parameters(self) -> list[Parameter]:
         """Primary readout first, so plottr lists it at the top."""
@@ -416,7 +430,8 @@ class MFLIReadout:
 
     @property
     def settling_time(self) -> float:
-        """Seconds to wait after a setpoint change: filter TC x chosen multiple, plus 5 ms for communication overhead."""
+        """Seconds to wait after a setpoint change: filter TC x chosen multiple, plus 5 ms for communication overhead.
+        With the filter in force now (set_filter changes it)."""
         return self.settling_for(self._cfg)
 
     @staticmethod

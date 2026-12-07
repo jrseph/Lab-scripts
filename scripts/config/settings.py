@@ -72,6 +72,9 @@ _REVERSE = {where: name for name, where in ALL_NAMES.items()}
 # The lock-in settings a measurement can sweep as an axis, Axis(control="lockin.amplitude", ...), with their units
 LOCKIN_PREFIX = "lockin."
 SWEEPABLE = {"amplitude": "V", "frequency": "Hz", "time_constant": "s", "order": "", "settle": ""}
+# ...of which these are the demodulator's filter: swept only by a measurement that reads the demodulator (Demod()).
+# The wait per point follows the time constant and settle (MFLIReadout.settling_for); the order doesn't change it.
+FILTER = ("time_constant", "order", "settle")
 # ...and why the others can't be
 NOT_SWEPT = {
     "harmonic": "at another harmonic the lock-in measures something else (at the 2nd, R isn't dI/dV), so what is "
@@ -130,6 +133,16 @@ def mfli_settings(flat: dict, where: str = "lock-in settings") -> MFLIConfig:
         location = tuple(str(part) for part in error["loc"])
         name = _REVERSE.get((location[0], location[1]) if len(location) > 1 else (None, location[0]), ".".join(location))
         raise ValueError(f"{where}: '{name}' = {flat.get(name)!r} is not allowed ({error['msg']}).") from None
+
+
+def at_values(config: MFLIConfig, values: dict, where: str = "lock-in settings") -> MFLIConfig:
+    """`config` with these lock-in settings changed ({name in `lockin`: value}, e.g. a swept setting at one point): a
+    new MFLIConfig, checked like settings written in lockin= (ValueError naming the setting if a value isn't allowed).
+    `config` itself is never changed. The run (MFLIReadout.set_filter), the estimate's wait per point and the
+    pre-flight's warnings at each value all work out the settings at a value with this."""
+    written = {name: getattr(config if section is None else getattr(config, section), key)
+               for name, (section, key) in ALL_NAMES.items()}
+    return mfli_settings({**written, **values}, where)
 
 
 def magnet_settings(magnet_setup: dict) -> MiPSConfig:
@@ -273,15 +286,33 @@ def _amplitude_text(s: Settings) -> str:
     return "-" if _is_dc(s) else f"{s.values['amplitude'] * 1e6:g} uV"
 
 
+def _swept_or_written(s: Settings, name: str, unit: str = "") -> str:
+    """e.g. "0.1 s", "swept 0.003 to 0.03 s" (an axis), "4", "swept 1 to 8"."""
+    if name in s.swept:
+        return f"swept {min(s.swept[name]):g} to {max(s.swept[name]):g}{unit}"
+    return f"{s.values[name]:g}{unit}"
+
+
+def _settle_text(s: Settings) -> str:
+    """e.g. "10 tc (99%)"; with a settle or order axis, the range: "swept 1 to 20 tc (<50% to 99%)" (how far the
+    filter has settled: from the order and settle, at every combination of their values)."""
+    from reference.MFLI_demod_filter_settling import settling_df
+    levels = ["<50%", *settling_df.columns]
+    reached = sorted({settled_percent(order, settle) for order in s.swept.get("order", [s.values["order"]])
+                      for settle in s.swept.get("settle", [s.values["settle"]])}, key=levels.index)
+    percent = reached[0] if len(reached) == 1 else f"{reached[0]} to {reached[-1]}"
+    return f"{_swept_or_written(s, 'settle', ' tc')} ({percent})"
+
+
 def panel_group(s: Settings) -> dict:
     """One measurement's lock-in settings as the panel's Plan tab shows them: a group of columns (engine/check.py's
     check_data), each with its text, whether it changed from the measurement before, and more under hover."""
     v = s.values
     texts = {"frequency": _frequency_text(s),
              "amplitude": _amplitude_text(s),
-             "time_constant": f"{v['time_constant']:g} s",
-             "order": str(v["order"]),
-             "settle": f"{v['settle']:g} tc ({settled_percent(v['order'], v['settle'])})"}
+             "time_constant": _swept_or_written(s, "time_constant", " s"),
+             "order": _swept_or_written(s, "order"),
+             "settle": _settle_text(s)}
     tips = {}
     if s.preset:
         tips["frequency"] = f"preset {s.preset}"
@@ -311,12 +342,12 @@ def format_settings(names: list[str], settings: list[Settings], used: Optional[l
         v = s.values
         frequency = _frequency_text(s)
         amplitude = _amplitude_text(s)
-        time_constant = f"{v['time_constant']:g} s"
-        settle = f"{v['settle']:g} tc ({settled_percent(v['order'], v['settle'])})"
+        time_constant = _swept_or_written(s, "time_constant", " s")
+        settle = _settle_text(s)
         others = sorted(n for n in s.changed if n not in ("frequency", "amplitude", "time_constant", "order", "settle"))
         extra = ("   also: " + ", ".join(f"{n} {v[n]!r}" for n in others)) if others else ""
         rows.append(f"  {number:>2}  {name[:28]:28s} {mark(s, 'frequency', frequency):>12s} {mark(s, 'amplitude', amplitude):>12s} "
-                    f"{mark(s, 'time_constant', time_constant):>13s} {mark(s, 'order', str(v['order'])):>7s}  "
+                    f"{mark(s, 'time_constant', time_constant):>13s} {mark(s, 'order', _swept_or_written(s, 'order')):>7s}  "
                     f"{mark(s, 'settle', settle)}" + (f"  [preset {s.preset}]" if s.preset else "") + extra)
     rows.append("  (* = changed from the measurement before)")
     return "\n".join(rows)
