@@ -533,12 +533,29 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
        - Tests: `test_panel.py` (the thermometry setup, row by row), `test_check.py` and `test_simulate.py`.
 2. **The names in measurements:** declarations made from the wiring, accepted by the queue's check; the
    pre-flight's checks (limits, ranges) and estimate; the metadata; the check's and the panel's text. A
-   measurement that uses one is refused by the run, as still being built.
+   measurement that uses one is refused by the run, as still being built. In two commits:
+   - **2a, the names:** a measurement may use them, and the queue's check looks them up in the wiring.
+     - **Done 2026-12-09:**
+       - A measurement is written without the wiring, so any `V_` name that isn't one of `CONTROLS` is taken as
+         a name from the wiring (`engine/controls.py`'s `is_wiring_name`). Its kind is `UNRESOLVED` until the
+         wiring is known, and `declared(name, wiring)` gives it by its kind.
+       - As it is written (`Sweep`): an axis, held, or changed by an event (`At`); used once; an end value is a
+         number, and only for a name that is used. Any other unknown name is refused as before, with
+         `more_outputs` in the list. `V_ac` (a role, not an output) is refused with a pointer to
+         `lockin.amplitude`.
+       - The queue's check (`engine/preflight.py`'s `wiring_name_problems`): the name must be in the wiring; a
+         gate needs its end value, as `V_g` does; a bias can't have one, as `V_sd` can't.
+       - Refused when run, before anything is connected (`engine/run.py`), and by `run_sweep` itself.
+       - Tests: `test_engine_descriptions.py`, `test_check.py`, `test_acquisitions.py` and `test_simulate.py`.
+   - **2b, the pre-flight:** their limits and ranges; the estimate (their steps, the start and the end, the
+     events); the metadata when `more_outputs` isn't empty; where an output that isn't used is at the start.
 3. **Moving them:**
    - The start and the end by kind, the events, and the cleanup after a stop and after a lost connection.
    - The gate's start check covers every bias.
    - The tests with two gates and two biases.
-   - Then the "still being built" refusal is removed.
+   - Then the "still being built" refusal is removed. `run_sweep` then looks each name up in the wiring itself
+     (`wiring_name_problems`): until then it refuses any `V_` name it doesn't know, misspelt or not, as still
+     being built.
 4. **Bias end values:** the behaviour change (way (i)), with its tests and decision 1's text.
 5. **The docs:** running_measurements.md, a heater example (a time axis with events), and the lab check
    (roadmap).

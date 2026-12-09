@@ -187,7 +187,7 @@ from core import status
 from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
 from engine.acquire import Acquisition, Demod, DemodReading, Temperature
-from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, names_with
+from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, is_wiring_name, names_with
 from engine.safe_order import Leaving, Starting, end_steps, mfli_leaving, start
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
 from measurements.instrument_helpers.temperature import (COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE,
@@ -278,13 +278,14 @@ class At(BaseModel):
         if not values:
             raise ValueError("this event sets nothing: e.g. At(30.0, set={'V_sd': 50e-6}).")
         changeable = [name for name, control in CONTROLS.items() if control.in_events]
-        others = [control for control in values if control not in changeable]
+        others = [control for control in values if control not in changeable and not is_wiring_name(control)]
         if others:
-            raise ValueError(f"an event can't change {', '.join(others)}: so far only {', '.join(changeable)}.")
+            raise ValueError(f"an event can't change {', '.join(others)}: only {', '.join(changeable)} and the "
+                             f"outputs in more_outputs (my_setup/device.py).")
         return values
 
     def describe(self) -> str:
-        return f"at {self.time:g} s " + ", ".join(f"{control} = {value:g} {CONTROLS[control].unit}"
+        return f"at {self.time:g} s " + ", ".join(f"{control} = {value:g} {declared(control).unit}"
                                                   for control, value in self.set.items())
 
 
@@ -344,10 +345,14 @@ class Sweep(BaseModel):
                     raise ValueError(f"{control} is a setting of the lock-in's demodulator filter, but this "
                                      f"measurement doesn't read the demodulator (no Demod() in acquire=): add "
                                      f"Demod() to acquire=, or take the axis out.")
-            elif control not in CONTROLS:
+            elif control not in CONTROLS and not is_wiring_name(control):
+                if control == "V_ac":
+                    raise ValueError("V_ac is the lock-in's AC excitation, set by its amplitude: to sweep it, use "
+                                     "Axis(control='lockin.amplitude', ...); to fix it, write amplitude in lockin=.")
                 raise ValueError(f"Unknown control '{control}'. The controls are: {', '.join(CONTROLS)}, the "
-                                 f"pulse's settings as pulse.<setting>, and the lock-in's as lockin.<setting>.")
-            elif not CONTROLS[control].holdable and (control in self.hold or control in self.end):
+                                 f"outputs in more_outputs (my_setup/device.py, each starting with V_), the pulse's "
+                                 f"settings as pulse.<setting>, and the lock-in's as lockin.<setting>.")
+            elif not declared(control).holdable and (control in self.hold or control in self.end):
                 raise ValueError(f"{control} can only be an axis"
                                  + (": Axis(control='time', every=..., duration=...)." if control == TIME else "."))
         for axis in self.axes:
@@ -362,7 +367,8 @@ class Sweep(BaseModel):
             if repeated:
                 raise ValueError(f"acquire lists {', '.join(repeated)} more than once.")
         uses_mfli = self.uses_mfli()
-        for name, control in CONTROLS.items():
+        for name in [*CONTROLS, *self.wiring_names()]:
+            control = declared(name)
             uses = swept.count(name) + (name in self.hold)
             if uses == 0 and control.needed_with_mfli and uses_mfli:
                 raise ValueError(f"{name} is neither swept nor held. If it should stay fixed, add it to hold, "
@@ -393,6 +399,12 @@ class Sweep(BaseModel):
                                  f"axes=[Axis(control='{name}', ...), Axis(...)]. (Or hold it: hold={{'{name}': ...}}.)")
         used = set(swept) | set(self.hold)
         for name, value in self.end.items():
+            if is_wiring_name(name):    # (its kind's rules once the wiring is known: engine/preflight.py)
+                if isinstance(value, str):
+                    raise ValueError(f"end['{name}'] = {value!r}: give a number.")
+                if name not in used:
+                    raise ValueError(f"end gives a value for {name}, but it is neither swept nor held.")
+                continue
             control = CONTROLS[name]                      # (unknown names and the pulse's settings: refused before)
             if control.kind == "bias":
                 raise ValueError(f"{control.what.capitalize()} always ends at 0 V with its output off, so it can't be "
@@ -437,6 +449,12 @@ class Sweep(BaseModel):
                 if control not in self.hold:
                     raise ValueError(f"The event {event.describe()} changes {control}, so {control} must be in hold "
                                      f"(its value before the first event), e.g. hold={{'{control}': 0.0}}.")
+
+    def wiring_names(self) -> list[str]:
+        """The names from the wiring (more_outputs in my_setup/device.py) this measurement uses, in the order met."""
+        named = [*(axis.control for axis in self.axes), *self.hold, *self.end,
+                 *(control for event in self.events for control in event.set)]
+        return list(dict.fromkeys(name for name in named if is_wiring_name(name)))
 
     def acquisitions(self) -> list:
         """What is read at each point, in order (left out: [Demod()]). A measurement that sets the fridge also
@@ -510,7 +528,7 @@ class Sweep(BaseModel):
             parts += [span(axis) for axis in self.axes]
         elif self.axes and self.axes[0].control == TIME:
             parts.append(span(self.axes[0]))
-        parts += [f"{CONTROLS[name].short} = {value:g} {CONTROLS[name].unit}" for name, value in self.hold.items()]
+        parts += [f"{declared(name).short} = {value:g} {declared(name).unit}" for name, value in self.hold.items()]
         if self.pulse is not None:
             parts.append(f"pulse {self.pulse}")
         return f"{self.name} | {', '.join(parts)}" if parts else self.name
@@ -521,9 +539,9 @@ class Sweep(BaseModel):
         stop the magnet holds where it is and the heater is left as it is). The bias always ends at 0 V with its
         output off, so it isn't listed. "" if `end` gives nothing (the controls are left as they are)."""
         def text(name, value):
-            return "heater off" if value == OFF else f"{CONTROLS[name].short} {value:g} {CONTROLS[name].unit}"
-        always = [text(name, value) for name, value in self.end.items() if CONTROLS[name].kind != "slow"]
-        completed = [text(name, value) for name, value in self.end.items() if CONTROLS[name].kind == "slow"]
+            return "heater off" if value == OFF else f"{declared(name).short} {value:g} {declared(name).unit}"
+        always = [text(name, value) for name, value in self.end.items() if declared(name).kind != "slow"]
+        completed = [text(name, value) for name, value in self.end.items() if declared(name).kind == "slow"]
         parts = [", ".join(always)] if always else []
         if completed:
             parts.append("if it completes: " + ", ".join(completed))
@@ -568,6 +586,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
     fridge: the Proteox (core/fridge.py's Fridge), or None if it isn't connected: its temperature goes in the
     metadata, Temperature(...) reads it, and T_mc or P_mc set it.
     """
+    if sweep.wiring_names():      # (stage 4, step 3; the queue refuses them first: engine/run.py)
+        raise ValueError(f"{sweep.name}: setting {', '.join(sweep.wiring_names())} (more_outputs) is still being "
+                         f"built. Nothing has been moved.")
     uses_mfli = sweep.uses_mfli()
     if uses_mfli:
         assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
@@ -743,8 +764,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
     event_columns = {}
     for event in sweep.events:
         for control in event.set:
-            event_columns.setdefault(control, Parameter(name=control, label=f"{CONTROLS[control].words.capitalize()} "
-                                                        f"(as set; changed by events)", unit=CONTROLS[control].unit))
+            event_columns.setdefault(control, Parameter(name=control, label=f"{declared(control).words.capitalize()} "
+                                                        f"(as set; changed by events)", unit=declared(control).unit))
 
     # Swept controls, in the order they are registered (the LAST is plottr's x axis)
     stored = tuple(controls[control] for control in sweep.stored_order())
@@ -799,7 +820,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         added["events"] = "; ".join(event.describe() for event in sorted(sweep.events, key=lambda e: e.time))
     full_metadata = {
         "measurement_type": sweep.name,
-        **{CONTROLS[control].column: float(value) for control, value in sweep.hold.items()},
+        **{declared(control).column: float(value) for control, value in sweep.hold.items()},
         **{key: value for axis in sweep.axes
            for key, value in sweep_metadata(declared(axis.control).column, axis.points()).items()},   # e.g. V_g_min, V_g_max, V_g_points
         **how_swept,

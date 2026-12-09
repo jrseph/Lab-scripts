@@ -17,8 +17,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder
 
-from engine.controls import CONTROLS, KINDS, declared  # noqa: E402
-from engine.sweep import Axis, Sweep  # noqa: E402
+from engine.controls import CONTROLS, KINDS, UNRESOLVED, declared, is_wiring_name  # noqa: E402
+from engine.sweep import At, Axis, Sweep  # noqa: E402
 
 
 def _refused(make, expected: str):
@@ -43,7 +43,7 @@ def test_the_controls_and_their_kinds():
     assert (pulse.kind, pulse.column, pulse.unit, pulse.instrument) == ("pulse", "pulse_high", "V", "awg")
     assert declared("V_g") is CONTROLS["V_g"]
     try:
-        declared("V_x")
+        declared("gate")
     except KeyError:
         pass
     else:
@@ -93,6 +93,43 @@ def test_lockin_settings_as_controls():
                            hold={"V_g": 0.5, "V_sd": 0}, end={"V_g": 0.5}), "pause is for")
 
 
+def test_names_from_the_wiring_as_written():
+    """Names from the wiring (more_outputs in my_setup/device.py; docs/design_controls.md, stage 4, step 2a): a
+    measurement is written without the wiring, so any V_ name it doesn't know is taken as one, and checked against the
+    wiring by the queue's check (tests/test_preflight.py). Here: what is checked as it is written."""
+    unresolved = declared("V_h")
+    assert (unresolved.kind, unresolved.unit, unresolved.column, unresolved.instrument) == (UNRESOLVED, "V", "V_h", "mfli")
+    assert is_wiring_name("V_h") and not is_wiring_name("V_g") and not is_wiring_name("V_") and not is_wiring_name("Vh")
+    time_axis = Axis(control="time", every=1.0, duration=60)
+    heater = Sweep(name="heater_pulse", axes=[time_axis], hold={"V_sd": 1e-3, "V_g": 0.5, "V_h": 0.0, "V_hg": 1.0},
+                   end={"V_g": 0.5, "V_hg": 0.0}, events=[At(10.0, set={"V_h": 2e-3}), At(40.0, set={"V_h": 0.0})])
+    assert heater.wiring_names() == ["V_h", "V_hg"] and heater.uses_mfli()
+    assert list(heater.values_of("V_h")) == [0.0, 2e-3, 0.0]
+    assert At(10.0, set={"V_h": 2e-3}).describe() == "at 10 s V_h = 0.002 V"
+    assert heater.dataset_name() == "heater_pulse | t = 0 to 60 s, V_sd = 0.001 V, V_g = 0.5 V, V_h = 0 V, V_hg = 1 V", \
+        heater.dataset_name()
+    assert Sweep(name="x", axes=[Axis(control="V_hg", values=[0, 1])], hold={"V_sd": 0, "V_g": 0},
+                 end={"V_g": 0, "V_hg": 0}).wiring_names() == ["V_hg"], "an axis, with its end value"
+    gate = Axis(control="V_g", values=[0.2, 0.3])
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "Vh": 1}, end={"V_g": 0}),
+             "the outputs in more_outputs (my_setup/device.py, each starting with V_)")
+    _refused(lambda: Sweep(name="x", axes=[Axis(control="V_h", values=[0, 1])], hold={"V_sd": 0, "V_g": 0, "V_h": 0},
+                           end={"V_g": 0}), "V_h appears more than once")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "V_hg": 1}, end={"V_g": 0, "V_hg": "off"}),
+             "end['V_hg'] = 'off': give a number")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0, "V_hg": 0}),
+             "end gives a value for V_hg, but it is neither swept nor held")
+    _refused(lambda: Sweep(name="x", axes=[time_axis], hold={"V_sd": 0, "V_g": 0}, end={"V_g": 0},
+                           events=[At(10.0, set={"V_h": 1e-3})]), "changes V_h, so V_h must be in hold")
+    _refused(lambda: At(10.0, set={"heater": 1e-3}),
+             "an event can't change heater: only V_sd, V_g and the outputs in more_outputs")
+    # V_ac is the wiring's AC role, not an output of its own: its size is the lock-in's amplitude
+    assert not is_wiring_name("V_ac")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "V_ac": 1e-5}, end={"V_g": 0}),
+             "V_ac is the lock-in's AC excitation, set by its amplitude: to sweep it, use Axis(control='lockin.amplitude'")
+    _refused(lambda: At(10.0, set={"V_ac": 1e-5}), "an event can't change V_ac")
+
+
 def test_axis_takes_arrays_and_lists():
     assert Axis(control="V_g", values=np.linspace(0, 1, 3)).values == [0.0, 0.5, 1.0]
     assert Axis(control="V_g", values=[0, 1]).values == [0.0, 1.0]
@@ -120,7 +157,7 @@ def test_mistakes_are_refused_with_a_reason():
     _refused(lambda: Sweep(name="x", axes=[gate], end={"V_g": 0}), "V_sd is neither swept nor held")
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "V_g": 1}, end={"V_g": 0}), "more than once")
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0}, end={"V_g": 0, "V_sd": 0}), "always ends at 0 V")
-    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "V_gate": 1}, end={"V_g": 0}), "Unknown control 'V_gate'")
+    _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "Vgate": 1}, end={"V_g": 0}), "Unknown control 'Vgate'")
     _refused(lambda: Sweep(name="x", axes=[Axis(control="V_g", values=[])], hold={"V_sd": 0}, end={"V_g": 0}), "has no values")
     _refused(lambda: Sweep(name="x", axes=[gate, Axis(control="V_sd", values=[0.0]), Axis(control="field_z", values=[0])],
                            end={"V_g": 0, "field_z": 0}), "one, or two as [outer, inner]")

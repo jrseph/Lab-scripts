@@ -22,7 +22,9 @@ For each measurement it reports:
     above 1.5 K), and the stability settings (temperature_settle);
   - the number of points, and how long it should take, with where the time goes (settling, ramps, magnet,
     waiting along a time axis, the fridge's stability waits);
-  - which instruments it needs (only those its controls and acquisitions use).
+  - which instruments it needs (only those its controls and acquisitions use);
+  - the names from the wiring it uses (more_outputs in my_setup/device.py): each in the wiring, a gate with its end
+    value, a bias without one.
 
 It uses the SAME checks and limits as the engine (it builds the same parameters, on a stand-in with no
 instrument behind it), so the two can't disagree. The engine still makes its own checks when it runs,
@@ -124,6 +126,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     uses_mfli = sweep.uses_mfli()
     report = Preflight(sweep=sweep, instruments=sweep.instruments(),
                        starts_from={"V_g": start["V_g"], **({"field_z": start["field_z"]} if uses_field else {})})
+    report.problems += wiring_name_problems(sweep, wiring)
     report.ends_at = {"V_g": sweep.end.get("V_g", start["V_g"]), "field_z": sweep.end.get("field_z", start["field_z"])}
     report.points = math.prod(len(axis.points()) for axis in sweep.axes)     # (a one-off reading: 1)
     report.warnings += _time_warnings(sweep, config)
@@ -206,6 +209,21 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse, report.swept,
                                fridge_settle=fridge_settle)
     return report
+
+
+def wiring_name_problems(sweep: Sweep, wiring: Wiring) -> list[str]:
+    """The names from the wiring this measurement uses (Sweep.wiring_names), looked up in the wiring: each must be
+    in more_outputs; a gate needs its end value, as V_g does; a bias always ends at 0 V, as V_sd does."""
+    problems = []
+    for name in sweep.wiring_names():
+        if name not in wiring.more_outputs:
+            known = [n for n in wiring.names() if n != "V_ac"]
+            problems.append(f"{name} isn't in the wiring ({', '.join(known)}).")
+        elif wiring.kind_of(name) == "gate" and name not in sweep.end:
+            problems.append(f"Say where {name} should be left afterwards: end={{..., '{name}': ...}}.")
+        elif wiring.kind_of(name) == "bias" and name in sweep.end:
+            problems.append(f"{name} is a bias: it always ends at 0 V, so it can't be given in end.")
+    return problems
 
 
 def _magnet_problems(sweep: Sweep, config: UserConfig) -> list[str]:
@@ -437,6 +455,9 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
                 these = {s: now[f"pulse.{s}"] for s in swept.settings}
                 if swept.plan_key(these) in swept.plans:
                     t["AWG"] = t.get("AWG", 0.0) + swept.plan_for(these).seconds_to_start
+            return
+        if control in wiring.more_outputs:      # (its ramps: counted from stage 4, step 2b)
+            now[control] = value
             return
         if control == "V_g":        # in volts at the auxout
             assert outputs is not None

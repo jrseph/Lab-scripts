@@ -21,12 +21,19 @@ THE KINDS, and where each is left at the end of a measurement:
     free    no place in the order: a lock-in setting (lockin.<setting>, config/settings.py's SWEEPABLE), an axis
             only, changed by a step between points. Nothing to leave: switching the bias off turns the AC off, and
             the next measurement's settings are applied afresh.
+
+NAMES FROM THE WIRING (more_outputs in my_setup/device.py, docs/design_controls.md stage 4): a bias or a gate under
+a name of your own, starting with V_. A measurement is checked when it is written, without the wiring, so it takes
+any V_ name it doesn't know as one of these (is_wiring_name); the queue's check then looks it up in the wiring
+(engine/preflight.py). Until then its declaration has kind UNRESOLVED, which has no place in the safe order: nothing
+can move it before the wiring has said what it is. declared(name, wiring) gives the declaration by its kind.
 """
 
 from dataclasses import dataclass
 from typing import Optional
 
 from config.settings import SWEEPABLE, is_lockin_setting, lockin_setting_of
+from config.wiring import ROLES
 from measurements.instrument_helpers.temperature import COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE
 from pulses.settings import column_of, is_pulse_setting, setting_of, unit_of
 
@@ -76,12 +83,32 @@ CONTROLS = {control.name: control for control in (
 )}
 
 FRIDGE_CONTROLS = tuple(FRIDGE)          # T_mc, P_mc: only one of them in a measurement (instrument_helpers/temperature.py)
+UNRESOLVED = "not yet looked up in the wiring"     # the kind of a name from the wiring before the wiring is known
 
 
-def declared(name: str) -> Control:
+def is_wiring_name(name) -> bool:
+    """A name a measurement may use for an output in more_outputs (my_setup/device.py): it starts with V_ and isn't
+    one of CONTROLS or the wiring's roles (V_ac: the lock-in's amplitude). Whether the wiring has it is checked by
+    the queue's check (engine/preflight.py)."""
+    return (isinstance(name, str) and name.startswith("V_") and len(name) > 2 and name not in CONTROLS
+            and name not in ROLES)
+
+
+def _from_the_wiring(name: str, kind: str) -> Control:
+    """The declaration of an output in more_outputs: a bias or a gate, like V_sd or V_g, in volts (at the device for
+    a bias, at its output for a gate). kind: UNRESOLVED until the wiring has been looked up."""
+    return Control(name, words=name, what=name, unit="V", short=name, column=name, kind=kind, instrument="mfli",
+                   in_events=True)
+
+
+def declared(name: str, wiring=None) -> Control:
     """The declaration of a control by its name in the queue: one of CONTROLS, a setting of the measurement's
-    pulse (pulse.<setting>), or a lock-in setting that can be swept (lockin.<setting>). KeyError for anything else
-    (Sweep's checks say so first, with the list)."""
+    pulse (pulse.<setting>), a lock-in setting that can be swept (lockin.<setting>), or a name from the wiring
+    (is_wiring_name: by its kind if `wiring`, config/wiring.py's Wiring, has it; kind UNRESOLVED otherwise).
+    KeyError for anything else (Sweep's checks say so first, with the list)."""
+    if is_wiring_name(name):
+        kind = wiring.kind_of(name) if wiring is not None and name in wiring.more_outputs else UNRESOLVED
+        return _from_the_wiring(name, kind)
     if is_pulse_setting(name):
         setting = setting_of(name)
         return Control(name, words=f"the pulse's {setting}", what=f"the pulse's {setting}", unit=unit_of(setting),

@@ -98,6 +98,15 @@ features in more detail; this page only lists them.
      only when wanted.
   - To know first: the lab PC is offline, so its clock drifts from the Proteox's; lining events up to the
     second needs a clock sync or a measured offset. What P1 to P6 are on this Proteox (the DECS GUI's labels).
+- **Voltage measurements** (asked 2026-12-09; e.g. Hall sensors, reading V_diff): today the Signal Input is always
+  read as a current through a current preamp (multiplied by `amp_sensitivity` in A/V, saved as I or dI/dV), so a
+  voltage can't be measured. The MFLI's differential input is already a setting (`sigin_differential`). Needed:
+  - a setting saying what is on the Signal Input: a current preamp (A/V), a voltage preamp (V/V), or nothing
+    (the voltage read directly);
+  - the saved column in volts: V for the DC, dV for the AC;
+  - for four-terminal measurements (e.g. a Hall voltage with the current through the sample): the current read
+    on the Current Input by a second demodulator at the same time, so each point has both, and R = dV/dI;
+  - the check, the Setup box and the metadata saying which it is (the preamp's gain, as for the current today).
 - **Time-resolved acquisition** (single-shot readout; covers MFLI DAQ streaming):
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md). First, **controls declared in one place**

@@ -34,7 +34,7 @@ from config.wiring_state import save_record  # noqa: E402
 from core.run_lock import held  # noqa: E402
 from engine.check import CHECK_VERSION, check_queue  # noqa: E402
 from engine.run import parse_command_line, run_main  # noqa: E402
-from engine.sweep import Axis, Sweep  # noqa: E402
+from engine.sweep import At, Axis, Sweep  # noqa: E402
 
 SETTINGS = {name: getattr(main, name) for name in inspect.signature(run_main).parameters if name != "command_line"}
 CHECK_ARGS = ("queue", "acquire_always", "wiring", "dividers", "amp_sensitivity", "lockin", "lockin_presets",
@@ -184,6 +184,36 @@ def test_more_outputs_are_checked_and_an_older_main_py_needs_none():
         assert run_main(**older, command_line=["--check", "--json", path]) == 0
     code, stderr, data = plan_check(a_main_py("", settings_changes="\ndel more_outputs\n"))
     assert code == 0 and data is not None and data["ok"] and data["error"] is None, (stderr[-2000:], data)
+
+
+def test_names_from_the_wiring_are_looked_up_by_the_check():
+    """A measurement using a name from more_outputs (stage 4, step 2a): the check looks it up in the wiring. It must
+    be there; a gate needs its end value, and a bias can't have one. (Running it is refused for now: step 3.)"""
+    heater = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}
+    changes = {"more_outputs": heater, "dividers": {**SETTINGS["dividers"], "aux2": 1}}
+
+    def measurement(**settings):
+        return Sweep(name="heater", axes=[Axis(control="V_g", values=[0.2, 0.3])],
+                     **{"hold": {"V_sd": 1e-3, "V_h": 0.0, "V_hg": 1.0}, "end": {"V_g": 0.0, "V_hg": 0.0}, **settings})
+    events = Sweep(name="heater_pulse", axes=[Axis(control="time", every=1.0, duration=20)],
+                   hold={"V_sd": 1e-3, "V_g": 0.0, "V_h": 0.0, "V_hg": 1.0}, end={"V_g": 0.0, "V_hg": 0.0},
+                   events=[At(5.0, set={"V_h": 2e-3}), At(15.0, set={"V_h": 0.0})])
+    gate_axis = Sweep(name="heater_gate", axes=[Axis(control="V_hg", values=[0.0, 0.5, 1.0])],
+                      hold={"V_sd": 1e-3, "V_g": 0.0, "V_h": 0.0}, end={"V_g": 0.0, "V_hg": 0.0})
+    code, text, data = check([measurement(), events, gate_axis], **changes)
+    assert code == 0 and data["ok"], text
+    held, timed, swept = data["measurements"]
+    assert "V_h = 0 V" in held["holds"] and "V_hg = 1 V" in held["holds"], held
+    assert timed["events"] == ["at 5 s V_h = 0.002 V", "at 15 s V_h = 0 V"], timed
+    assert len(swept["sweeps"]) == 1 and "V_hg" in str(swept["sweeps"][0]) and "V_hg 0 V" in swept["ends"], swept
+    for settings, problem in (({}, "V_h isn't in the wiring (V_sd, V_g)."),
+                              ({"end": {"V_g": 0.0}}, "Say where V_hg should be left afterwards: end={..., 'V_hg': ...}."),
+                              ({"end": {"V_g": 0.0, "V_hg": 0.0, "V_h": 0.0}},
+                               "V_h is a bias: it always ends at 0 V, so it can't be given in end.")):
+        wiring = {} if not settings else changes          # (the first: main.py's wiring, with no more_outputs)
+        code, text, data = check([measurement(**settings)], **wiring)
+        assert code == 1 and problem in data["measurements"][0]["problems"], (problem, data["measurements"][0])
+        assert "PROBLEM: " + problem in text, text
 
 
 def test_an_older_main_py_that_drops_what_was_typed_is_refused():

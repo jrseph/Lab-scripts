@@ -258,11 +258,19 @@ def test_the_simulated_fridge_settles_at_its_setpoint():
 def test_a_queue_runs_with_more_outputs_in_the_wiring():
     """The thermometry setup: the thermometer on "aux_dc_add", and a heater's bias and gate in more_outputs. A run that
     doesn't use them goes as before (the first run on a lab of its own: the usual wiring question), and its metadata
-    says where they are. (A measurement can't set them yet: stage 4, step 2.)"""
+    says where they are. A queue with a measurement that sets them is refused before anything is connected (moving
+    them: stage 4, step 3)."""
     heater = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}
+    heating = Sweep(name="heater", axes=[Axis(control="time", every=1.0, duration=10)],
+                    hold={"V_sd": 0.0, "V_g": 0.0, "V_h": 0.0, "V_hg": 0.5}, end={"V_g": 0.0, "V_hg": 0.0})
     original = lab_mod.FOLDER
     lab_mod.FOLDER = tempfile.mkdtemp(prefix="test_simulate_heater_")       # (a simulated lab of its own)
     try:
+        code, asked, text, runs = simulate([IV_DC, heating], wiring="aux_dc_add", more_outputs=heater,
+                                           dividers={"sigout": 1000, "aux2": 1})
+        assert code == 1 and asked == [] and runs == [], (code, asked, text[-2000:])
+        assert "Setting V_h, V_hg (more_outputs) in a measurement is still being built. Nothing was run." in text, \
+            text[-2000:]
         code, asked, text, runs = simulate([IV_DC], wiring="aux_dc_add", more_outputs=heater,
                                            dividers={"sigout": 1000, "aux2": 1})
     finally:

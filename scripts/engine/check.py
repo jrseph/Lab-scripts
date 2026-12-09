@@ -32,7 +32,7 @@ from config.wiring_state import load_record, same_cabling
 from core import ask
 from engine.acquire import Demod, Temperature
 from engine.confirmation import confirmation_text, setup_rows
-from engine.controls import CONTROLS, TIME, declared
+from engine.controls import TIME, declared
 from engine.preflight import preflight_queue
 from engine.sweep import acquire_in_every
 
@@ -171,7 +171,8 @@ def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) 
             "title": sweep.name,
             "name": sweep.dataset_name(),
             "sweeps": [_axis_text(axis) for axis in sweep.axes],                 # outer first
-            "holds": [f"{CONTROLS[name].short} = {value:g} {CONTROLS[name].unit}" for name, value in sweep.hold.items()],
+            "holds": [f"{declared(name, checked.wiring).short} = {value:g} {declared(name, checked.wiring).unit}"
+                      for name, value in sweep.hold.items()],
             "events": [event.describe() for event in sorted(sweep.events, key=lambda e: e.time)],
             "acquires": _acquires(sweep, s.config.oscillator.frequency),
             "during": _during(report),

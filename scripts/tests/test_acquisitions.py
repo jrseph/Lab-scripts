@@ -141,6 +141,17 @@ def test_a_measurement_without_the_mfli():
                           acquire=[Temperature()]), "where the gate should be left")
 
 
+def test_an_output_from_the_wiring_is_not_moved_yet():
+    """A measurement naming an output in more_outputs (stage 4, step 2a) is refused by run_sweep before anything is
+    set or saved (a queue refuses it before that: engine/run.py). Moving them is step 3."""
+    sweep = Sweep(name="heater", axes=[Axis(control="time", every=1.0, duration=10)],
+                  hold={"V_sd": 0.0, "V_g": 0.3, "V_h": 0.0}, end={"V_g": 0.3}, events=[At(3.0, set={"V_h": 1e-3})])
+    outcome, waited, dataset, _ = simulate(sweep)
+    assert outcome == "ValueError: heater: setting V_h (more_outputs) is still being built. Nothing has been moved.", \
+        outcome
+    assert dataset is None and waited == 0.0
+
+
 def test_event_descriptions():
     time_axis = Axis(control="time", every=1.0, duration=10)
     ok = Sweep(name="joule", axes=[time_axis], hold={"V_g": 0.3, "V_sd": 0.0}, end={"V_g": 0.3},

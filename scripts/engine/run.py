@@ -173,6 +173,12 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
         print("\n" + format_preflight(reports))
         status.outcome("the pre-flight check found problems: nothing was run")
         return 1
+    building = sorted({name for sweep in queue for name in sweep.wiring_names()})
+    if building:                  # (stage 4, step 3: moving them)
+        logging.error(f"Setting {', '.join(building)} (more_outputs) in a measurement is still being built. Nothing "
+                      f"was run.")
+        status.outcome("a measurement sets an output that is still being built: nothing was run")
+        return 1
     status.stage("connecting")
 
     # 2. Connect only what the queue needs, and check the cables match the wiring (before any setting changes)
