@@ -389,7 +389,9 @@ Sweep(name="heater_response",
   - An event may change any bias or gate in the wiring. The changes in one event are made in the order written,
     each in that output's own steps (one step if its increment is at least the change).
   - Each output an event changes gets a column with its value at every point, as `V_sd` and `V_g` do now.
-  - The estimate counts each change's steps.
+  - The estimate counts each change's steps. They are made while waiting for the next point, as now (the clock
+    along a time axis doesn't stop for them), so they add time only if they go on past the last point. A ramp that
+    takes longer than the time to the next point makes that point late (`time_points_late` in the metadata).
 - **The names are checked by the queue's check.**
   - A `Sweep` is checked when it is written, without the wiring. It still refuses every name it doesn't know,
     except one starting with `V_`, which it takes as a name from the wiring.
@@ -573,12 +575,27 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
          2026-12-09). `test_engine_matches_old_scripts.py` allows them as added.
        - Recordings unchanged. Tests: `test_check.py`, `test_config.py`, `test_acquisitions.py`, `test_panel.py`,
          `test_simulate.py`.
-     - **The estimate.**
+     - **The estimate. Done 2026-12-09:**
+       - Each output in `more_outputs` a measurement uses is ramped in its own steps (`MFLIOutputs.named_steps`:
+         the steps the run will use), in output volts: for a bias, device volts x its divider, as for `V_sd`.
+       - At the start, every gate (`V_g`, then the named ones in the wiring's order), then every bias; at the end,
+         every bias to 0, then every gate to its end value (`safe_order.start` and `end_steps`, as the run).
+       - An event's ramps, `V_sd`'s and `V_g`'s included, add time only if the events go on past the last point
+         (from each event's time, or once the one before it is done). None of the examples does, so the recorded
+         estimates are unchanged.
+       - A named gate starts where the measurement before left it, or at 0 for the first: one a measurement
+         doesn't mention isn't moved, so its value carries on (`Preflight.ends_at`).
+       - Tests: `test_preflight.py`, with numbers worked out by hand on a heater wiring. Each was seen to fail with
+         the named ramps not counted, with the events never going past the last point, and with a named gate
+         always starting from 0.
      - **The metadata.**
 3. **Moving them:**
    - The start and the end by kind, the events, and the cleanup after a stop and after a lost connection.
    - The gate's start check covers every bias.
-   - The tests with two gates and two biases.
+   - The tests with two gates and two biases, and the estimate against the run's own waits for them
+     (`test_preflight.py`'s `test_estimate_equals_the_engines_waits`, which can't include them before this step).
+   - The run reads every named gate's value at the start, as it reads `V_g`'s (`engine/run.py`'s `start`), so the
+     confirmation's estimate starts from there (until then, from 0).
    - Then the "still being built" refusal is removed. `run_sweep` then looks each name up in the wiring itself
      (`wiring_name_problems`): until then it refuses any `V_` name it doesn't know, misspelt or not, as still
      being built.

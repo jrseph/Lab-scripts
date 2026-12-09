@@ -212,6 +212,55 @@ def test_a_queue_starts_each_measurement_where_the_last_one_ended():
     assert "PRE-FLIGHT CHECK: 2 measurements" in text and "No problems found." in text and "2 points" in text, text
 
 
+HEATER = resolve_wiring("standard", {"sigout": 1000, "aux2": 1}, 1e-7,
+                        more_outputs={"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}})
+OWN_STEPS = {**STEPS, "V_h_increment": 0.01, "V_h_pause": 0.1}     # V_h's own: 10 mV at the device, 0.1 s
+
+
+def heating(*events, end_hg=0.0):
+    """10 s along a time axis, a point a second, the heater's gate held at 0.98 V and its bias changed by events."""
+    return Sweep(name="heat", axes=[Axis(control="time", every=1.0, duration=10.0)],
+                 hold={"V_sd": 0.0, "V_g": 0.0, "V_h": 0.0, "V_hg": 0.98}, end={"V_g": 0.0, "V_hg": end_hg},
+                 events=list(events))
+
+
+def test_the_estimate_counts_the_named_outputs_ramps():
+    # Worked out by hand (the run can't be compared yet: it moves them from stage 4, step 3). V_hg in the gate's
+    # steps, 50 mV and 0.05 s: 0 -> 0.98 V is 20 steps, 1 s. V_h in its own, 10 mV and 0.1 s: 0 <-> 0.0955 V is
+    # 10 steps, 1 s; in the bias's, 1 mV and 0.02 s: 96 steps, 1.92 s.
+    def seconds(sweep, steps=OWN_STEPS):
+        report = preflight(sweep, wiring=HEATER, config=fixed_config(), voltage_steps=steps, device_limits=LIMITS)
+        assert report.ok, report.problems
+        return round(report.seconds["voltage ramps"], 9), report.seconds["waiting"]
+
+    # V_hg up at the start and back at the end (1 s each); V_h's event ramp (1 s) is made while waiting for the
+    # next point, so it adds nothing; V_h, left at 0.0955 V by the event, back to 0 at the end (1 s)
+    assert seconds(heating(eng.At(2.0, set={"V_h": 0.0955}))) == (3.0, 10.0)
+    assert seconds(heating(eng.At(2.0, set={"V_h": 0.0955})), STEPS) == (3.92, 10.0), "the bias's steps, without its own"
+    # Back to 0 by an event: nothing at the end
+    assert seconds(heating(eng.At(2.0, set={"V_h": 0.0955}), eng.At(5.0, set={"V_h": 0.0}))) == (2.0, 10.0)
+    # Events that go on past the last point: 9.5 s -> 10.5 s, then the one due at 10 s from 10.5 s -> 11.5 s,
+    # 1.5 s past the last point
+    assert seconds(heating(eng.At(9.5, set={"V_h": 0.0955}), eng.At(10.0, set={"V_h": 0.0}))) == (3.5, 10.0)
+    # V_hg left where it is: no ramp at the end
+    assert seconds(heating(eng.At(2.0, set={"V_h": 0.0955}), end_hg=0.98)) == (2.0, 10.0)
+
+
+def test_a_named_gate_carries_on_to_the_next_measurement():
+    """A gate in more_outputs starts where the measurement before left it, even if one in between doesn't mention it
+    (that one doesn't move it)."""
+    leaves = heating(end_hg=0.98)
+    between = Sweep(name="iv", axes=[Axis(control="V_sd", values=lin(-2e-3, 2e-3, 5))], hold={"V_g": 0.0},
+                    end={"V_g": 0.0})
+    again = heating()
+    reports = preflight_queue([leaves, between, again], wiring=HEATER, config=fixed_config(), voltage_steps=OWN_STEPS,
+                              device_limits=LIMITS)
+    alone = preflight(again, wiring=HEATER, config=fixed_config(), voltage_steps=OWN_STEPS, device_limits=LIMITS)
+    assert reports[0].ends_at["V_hg"] == 0.98 and reports[1].ends_at["V_hg"] == 0.98, [r.ends_at for r in reports]
+    assert round(alone.seconds["voltage ramps"] - reports[2].seconds["voltage ramps"], 9) == 1.0, \
+        "already at 0.98 V, the third doesn't ramp V_hg up (20 steps of 0.05 s)"
+
+
 def test_the_printed_report():
     bad = Sweep(name="bad", axes=[Axis(control="V_g", values=[1.0, 7.0])], hold={"V_sd": 1e-3}, end={"V_g": 0.0})
     reports = preflight_queue([SWEEPS["IV sweep"], bad, FIELD_SWEEP], wiring=STANDARD, config=fixed_config(),

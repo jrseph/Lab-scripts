@@ -94,19 +94,22 @@ class MFLIOutputs:
         #     own steps and limits: a bias in volts at the device, a gate at its output. (Built for their limits,
         #     which the pre-flight checks; moving them is stage 4, step 3.) ---
         self.named = {}
+        self.named_steps = {}     # name -> (increment, pause) as used: in V at the device for a bias (the estimate's)
         for name, out in wiring.more_outputs.items():
             increment, pause = step_settings(wiring, name, voltage_steps)
             if out.kind == "gate":
-                limits = (device_limits or {}).get(name)
+                increment = self.gate_increment if increment is None else increment
+                pause = self.gate_pause if pause is None else pause
                 self.named[name] = make_gate_parameter(
-                    mfli, self.gate_increment if increment is None else increment,
-                    self.gate_pause if pause is None else pause, limits=limits, aux_index=out.route.aux_index,
+                    mfli, increment, pause, limits=(device_limits or {}).get(name), aux_index=out.route.aux_index,
                     name=name, label=f"{name} (a gate)")
             else:
+                pause = bias_pause if pause is None else pause
                 self.named[name] = make_aux_bias_parameter(
-                    mfli, out.route.aux_index, increment=increment, pause_time=bias_pause if pause is None else pause,
+                    mfli, out.route.aux_index, increment=increment, pause_time=pause,
                     divider=wiring.divider(name), name=name, limits=limits_of(wiring, name, device_limits),
                     label=f"{name} (a bias, at the device)")
+            self.named_steps[name] = (increment, pause)
 
     @property
     def V_g(self) -> GateParameter:

@@ -33,11 +33,14 @@ outside its limits, a bias output already on): those can't be known in advance.
 
 DURATIONS are the waits and ramps the code makes (settling times, ramp steps x pauses, magnet ramps at the
 configured rate, pauses). Talking to the instruments adds a little per point on top, so the real time
-is somewhat longer. For the fridge only the stability waits are counted (stable_for, or power_wait, per step):
+is somewhat longer. Along a time axis, an event's ramps are made while waiting for the next point, so they add
+time only if they go on past the last point. For the fridge only the stability waits are counted (stable_for, or
+power_wait, per step):
 the time to reach each temperature depends on the temperatures and the state of the fridge, so it isn't
 estimated at all. The report says all this plainly (DURATIONS_NOTE), and how many times the queue sets the
-fridge. Each measurement is assumed to start from where the one before ended (the first: the gate and field
-at the `start` values, default 0, and the bias at 0 V, off).
+fridge. Each measurement is assumed to start from where the one before ended (the first: the gates and field at
+the `start` values, default 0, and every bias at 0 V, off). An output in more_outputs a measurement doesn't mention
+isn't moved, so a gate's value carries on to the next.
 """
 
 import itertools
@@ -128,6 +131,8 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
                        starts_from={"V_g": start["V_g"], **({"field_z": start["field_z"]} if uses_field else {})})
     report.problems += wiring_name_problems(sweep, wiring)
     report.ends_at = {"V_g": sweep.end.get("V_g", start["V_g"]), "field_z": sweep.end.get("field_z", start["field_z"])}
+    report.ends_at.update({name: sweep.end.get(name, start.get(name, 0.0))      # (a bias in more_outputs: at 0 V)
+                           for name, out in wiring.more_outputs.items() if out.kind == "gate"})
     report.points = math.prod(len(axis.points()) for axis in sweep.axes)     # (a one-off reading: 1)
     report.warnings += _time_warnings(sweep, config)
     fridge_settle = None
@@ -447,6 +452,8 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
     divider = wiring.divider("V_sd") if outputs is not None else 1.0
     rate = (config.mips.ramp_rate / 60.0) if config.mips is not None else None     # T/s
     now = {"V_g": float(start["V_g"]), "V_sd": 0.0, "field_z": float(start["field_z"])}
+    for name, out in wiring.more_outputs.items():     # a gate where it was left (default 0), a bias at 0 V
+        now[name] = float(start.get(name, 0.0)) if out.kind == "gate" else 0.0
     if swept is not None:                          # the first values: what is uploaded at the start
         now.update({f"pulse.{s}": float(sweep.values_of(f"pulse.{s}")[0]) for s in swept.settings})
     lockin_axes = sweep.lockin_axes()
@@ -477,10 +484,12 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
                 if swept.plan_key(these) in swept.plans:
                     t["AWG"] = t.get("AWG", 0.0) + swept.plan_for(these).seconds_to_start
             return
-        if control in wiring.more_outputs:      # (its ramps: counted from stage 4, step 2b)
-            now[control] = value
-            return
-        if control == "V_g":        # in volts at the auxout
+        if control in wiring.more_outputs:      # in its own steps, in output volts (a bias: device volts x divider)
+            assert outputs is not None
+            increment, pause = outputs.named_steps[control]
+            d = wiring.divider(control)              # (a gate's is 1)
+            t["voltage ramps"] += _dc_ramp_seconds(now[control] * d, value * d, increment * d, pause)
+        elif control == "V_g":      # in volts at the auxout
             assert outputs is not None
             t["voltage ramps"] += _dc_ramp_seconds(now["V_g"], value, outputs.gate_increment, outputs.gate_pause)
         elif control == "V_sd":     # the engine ramps in output volts: device volts x divider
@@ -509,7 +518,7 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
         if changed and rewait:
             t["fridge"] += rewait
 
-    # The start, in the engine's order (engine/safe_order.py): the field, the fridge, the gate, the bias. (The
+    # The start, in the engine's order (engine/safe_order.py): the field, the fridge, every gate, every bias. (The
     # pulse's time to start is counted above, in t["AWG"].)
     starting = []
     if sweep.uses_field():
@@ -519,9 +528,12 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
         starting.append(Starting("slow", field_to_first))
     if fridge_control is not None:
         starting.append(Starting("slow", lambda: set_control(fridge_control, sweep.values_of(fridge_control)[0])))
+    used = [name for name in wiring.more_outputs if name in sweep.wiring_names()]   # (others aren't moved)
     if outputs is not None:
         starting.append(Starting("gate", lambda: set_control("V_g", sweep.values_of("V_g")[0])))
         starting.append(Starting("bias", lambda: set_control("V_sd", sweep.values_of("V_sd")[0])))
+        for name in used:          # after V_g and V_sd: within a kind, in the wiring's order
+            starting.append(Starting(wiring.kind_of(name), lambda name=name: set_control(name, sweep.values_of(name)[0])))
     safe_order.start(starting)                     # (`start` here: where the gate and field begin)
 
     if inner is None:                      # a one-off reading: the usual settling, then one read
@@ -547,8 +559,15 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
         if inner.control == TIME:          # the usual settling once, then each point at its time
             t["settling"] += settling_now() * 4
             t["waiting"] += float(line[-1])
-            for event in sweep.events:     # (its ramps happen while waiting for the next point)
-                now.update({control: float(value) for control, value in event.set.items()})
+            # Each event's changes are ramped while waiting for the next point, from its time (or once the event
+            # before it is done), in the order written: they add time only if they go on past the last point
+            ramps_before, finish = t["voltage ramps"], 0.0
+            for event in sorted(sweep.events, key=lambda e: e.time):    # (same time: in the order written)
+                began, ramped = max(event.time, finish), t["voltage ramps"]
+                for control, value in event.set.items():
+                    set_control(control, value)
+                finish = began + t["voltage ramps"] - ramped
+            t["voltage ramps"] = ramps_before + max(0.0, finish - float(line[-1]))
             continue
         for i, value in enumerate(line):
             if inner is field_axis:        # the field as the only axis
@@ -557,14 +576,18 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
                 set_control(inner.control, value)
             t["settling"] += settling_now() * 4 if i == 0 else settling_now()
 
-    # The end of a run that completes, in the engine's order: the bias to 0, the gate to its end value, the field to
-    # its end value. (The fridge's end value is sent, not waited for.)
+    # The end of a run that completes, in the engine's order: every bias to 0, every gate to its end value, the field
+    # to its end value. (The fridge's end value is sent, not waited for.)
     leaving = []
     if sweep.uses_field():
         leaving.append(Leaving("slow", steps=[("field", lambda: set_control("field_z", sweep.end["field_z"]))]))
     if outputs is not None:
         leaving.append(Leaving("bias", steps=[("bias", lambda: set_control("V_sd", 0.0))]))
         leaving.append(Leaving("gate", steps=[("gate", lambda: set_control("V_g", sweep.end["V_g"]))]))
+        for name in used:          # a bias to 0 V, a gate to its end value
+            target = sweep.end[name] if wiring.kind_of(name) == "gate" else 0.0
+            leaving.append(Leaving(wiring.kind_of(name), steps=[(name, lambda name=name, target=target:
+                                                                       set_control(name, target))]))
     for _, move, *_ in end_steps(leaving, completed=True):
         move()
     return t
