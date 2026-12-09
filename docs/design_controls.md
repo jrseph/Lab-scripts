@@ -349,6 +349,8 @@ Sweep(name="heater_response",
   have them). Before anything moves, every value a measurement will visit, its end value included, is checked
   against them, as for `V_g`. It is also checked against the output's range: ±10 V at the output, which for a bias
   is ±10 V / divider at the device. A `V_` name that isn't in the wiring is refused.
+  - **Without its own** (decision 21): a bias is held to ±0.5 V at the device, `V_sd` included; a gate to its
+    auxout's ±10 V, as `V_g` is today. A bias's limits must include 0, where it is switched on and off.
 - **The wiring record and the re-cabling check cover every output in the wiring.** Today they only know the three
   roles:
   - `config/wiring_state.py`'s `output_roles`, `same_cabling` and `save_record`, and `rewiring.py`'s
@@ -551,9 +553,28 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
      (`config/wiring.py`; tests in `test_config.py`, `test_panel.py`):
      - a divider other than 1 anywhere it isn't applied (the Setup box's "given, but not applied" is gone);
      - any key in `voltage_steps` or `device_limits` the code doesn't read, with "did you mean" for a typo, and
-       `device_limits['V_sd']` (never read).
+       `device_limits['V_sd']` (never read; since decision 21, applied instead).
    - **2b, the pre-flight:** their limits and ranges; the estimate (their steps, the start and the end, the
-     events); the metadata when `more_outputs` isn't empty; where an output that isn't used is at the start.
+     events); the metadata when `more_outputs` isn't empty; where an output that isn't used is at the start. In
+     three commits:
+     - **The limits. Done 2026-12-09:**
+       - `MFLIOutputs` builds a parameter for each output in `more_outputs`, by its kind, with its own steps and
+         limits (`.named`). Nothing moves them yet. The pre-flight checks every value a name takes, a gate's end
+         value too, with them (`_named_output_problems`).
+       - `V_sd`'s limits (decision 21): its validator (`BiasRange`) holds it within both its output's range and
+         its limits, and says which one a value is outside. `config/wiring.py`'s `limits_of` gives the limits each
+         is held to. `check_output_settings` checks every bias's and gate's limits once: a bias's include 0, a
+         gate's are within ±10 V.
+       - A bias found on beyond its limits at the start (e.g. 0.6 V with a divider of 1) refuses the start, and the
+         cleanup takes it to 0 V and off. With the Signal Output's divider of 1000 its range (about ±10 mV at the
+         device) is the tighter, so nothing changes there.
+       - The Setup box shows a bias's limits, "(default)" when not given.
+       - Every run's metadata has `V_sd_limit_low` and `V_sd_limit_high`, as it has `V_g`'s (the user,
+         2026-12-09). `test_engine_matches_old_scripts.py` allows them as added.
+       - Recordings unchanged. Tests: `test_check.py`, `test_config.py`, `test_acquisitions.py`, `test_panel.py`,
+         `test_simulate.py`.
+     - **The estimate.**
+     - **The metadata.**
 3. **Moving them:**
    - The start and the end by kind, the events, and the cleanup after a stop and after a lost connection.
    - The gate's start check covers every bias.
@@ -619,4 +640,9 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
 20. **Every key in `voltage_steps` and `device_limits` must be one the code reads** (2026-12-09): a typo was
     silently ignored, leaving a default in place (a misspelt `V_g` limit gave the gate its auxout's full ±10 V).
     `device_limits['V_sd']` is refused too: the bias has no limit of its own, so it was never applied (though the
-    Setup box showed it).
+    Setup box showed it). (Replaced the same day by decision 21: `V_sd` has limits.)
+21. **Every bias and gate has limits, a default part of the setup like the ramp steps** (the user, 2026-12-09):
+    `device_limits['V_sd']`, at the device, default ±0.5 V ("a good default V_sd limit is 500 mV"), and in
+    my_setup/device.py from the start. A named bias without its own has the same default; a gate without its own,
+    its auxout's ±10 V, as `V_g` has had. A bias's limits must include 0. `V_sd`'s go in every run's metadata,
+    as `V_g`'s do.

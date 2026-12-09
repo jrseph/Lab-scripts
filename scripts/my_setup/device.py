@@ -85,10 +85,12 @@ voltage_steps = {
     "bias_pause": 50e-3,           # s
 }
 
-# Device safety limits: every gate value a measurement will visit (incl. its end value) is checked first.
-# An output in more_outputs may have its own, by name, e.g. "V_hg": (-2.0, 2.0) (a bias's in V at the device).
-# Any other key is refused (a misspelt "V_g" would leave the gate its auxout's full +/-10 V). V_sd has no limit.
+# Device safety limits: every value a measurement will visit (incl. its end value) is checked first.
+# A bias's are in V AT THE DEVICE and include 0 (without its own: +/-0.5 V); a gate's at its auxout (without its own:
+# the auxout's full +/-10 V). An output in more_outputs may have its own, by name, e.g. "V_hg": (-2.0, 2.0).
+# Any other key is refused (a misspelt "V_g" would leave the gate its auxout's full +/-10 V).
 device_limits = {
+    "V_sd": (-0.5, 0.5),           # V AT THE DEVICE (the bias). SET FOR YOUR DEVICE
     "V_g": (-6.0, 6.0),            # V at the gate's auxout. SET FOR YOUR DEVICE (e.g. dielectric breaks down ~8 V -> 6 V)
     "T_mc": (0.0, 1.5),            # K: mixing chamber setpoints. Never above 1.5 K, whatever is written here
     "P_mc": (0.0, 1e-4),           # W: mixing chamber heater power, when set directly. SET FOR YOUR FRIDGE

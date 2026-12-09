@@ -172,7 +172,8 @@ def test_more_outputs_are_checked_and_an_older_main_py_needs_none():
     assert list(checked.wiring.more_outputs) == ["V_h", "V_hg"] and checked.ok
     code, text, data = check(**changes)
     assert code == 0 and data["ok"], text
-    assert "MFLI Aux Out 3 (aux2)  output: V_h (a bias) · divider 1 · steps 1 V / 50 ms at the device" in text, text
+    assert ("MFLI Aux Out 3 (aux2)  output: V_h (a bias) · divider 1 · steps 1 V / 50 ms, limits -500 mV to 500 mV "
+            "(default), at the device") in text, text
     assert "MFLI Aux Out 4 (aux3)  output: V_hg (a gate) · steps 50 mV / 50 ms, limits -2 V to 2 V, at the output" \
         in text, text
     code, text, data = check(**{**changes, "more_outputs": {"V_hg": heater["V_hg"]}})     # V_h's step, but no V_h
@@ -214,6 +215,50 @@ def test_names_from_the_wiring_are_looked_up_by_the_check():
         code, text, data = check([measurement(**settings)], **wiring)
         assert code == 1 and problem in data["measurements"][0]["problems"], (problem, data["measurements"][0])
         assert "PROBLEM: " + problem in text, text
+
+
+def test_the_limits_of_names_from_the_wiring_and_of_the_bias():
+    """Stage 4, step 2b: every value a name from the wiring takes is checked against its limits (device_limits by
+    name; else a bias's default, +/-0.5 V at the device, and a gate's auxout's +/-10 V) and its output's range (for a
+    bias, +/-10 V / divider at the device), with the engine's own parameters. V_sd's limits too (2026-12-09)."""
+    heater = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}
+    limits = {**SETTINGS["device_limits"], "V_hg": (-2.0, 2.0)}
+    changes = {"more_outputs": heater, "dividers": {**SETTINGS["dividers"], "aux2": 1}, "device_limits": limits}
+
+    def heater_pulse(V_h=2e-3, V_hg=1.0, end_V_hg=0.0):
+        return Sweep(name="heater_pulse", axes=[Axis(control="time", every=1.0, duration=20)],
+                     hold={"V_sd": 1e-3, "V_g": 0.0, "V_h": 0.0, "V_hg": V_hg}, end={"V_g": 0.0, "V_hg": end_V_hg},
+                     events=[At(5.0, set={"V_h": V_h}), At(15.0, set={"V_h": 0.0})])
+    code, text, data = check([heater_pulse()], **changes)
+    assert code == 0 and data["ok"], text
+    for measurement, more, problem in (
+            (heater_pulse(V_h=0.6), {}, "V_h = 0.6 V at the device is outside a bias's default limits (-0.5, 0.5) V "
+                                        "(to set your own: device_limits['V_h'] in my_setup/device.py)."),
+            (heater_pulse(V_h=0.1), {"device_limits": {**limits, "V_h": (0.0, 0.05)}},
+             "V_h = 0.1 V at the device is outside your limits (0, 0.05) V (device_limits['V_h'] in "
+             "my_setup/device.py)."),
+            (heater_pulse(V_h=0.2), {"dividers": {**SETTINGS["dividers"], "aux2": 100}},
+             "V_h = 0.2 V at the device is outside the allowed range of ±0.1 V. Why: Aux Out 3 (aux2) can output at "
+             "most ±10 V and its divider is 100."),
+            (heater_pulse(end_V_hg=3.0), {}, "This run would set V_hg to 3 V, outside V_hg's limits (-2, 2) V "
+                                             "(device_limits in my_setup/device.py)."),
+            (heater_pulse(V_hg=-2.5), {}, "This run would set V_hg to -2.5 V")):
+        code, text, data = check([measurement], **{**changes, **more})
+        problems = data["measurements"][0]["problems"]
+        assert code == 1 and any(problem in p for p in problems), (problem, problems)
+    # V_sd: within its limits as well as its output's range. With the Signal Output's divider of 1000 the range
+    # (about +/-10 mV at the device) is the tighter; with a divider of 1, the default limits (+/-0.5 V)
+    iv = Sweep(name="iv", axes=[Axis(control="V_sd", values=[-0.6, 0.6])], hold={"V_g": 0.0}, end={"V_g": 0.0})
+    without = {name: value for name, value in SETTINGS["device_limits"].items() if name != "V_sd"}
+    for dividers, problem in (({"sigout": 1000}, "V_sd = -0.6 V at the device is outside the allowed range of ±"),
+                              ({"sigout": 1}, "V_sd = -0.6 V at the device is outside a bias's default limits "
+                                              "(-0.5, 0.5) V")):
+        code, text, data = check([iv], dividers=dividers, device_limits=without)
+        problems = data["measurements"][0]["problems"]
+        assert code == 1 and any(problem in p for p in problems), (problem, problems)
+    code, text, data = check([iv], dividers={"sigout": 1}, device_limits={**SETTINGS["device_limits"],
+                                                                          "V_sd": (-1.0, 1.0)})
+    assert code == 0 and data["ok"], text
 
 
 def test_an_older_main_py_that_drops_what_was_typed_is_refused():

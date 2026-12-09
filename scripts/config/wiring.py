@@ -32,8 +32,10 @@ OUTPUT_NAMES = ("sigout", "aux0", "aux1", "aux2", "aux3")
 ROLES = ("V_sd", "V_ac", "V_g")          # the wiring's three roles (config/wiring_presets.py)
 KINDS = ("bias", "gate")                 # what an output in more_outputs is: as V_sd and V_g are
 STEP_KEYS = {"bias": ("bias_increment", "bias_pause"), "gate": ("gate_increment", "gate_pause")}   # voltage_steps
-LIMIT_KEYS = ("V_g", "T_mc", "P_mc")     # device_limits, besides the outputs in more_outputs (V_g's: read in
+LIMIT_KEYS = ("V_sd", "V_g", "T_mc", "P_mc")   # device_limits, besides the outputs in more_outputs (V_sd's, V_g's:
                                          # instrument_helpers/outputs.py; T_mc's, P_mc's: instrument_helpers/temperature.py)
+BIAS_LIMITS = (-0.5, 0.5)                # V AT THE DEVICE: a bias's limits when device_limits doesn't give its own
+AUXOUT_RANGE = (-10.0, 10.0)             # V, the hardware range of the MFLI's auxouts (a gate's limits without its own)
 _ON_THE_PANEL = {"sigout": "Signal Output", "aux0": "Aux Out 1", "aux1": "Aux Out 2", "aux2": "Aux Out 3",
                  "aux3": "Aux Out 4"}
 
@@ -333,9 +335,10 @@ def check_output_settings(wiring: Wiring, voltage_steps: dict | None, device_lim
     ignored, since it would leave a default in place (for the gate: its auxout's full +/-10 V, and 100 mV steps).
       voltage_steps: the kinds' steps (gate_increment, gate_pause, bias_increment, bias_pause: V_g's and V_sd's),
                      and <name>_increment, <name>_pause for an output in more_outputs;
-      device_limits: LIMIT_KEYS (V_g, T_mc, P_mc), and <name> for an output in more_outputs. V_sd has no limit of
-                     its own, so one given for it is refused (it wouldn't be applied).
-    The values of those given by name are checked here; the others where they are used, as before.
+      device_limits: LIMIT_KEYS (V_sd, V_g, T_mc, P_mc), and <name> for an output in more_outputs.
+    The values of the steps given by name are checked here, and the limits of every bias and gate (a bias's must
+    include 0, where it is switched on and off; a gate's must be within its auxout's range); the others where they
+    are used, as before.
     """
     named = ", ".join(wiring.more_outputs) or "none"
     step_keys = [key for pair in STEP_KEYS.values() for key in pair]
@@ -363,12 +366,9 @@ def check_output_settings(wiring: Wiring, voltage_steps: dict | None, device_lim
         if suffix == "_pause" and not value >= 0:
             raise ValueError(f"voltage_steps['{key}'] must be 0 or more (s), got {value!r}.")
     for key, value in (device_limits or {}).items():
-        if key == "V_sd":
-            raise ValueError("device_limits['V_sd']: the bias has no limit of its own in the code, so this one "
-                             "wouldn't be applied. Remove it.")
-        if key in LIMIT_KEYS:
+        if key in ("T_mc", "P_mc"):          # (checked where they are used: instrument_helpers/temperature.py)
             continue
-        if key not in wiring.more_outputs:
+        if key not in ("V_sd", "V_g") and key not in wiring.more_outputs:
             if isinstance(key, str) and key.startswith("V_"):
                 raise ValueError(f"device_limits['{key}']: there is no {key} in the wiring (more_outputs in "
                                  f"my_setup/device.py: {named}).")
@@ -381,3 +381,19 @@ def check_output_settings(wiring: Wiring, voltage_steps: dict | None, device_lim
             raise ValueError(f"device_limits['{key}'] must be (low, high), e.g. (-2.0, 2.0); got {value!r}.") from None
         if not low < high:
             raise ValueError(f"device_limits['{key}'] = {value!r}: it must be (low, high) with low < high.")
+        kind = wiring.kind_of(key) or "gate"             # (V_g's limits, even with no V_g in the wiring)
+        if kind == "bias" and not low <= 0.0 <= high:
+            raise ValueError(f"device_limits['{key}'] = {value!r}: {key} is a bias, switched on and off at 0 V, so its "
+                             f"limits must include 0.")
+        if kind == "gate" and not AUXOUT_RANGE[0] <= low < high <= AUXOUT_RANGE[1]:
+            raise ValueError(f"device_limits['{key}'] = {value!r}: a gate's limits must be within its auxout's range, "
+                             f"{AUXOUT_RANGE[0]:g} to {AUXOUT_RANGE[1]:g} V.")
+
+
+def limits_of(wiring: Wiring, name: str, device_limits: dict | None) -> tuple:
+    """(low, high, given) for a bias or a gate: the limits it is held to, in V at the device for a bias and at its
+    output for a gate. Its own in device_limits (given=True), else a bias's BIAS_LIMITS, a gate's auxout's range."""
+    if name in (device_limits or {}):
+        low, high = (float(v) for v in device_limits[name])
+        return low, high, True
+    return (*(BIAS_LIMITS if wiring.kind_of(name) == "bias" else AUXOUT_RANGE), False)

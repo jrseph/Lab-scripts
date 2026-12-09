@@ -64,7 +64,7 @@ class FakeFridge:
         return {"fridge_T_mc_start": 0.0123, "decs_version": "0.9"}
 
 
-def simulate(sweep, fridge=None, mfli=True, prepare=None, config=None):
+def simulate(sweep, fridge=None, mfli=True, prepare=None, config=None, wiring=STANDARD):
     """Run a sweep on simulated instruments. Returns (outcome, engine's waits in s, dataset or None, the MFLI)."""
     cfg = config or fixed_config()
     station = Station()
@@ -78,7 +78,7 @@ def simulate(sweep, fridge=None, mfli=True, prepare=None, config=None):
     with keyboard():
         try:
             run_sweep(station, EXP, sweep, voltage_steps=STEPS, extra_metadata={}, config=cfg, device_limits=LIMITS,
-                      wiring=STANDARD, fridge=fridge)
+                      wiring=wiring, fridge=fridge)
             outcome = "completed"
         except BaseException as e:
             outcome = f"{type(e).__name__}: {e}"
@@ -150,6 +150,21 @@ def test_an_output_from_the_wiring_is_not_moved_yet():
     assert outcome == "ValueError: heater: setting V_h (more_outputs) is still being built. Nothing has been moved.", \
         outcome
     assert dataset is None and waited == 0.0
+
+
+def test_a_bias_found_on_beyond_its_limits_is_not_started_from():
+    """The bias's limits (device_limits['V_sd'], else +/-0.5 V at the device; 2026-12-09): a bias found already on
+    beyond them (e.g. left so in LabOne) refuses the start. The cleanup still takes it to 0 V and switches it off.
+    (A divider of 1: with 1000, the Signal Output's range keeps it within about 10 mV anyway.)"""
+    def left_on(lockin):
+        lockin.sigouts[0]._on, lockin.sigouts[0]._offset = True, 0.6
+    sweep = Sweep(name="iv", axes=[Axis(control="V_sd", values=[0.0, 1e-3])], hold={"V_g": 0.3}, end={"V_g": 0.3})
+    outcome, _, dataset, lockin = simulate(sweep, prepare=left_on, wiring=resolve_wiring("standard", {"sigout": 1}, 1e-7))
+    assert outcome.startswith("RuntimeError: The bias output is already ON with 0.6 V DC at the device, outside a "
+                              "bias's default limits (-0.5, 0.5) V (to set your own: device_limits['V_sd'] in "
+                              "my_setup/device.py). The measurement doesn't start: the cleanup now ramps the bias to "
+                              "0 V and switches it off."), outcome
+    assert dataset is None and lockin.sigouts[0].offset() == 0.0 and not lockin.sigouts[0].on(),         (lockin.sigouts[0].offset(), lockin.sigouts[0].on())
 
 
 def test_event_descriptions():
@@ -318,6 +333,8 @@ def test_a_one_off_reading_reads_once():
     assert all(list(data[name]) == [name] and np.asarray(data[name][name]).size == 1 for name in data), \
         "one value per column, and no setpoints"
     assert column(ds, "T_mc") == [0.011] and ds.metadata["V_g"] == 0.3 and ds.metadata["V_g_end"] == 0.2
+    assert (ds.metadata["V_g_limit_low"], ds.metadata["V_g_limit_high"]) == (-6.0, 6.0)
+    assert (ds.metadata["V_sd_limit_low"], ds.metadata["V_sd_limit_high"]) == (-0.5, 0.5), "a bias's default"
     assert check_rules(mfli, HELD["V_g"], 0.2, STEPS["bias_increment"]) == [], "set and left in the safe order"
     report = estimate(once)
     assert report.points == 1 and abs(waited - report.total_seconds) < 1e-9, (waited, report.total_seconds)

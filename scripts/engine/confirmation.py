@@ -12,7 +12,7 @@ panel, then each AWG channel a pulse plays on. The panel's Setup box shows the s
 """
 
 from config.settings import SETUP, format_settings
-from config.wiring import OUTPUT_NAMES, connector, step_settings
+from config.wiring import OUTPUT_NAMES, connector, limits_of, step_settings
 from core import ask
 from core.utils import si
 from engine.preflight import format_preflight
@@ -34,9 +34,10 @@ def _steps_text(wiring, name: str, voltage_steps: dict | None, device_limits: di
         increment, pause = step_settings(wiring, name, voltage_steps)
         parts.append("steps not given (voltage_steps)" if increment is None else
                      f"steps {si(float(increment), 'V')} / {si(0.05 if pause is None else float(pause), 's')}")
-    limits = (device_limits or {}).get(name)
-    if limits is not None:
-        parts.append(f"limits {si(float(limits[0]), 'V')} to {si(float(limits[1]), 'V')}")
+    if device_limits is not None:
+        low, high, given = limits_of(wiring, name, device_limits)       # (a gate's: only if given)
+        if given or wiring.kind_of(name) == "bias":
+            parts.append(f"limits {si(low, 'V')} to {si(high, 'V')}" + ("" if given else " (default)"))
     if not parts:
         return ""
     where = "at the device" if wiring.kind_of(name) == "bias" else "at the output"

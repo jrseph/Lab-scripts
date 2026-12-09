@@ -32,7 +32,7 @@ import logging
 import numpy as np
 
 from config.mfli_config import MFLIConfig
-from config.wiring import Wiring
+from config.wiring import Wiring, limits_of, step_settings
 from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, BiasRange, GateParameter, make_device_bias_parameter,
                                                   make_aux_bias_parameter, make_gate_parameter,
                                                   check_gate_before_start, bias_output_on, bias_output_off,
@@ -65,10 +65,11 @@ class MFLIOutputs:
         if self.ac_on:
             mfli_config.sigout.check_amplitude_fits(wiring.divider("V_ac"))
 
-        # --- V_sd, in volts AT THE DEVICE ---
+        # --- V_sd, in volts AT THE DEVICE, within its limits (device_limits, or a bias's default) ---
+        bias_limits = limits_of(wiring, "V_sd", device_limits)
         if self.kind == "sigout":
             self.V_sd = make_device_bias_parameter(mfli, mfli_config, increment=bias_increment, pause_time=bias_pause,
-                                                   divider=wiring.divider("V_sd"))
+                                                   divider=wiring.divider("V_sd"), limits=bias_limits)
             self._dc_aux = None
         else:
             self._dc_aux = mfli.auxouts[wiring.V_sd.aux_index]
@@ -77,7 +78,7 @@ class MFLIOutputs:
                        if self.kind == "aux_add" and self.ac_on else 0.0)
             self.V_sd = make_aux_bias_parameter(mfli, wiring.V_sd.aux_index, increment=bias_increment,
                                                 pause_time=bias_pause, divider=wiring.divider("V_sd"),
-                                                ac_peak_output=ac_peak)
+                                                ac_peak_output=ac_peak, limits=bias_limits)
             # The sigout must carry no DC of its own in these wirings: refuse NOW, before anything moves
             if not offline:
                 self._sigout_dc_must_be_zero()
@@ -88,6 +89,24 @@ class MFLIOutputs:
             self._V_g = make_gate_parameter(mfli, self.gate_increment, self.gate_pause,
                                             limits=(device_limits or {}).get("V_g"),
                                             aux_index=wiring.V_g.aux_index)
+
+        # --- The outputs in more_outputs (docs/design_controls.md, stage 4), each by its kind on its auxout, in its
+        #     own steps and limits: a bias in volts at the device, a gate at its output. (Built for their limits,
+        #     which the pre-flight checks; moving them is stage 4, step 3.) ---
+        self.named = {}
+        for name, out in wiring.more_outputs.items():
+            increment, pause = step_settings(wiring, name, voltage_steps)
+            if out.kind == "gate":
+                limits = (device_limits or {}).get(name)
+                self.named[name] = make_gate_parameter(
+                    mfli, self.gate_increment if increment is None else increment,
+                    self.gate_pause if pause is None else pause, limits=limits, aux_index=out.route.aux_index,
+                    name=name, label=f"{name} (a gate)")
+            else:
+                self.named[name] = make_aux_bias_parameter(
+                    mfli, out.route.aux_index, increment=increment, pause_time=bias_pause if pause is None else pause,
+                    divider=wiring.divider(name), name=name, limits=limits_of(wiring, name, device_limits),
+                    label=f"{name} (a bias, at the device)")
 
     @property
     def V_g(self) -> GateParameter:
@@ -132,6 +151,10 @@ class MFLIOutputs:
                 self.V_sd.validate(present)
             except ValueError:
                 rng = self.V_sd.vals
+                if isinstance(rng, BiasRange) and abs(present) <= rng.limit:      # within the range: not the limits
+                    raise RuntimeError(f"The bias output is already ON with {present:.6g} V DC at the device, outside "
+                                       f"{rng.limits_text()}. The measurement doesn't start: the cleanup now ramps "
+                                       f"the bias to 0 V and switches it off.") from None
                 limit, why = ((f"±{rng.limit:.6g} V", f" {rng.why}.") if isinstance(rng, BiasRange)
                               else ("range", ""))
                 raise RuntimeError(f"The bias output is already ON with {present:.6g} V DC at the device, beyond the "

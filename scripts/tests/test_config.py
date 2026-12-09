@@ -14,7 +14,7 @@ from helpers import fixed_config, refused, run_tests, temporary_experiment
 from qcodes.dataset import load_by_id, new_data_set  # noqa: E402
 
 from config.mfli_config import MFLIConfig  # noqa: E402
-from config.wiring import check_output_settings, connector, resolve_wiring  # noqa: E402
+from config.wiring import check_output_settings, connector, limits_of, resolve_wiring  # noqa: E402
 import config.wiring_state as ws  # noqa: E402
 from core.metadata import add_metadata, format_metadata  # noqa: E402
 from core.setup_mfli import apply_input_float  # noqa: E402
@@ -153,14 +153,24 @@ def test_steps_and_limits_by_name_are_for_outputs_in_the_wiring():
              "voltage_steps['gate_incremnt'] isn't a setting the code reads (did you mean 'gate_increment'?)"),
             ("a key without a name", {**steps, "something_else": 1}, {}, "The steps are bias_increment, bias_pause, gate_increment, gate_pause, and"),
             ("the gate's limits misspelt", steps, {"Vg": (-6, 6)},
-             "device_limits['Vg'] isn't a limit the code reads (did you mean 'V_g'?). The limits are V_g, T_mc, P_mc"),
+             "device_limits['Vg'] isn't a limit the code reads (did you mean 'V_g'?). The limits are V_sd, V_g, T_mc, "
+             "P_mc"),
             ("a limit for something else", steps, {"field_z": (-1, 1)}, "isn't a limit the code reads"),
-            ("V_sd's limits", steps, {"V_sd": (-1e-3, 1e-3)}, "the bias has no limit of its own in the code")):
+            # A bias's limits include 0 (it is switched on and off there); a gate's are within its auxout's range
+            ("a bias's limits without 0", steps, {"V_h": (0.01, 0.05)}, "V_h is a bias, switched on and off at 0 V"),
+            ("V_sd's limits without 0", steps, {"V_sd": (1e-3, 2e-3)}, "V_sd is a bias, switched on and off at 0 V"),
+            ("a named gate beyond its auxout", steps, {"V_hg": (-12, 2)},
+             "a gate's limits must be within its auxout's range, -10 to 10 V"),
+            ("V_g beyond its auxout", steps, {"V_g": (-6, 11)}, "within its auxout's range")):
         try:
             refused(lambda: check_output_settings(w, given, limits), says)
         except AssertionError as e:
             raise AssertionError(f"{label}: {e}") from None
-    check_output_settings(w, steps, {"V_g": (-6, 6), "T_mc": (0, 1.5), "P_mc": (0, 1e-4)})   # the usual ones
+    check_output_settings(w, steps, {"V_sd": (-0.5, 0.5), "V_g": (-6, 6), "T_mc": (0, 1.5), "P_mc": (0, 1e-4)})
+    # The limits each is held to: its own, else a bias's default (at the device), a gate's auxout's range
+    assert limits_of(w, "V_sd", {"V_sd": (-0.2, 0.3)}) == (-0.2, 0.3, True)
+    assert limits_of(w, "V_sd", {}) == limits_of(w, "V_h", {}) == (-0.5, 0.5, False)
+    assert limits_of(w, "V_hg", {}) == limits_of(w, "V_g", None) == (-10.0, 10.0, False)
 
 
 def test_preamp_sensitivity():

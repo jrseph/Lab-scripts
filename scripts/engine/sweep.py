@@ -180,7 +180,7 @@ from tqdm import tqdm
 from config.settings import (FILTER, LOCKIN_PREFIX, at_largest_amplitude, at_values, check_sweepable,
                              is_lockin_setting, lockin_setting_of)
 from config.user_config import UserConfig
-from config.wiring import Wiring
+from config.wiring import Wiring, limits_of
 from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_metadata,
                            config_metadata, optional_station_metadata)
 from core import status
@@ -809,8 +809,10 @@ def run_sweep(station, exp, sweep: Sweep, *,
                               "extra_initial_wait_s": float(field_axis.first_wait)})
     gate_and_ramps = {}
     if outputs is not None:
+        bias_low, bias_high, _ = limits_of(outputs.wiring, "V_sd", device_limits)   # (its own, or a bias's default)
         gate_and_ramps = {"V_g_end": float(end_gate_value), "V_g_limit_low": outputs.V_g.limits[0],
-                          "V_g_limit_high": outputs.V_g.limits[1], **ramp_metadata(voltage_steps)}
+                          "V_g_limit_high": outputs.V_g.limits[1], "V_sd_limit_low": float(bias_low),
+                          "V_sd_limit_high": float(bias_high), **ramp_metadata(voltage_steps)}
     added = {}                                   # (only for what the original scripts couldn't do)
     if sweep.acquisitions() != [Demod()]:
         added["acquire"] = ", ".join(acquisition.describe() for acquisition in sweep.acquisitions())

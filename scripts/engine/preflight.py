@@ -57,7 +57,7 @@ from engine.controls import CONTROLS, TIME
 from engine import safe_order
 from engine.safe_order import Leaving, Starting, end_steps
 from engine.sweep import Sweep
-from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
+from measurements.instrument_helpers.mfli import GateParameter, MFLIReadout, check_gate_targets
 from measurements.instrument_helpers.mips import make_field_parameter
 from measurements.instrument_helpers.outputs import MFLIOutputs
 from measurements.instrument_helpers.temperature import CHECK_EVERY_S, OFF, limit_problems, resolve_settle
@@ -171,6 +171,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
         check_gate_targets(gate, [*sweep.values_of("V_g"), sweep.end["V_g"]])
     except ValueError as e:
         report.problems.append(str(e))
+    report.problems += _named_output_problems(sweep, outputs)
 
     pulse_axes = [axis.control for axis in sweep.axes if is_pulse_setting(axis.control)]
     if sweep.pulse is not None:
@@ -223,6 +224,26 @@ def wiring_name_problems(sweep: Sweep, wiring: Wiring) -> list[str]:
             problems.append(f"Say where {name} should be left afterwards: end={{..., '{name}': ...}}.")
         elif wiring.kind_of(name) == "bias" and name in sweep.end:
             problems.append(f"{name} is a bias: it always ends at 0 V, so it can't be given in end.")
+    return problems
+
+
+def _named_output_problems(sweep: Sweep, outputs: MFLIOutputs) -> list[str]:
+    """Every value a name from the wiring takes (a gate's end value too) within its limits and its output's range,
+    with the engine's own parameters (MFLIOutputs.named). A name not in the wiring: wiring_name_problems says so."""
+    problems = []
+    for name in sweep.wiring_names():
+        parameter = outputs.named.get(name)
+        if parameter is None:
+            continue
+        values = [*sweep.values_of(name), *([sweep.end[name]] if name in sweep.end else [])]
+        try:
+            if isinstance(parameter, GateParameter):
+                check_gate_targets(parameter, values)
+            else:
+                for value in sorted({float(np.min(values)), float(np.max(values))}):
+                    parameter.validate(value)
+        except ValueError as e:
+            problems.append(str(e).replace(" This value has not been sent.", ""))
     return problems
 
 

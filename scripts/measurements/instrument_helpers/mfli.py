@@ -7,7 +7,7 @@ from qcodes.validators import Numbers
 
 from config.mfli_config import MFLIConfig
 from config.settings import FILTER, at_values
-from config.wiring import connector
+from config.wiring import AUXOUT_RANGE, connector
 from core import ask
 from core.safety import UserAbort
 
@@ -38,31 +38,46 @@ def ramp_DC_offset_mfli(param, target_value: float, increment: float, pause_time
 
 class BiasRange(Numbers):
     """
-    The allowed DC bias at the device, +/- `limit` V, with an error message that says WHY that is the
-    limit and what would allow more (the plain QCoDeS message only gives the numbers).
+    The allowed DC bias at the device: within +/- `limit` V, what its output can produce (`why`: what that depends
+    on, and what would allow more), and within `limits`, the device's own (low, high, given): device_limits in
+    my_setup/device.py, or config/wiring.py's BIAS_LIMITS (given=False). The error message says which one a value
+    is outside (the plain QCoDeS message only gives the numbers).
     """
 
-    def __init__(self, limit: float, why: str):
-        super().__init__(-limit, limit)
-        self.limit, self.why = limit, why
+    def __init__(self, limit: float, why: str, limits: tuple = (-np.inf, np.inf, True), name: str = "V_sd"):
+        low, high, given = limits
+        super().__init__(max(-limit, low), min(limit, high))
+        self.limit, self.why, self.limits, self.name = limit, why, limits, name
+
+    def limits_text(self) -> str:
+        """e.g. "your limits (-0.5, 0.5) V (device_limits['V_sd'] in my_setup/device.py)"."""
+        low, high, given = self.limits
+        where = f"device_limits['{self.name}'] in my_setup/device.py"
+        return (f"your limits ({low:g}, {high:g}) V ({where})" if given else
+                f"a bias's default limits ({low:g}, {high:g}) V (to set your own: {where})")
 
     def validate(self, value, context: str = "") -> None:
         try:
             super().validate(value, context)
         except ValueError:
-            raise ValueError(f"V_sd = {value:.6g} V at the device is outside the allowed range of "
-                             f"±{self.limit:.6g} V. {self.why}. This value has not been sent.") from None
+            if not abs(value) <= self.limit:
+                raise ValueError(f"{self.name} = {value:.6g} V at the device is outside the allowed range of "
+                                 f"±{self.limit:.6g} V. {self.why}. This value has not been sent.") from None
+            raise ValueError(f"{self.name} = {value:.6g} V at the device is outside {self.limits_text()}. This value "
+                             f"has not been sent.") from None
 
 
 def make_device_bias_parameter(mfli, mfli_config: MFLIConfig,
                                increment: float, pause_time: float,
-                               divider: float, name: str = "V_sd") -> Parameter:
+                               divider: float, name: str = "V_sd", limits: tuple = (-np.inf, np.inf, True)
+                               ) -> Parameter:
     """
     QCoDeS Parameter for the DC bias on sigout, in volts AT THE DEVICE.
 
     Setting it ramps the sigout offset to (value * divider), with `divider` from the wiring.
     `increment` is also in device volts. Values the sigout can't produce within its configured
-    range are refused before anything is sent to the instrument.
+    range, or outside `limits` (low, high, given: config/wiring.py's limits_of), are refused before anything is
+    sent to the instrument.
     """
     sigout = mfli.sigouts[0]
 
@@ -86,7 +101,7 @@ def make_device_bias_parameter(mfli, mfli_config: MFLIConfig,
         name=name,
         label="Source-drain bias (at device)",
         unit="V",
-        vals=BiasRange(max_device_bias, why),
+        vals=BiasRange(max_device_bias, why, limits, name),
         set_cmd=lambda v: ramp_DC_offset_mfli(sigout, v * divider,
                                               increment=increment * divider, pause_time=pause_time),
         get_cmd=lambda: sigout.offset() / divider,
@@ -163,7 +178,7 @@ def bias_output_off(mfli) -> None:
 #     Gate (auxout DC offset), with the user's device limits
 # ======================================================================
 
-AUXOUT_RANGE = (-10.0, 10.0)   # V, hardware range of the MFLI auxiliary outputs
+# AUXOUT_RANGE (config/wiring.py, imported above): (-10, 10) V, the hardware range of the MFLI auxiliary outputs
 GATE_LIMIT_TOL = 1e-6          # V: read-back rounding allowed at a gate limit
 
 
@@ -176,7 +191,8 @@ class GateParameter(Parameter):
 
 
 def make_gate_parameter(mfli, increment: float, pause_time: float,
-                        limits: tuple | None = None, aux_index: int = 0, name: str = "V_g") -> GateParameter:
+                        limits: tuple | None = None, aux_index: int = 0, name: str = "V_g",
+                        label: str = "Gate voltage") -> GateParameter:
     """
     QCoDeS Parameter for the gate voltage on an auxout, in V at the auxout.
 
@@ -186,11 +202,12 @@ def make_gate_parameter(mfli, increment: float, pause_time: float,
     """
     lo, hi = limits if limits is not None else AUXOUT_RANGE
     if not (AUXOUT_RANGE[0] <= lo < hi <= AUXOUT_RANGE[1]):
-        raise ValueError(f"Gate limits {limits} must satisfy {AUXOUT_RANGE[0]} <= low < high <= {AUXOUT_RANGE[1]} V.")
+        raise ValueError(f"{name}'s limits {limits} must satisfy {AUXOUT_RANGE[0]} <= low < high <= "
+                         f"{AUXOUT_RANGE[1]} V.")
     auxout = mfli.auxouts[aux_index]
     return GateParameter(
         name=name,
-        label="Gate voltage",
+        label=label,
         unit="V",
         vals=Numbers(lo, hi),
         set_cmd=lambda v: ramp_DC_offset_mfli(auxout, v, increment=increment, pause_time=pause_time),
@@ -208,7 +225,8 @@ def check_gate_targets(V_g: GateParameter, targets) -> None:
         try:
             V_g.validate(value)
         except ValueError:
-            raise ValueError(f"This run would set the gate to {value:g} V, outside your gate limits ({lo:g}, {hi:g}) V "
+            what, whose = ("the gate", "your gate") if V_g.name == "V_g" else (V_g.name, f"{V_g.name}'s")
+            raise ValueError(f"This run would set {what} to {value:g} V, outside {whose} limits ({lo:g}, {hi:g}) V "
                              f"(device_limits in my_setup/device.py). Nothing has been moved.") from None
 
 
@@ -266,7 +284,9 @@ SIGOUT_ADD_LIMIT = 10.0   # V, largest |DC + AC| allowed at the sigout with 'add
 
 
 def make_aux_bias_parameter(mfli, aux_index: int, increment: float, pause_time: float,
-                            divider: float, ac_peak_output: float = 0.0, name: str = "V_sd") -> Parameter:
+                            divider: float, ac_peak_output: float = 0.0, name: str = "V_sd",
+                            limits: tuple = (-np.inf, np.inf, True), label: str = "Source-drain bias (at device)"
+                            ) -> Parameter:
     """
     QCoDeS Parameter for a DC bias on an auxout, in volts AT THE DEVICE.
 
@@ -277,6 +297,7 @@ def make_aux_bias_parameter(mfli, aux_index: int, increment: float, pause_time: 
     `ac_peak_output` (V peak at the sigout): only for "add", where the aux DC and the AC come out of the
     SAME sigout. Then |V_DC| + V_pk must stay within SIGOUT_ADD_LIMIT, or the output clips (the bias at
     the device would be wrong), so the largest allowed DC is reduced by the AC peak. 0 otherwise.
+    `limits` (low, high, given: config/wiring.py's limits_of): the device's own, at the device.
     """
     auxout = mfli.auxouts[aux_index]
     max_output_dc = min(AUXOUT_RANGE[1], SIGOUT_ADD_LIMIT - ac_peak_output) if ac_peak_output else AUXOUT_RANGE[1]
@@ -295,9 +316,9 @@ def make_aux_bias_parameter(mfli, aux_index: int, increment: float, pause_time: 
                f"To allow more: a smaller divider")
     return Parameter(
         name=name,
-        label="Source-drain bias (at device)",
+        label=label,
         unit="V",
-        vals=BiasRange(max_device_bias, why),
+        vals=BiasRange(max_device_bias, why, limits, name),
         set_cmd=lambda v: ramp_DC_offset_mfli(auxout, v * divider,
                                               increment=increment * divider, pause_time=pause_time),
         get_cmd=lambda: auxout.offset() / divider,

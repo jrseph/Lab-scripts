@@ -159,7 +159,7 @@ def test_the_setup_shows_the_preamp_sensitivity_and_who_uses_it():
     assert important and text == (f"input: the current, through the preamp at {main.amp_sensitivity:g} A/V "
                                   f"(measurement 1) · check the preamp is set to it"), text
     assert lines["MFLI Signal Output"] == ("output: V_sd (the DC bias) and V_ac (the AC excitation) · divider 1000 · "
-                                           "steps 1 mV / 50 ms at the device", True)
+                                           "steps 1 mV / 50 ms, limits -500 mV to 500 mV, at the device", True)
     assert lines["MFLI Current Input"] == ("input: not read by this queue", False)
     on_currin = setup_of(data_for([Sweep(name="iv", axes=[Axis(control="V_sd", values=[-1e-3, 1e-3])],
                                          hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin={"input": "currin"})]))
@@ -184,7 +184,8 @@ def test_the_setup_has_a_row_per_connector():
         "MFLI Signal Output": ("output: V_ac (the AC excitation) and V_sd's DC, from Aux Out 1 (aux0) through Aux In 1"
                                " · divider 1000", True),
         "MFLI Aux Out 1 (aux0)": ("output: V_sd's DC, cabled into Aux In 1 and added onto the Signal Output (so "
-                                  "through its divider) · steps 1 mV / 50 ms at the device", True),
+                                  "through its divider) · steps 1 mV / 50 ms, limits -500 mV to 500 mV, at the "
+                                  "device", True),
         "MFLI Aux Out 2 (aux1)": ("output: V_g (a gate) · steps 50 mV / 50 ms, limits -6 V to 6 V, at the output", True),
         "MFLI Aux Out 3 (aux2)": ("output: V_h (a bias) · divider 1 · steps 1 V / 0 s, limits 0 V to 50 mV, at the "
                                   "device", True),

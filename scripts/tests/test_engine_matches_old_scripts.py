@@ -70,7 +70,8 @@ W_EXT = resolve_wiring({"V_sd": "aux2", "V_ac": "sigout", "V_g": "aux3"}, {"sigo
 W_ADD = resolve_wiring({"V_sd": "aux2+add", "V_ac": "sigout", "V_g": "aux3"}, {"sigout": 1000}, 1e-7)
 
 # Differences made on purpose: metadata the engine adds, and old metadata names it renamed
-ALLOWED = {"added": {"V_g_hysteretic", "V_sd_hysteretic", "V_sd_zigzag", "V_g_zigzag"},
+ALLOWED = {"added": {"V_g_hysteretic", "V_sd_hysteretic", "V_sd_zigzag", "V_g_zigzag",
+                     "V_sd_limit_low", "V_sd_limit_high"},          # V_sd's limits: decision 21, 2026-12-09
            "renamed": {"gate_hysteretic": "V_g_hysteretic", "field_hysteretic": "field_z_hysteretic"},
            # settings removed from the saved instrument settings since the recording: (metadata key, section, name)
            "removed settings": [("config_mfli", "sigout", "add")],   # SigoutConfig.add: unused, removed 2026-12-01
