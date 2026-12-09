@@ -171,7 +171,10 @@ def test_more_outputs_are_checked_and_an_older_main_py_needs_none():
     checked = check_queue(**{**{name: SETTINGS[name] for name in CHECK_ARGS}, **changes})
     assert list(checked.wiring.more_outputs) == ["V_h", "V_hg"] and checked.ok
     code, text, data = check(**changes)
-    assert code == 0 and data["ok"] and "V_h = aux2 (bias) | V_hg = aux3 (gate)" in text, text
+    assert code == 0 and data["ok"], text
+    assert "MFLI Aux Out 3 (aux2)  output: V_h (a bias) · divider 1 · steps 1 V / 50 ms at the device" in text, text
+    assert "MFLI Aux Out 4 (aux3)  output: V_hg (a gate) · steps 50 mV / 50 ms, limits -2 V to 2 V, at the output" \
+        in text, text
     code, text, data = check(**{**changes, "more_outputs": {"V_hg": heater["V_hg"]}})     # V_h's step, but no V_h
     assert code == 1 and "voltage_steps['V_h_increment']: there is no V_h in the wiring" in data["error"], data
     # A main.py from before more_outputs: run_main without it, and the panel's check of a main.py that has none

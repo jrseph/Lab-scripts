@@ -295,6 +295,20 @@ def resolve_wiring(wiring, dividers: dict, amp_sensitivity: float | None = None,
         raise ValueError(e.errors()[0]["msg"].removeprefix("Value error, ")) from None
 
 
+def step_settings(wiring: Wiring, name: str, voltage_steps: dict | None) -> tuple:
+    """(increment, pause) for moving a role or a named output, as written in voltage_steps (None where not given): in
+    V at the device for a bias, at the output for a gate. A named output's own (<name>_increment, <name>_pause) where
+    given, else its kind's (bias_increment, gate_pause...). (None, None) for V_ac, which has no DC."""
+    kind = wiring.kind_of(name)
+    if kind is None:
+        return None, None
+    steps = voltage_steps or {}
+    increment_key, pause_key = STEP_KEYS[kind]
+    if name in wiring.more_outputs:
+        return steps.get(f"{name}_increment", steps.get(increment_key)), steps.get(f"{name}_pause", steps.get(pause_key))
+    return steps.get(increment_key), steps.get(pause_key)
+
+
 def check_output_settings(wiring: Wiring, voltage_steps: dict | None, device_limits: dict | None) -> None:
     """
     The settings given by name in voltage_steps (<name>_increment, <name>_pause) and device_limits (<name>) must be

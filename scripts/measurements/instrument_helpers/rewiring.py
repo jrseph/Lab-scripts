@@ -23,7 +23,7 @@ Outputs are shown by their names on the MFLI's panel, with the code's: "Aux Out 
 import logging
 import math
 
-from config.wiring import STEP_KEYS, Wiring, connector
+from config.wiring import Wiring, connector, step_settings
 from config.wiring_state import load_record, output_kinds, output_roles, same_cabling, save_record
 from core import ask
 from core.safety import UserAbort, ctrl_c_guard
@@ -70,18 +70,13 @@ def is_safe(name: str, st: dict) -> bool:
 
 def _role_step(role: str, wiring: Wiring, steps: dict):
     """(step, pause) in OUTPUT volts for the DC of a role or a named output, or None if it has no DC (V_ac) or no step
-    is given. A named output's own steps (<name>_increment, <name>_pause) if given, else its kind's; a bias's step
-    is in V at the device, so it is multiplied by its divider."""
-    kind = wiring.kind_of(role)
-    if kind is None:
-        return None
-    increment_key, pause_key = STEP_KEYS[kind]
-    own = role in wiring.more_outputs
-    increment = steps.get(f"{role}_increment", steps.get(increment_key)) if own else steps.get(increment_key)
+    is given (config/wiring.step_settings: a named output's own steps if given, else its kind's). A bias's step is
+    in V at the device, so it is multiplied by its divider. The pause is 0.05 s if none is given."""
+    increment, pause = step_settings(wiring, role, steps)
     if increment is None:
         return None
-    pause = steps.get(f"{role}_pause", steps.get(pause_key, 0.05)) if own else steps.get(pause_key, 0.05)
-    return float(increment) * (wiring.divider(role) if kind == "bias" else 1.0), float(pause)
+    scale = wiring.divider(role) if wiring.kind_of(role) == "bias" else 1.0
+    return float(increment) * scale, float(0.05 if pause is None else pause)
 
 
 def cautious_step(steps: dict):

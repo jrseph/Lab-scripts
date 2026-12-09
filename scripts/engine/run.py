@@ -240,6 +240,7 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
     screen = confirmation_text(wiring=active_wiring, magnet=magnet,
                                names=[sweep.dataset_name() for sweep in queue], settings=settings, reports=reports,
                                unattended=unattended, unattended_answers=unattended_answers,
+                               voltage_steps=voltage_steps, device_limits=device_limits,
                                fridge=(fridge.status() if fridge is not None else
                                        "not connected" if ("proteox" in instruments or read_fridge) else None))
     if lab is not None:

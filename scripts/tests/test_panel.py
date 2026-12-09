@@ -9,6 +9,9 @@ Checked:
     files changed since it started;
   - only the instruments a queue uses: no lock-in columns or MFLI setup for a queue that doesn't use the MFLI
     (in the window too), "-" (and why) for a measurement that doesn't use an instrument the others do;
+  - the Setup box: a row per connector, by its name on the MFLI's panel, used or not (what it carries, its divider,
+    steps and limits, where each applies; a divider that isn't applied; who reads each input), then each AWG
+    channel a pulse plays on, and the wiring record on this PC;
   - a finished check's result: read once, then gone (an old one is never shown as new); a wrong version refused;
   - the window, with real checks in a process of their own: main.py's queue; a typo in the files (the table is
     cleared, the error shown); a check that hangs (stopped at the time limit); a save during a check (checked again
@@ -42,10 +45,14 @@ APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 NAMES = [name for name in inspect.signature(check_queue).parameters if name != "start"]
 
 
-def data_for(queue) -> dict:
-    """check_data for `queue`, with main.py's settings (as gui/plan_check.py writes it)."""
+def data_for(queue, **changes) -> dict:
+    """check_data for `queue`, with main.py's settings (and `changes`), as gui/plan_check.py writes it."""
     settings = {name: getattr(main, name) for name in NAMES}
-    return check_data(check_queue(**{**settings, "queue": queue}), unattended=False, unattended_answers={})
+    return check_data(check_queue(**{**settings, **changes, "queue": queue}), unattended=False, unattended_answers={})
+
+
+MFLI_ROWS = ["MFLI Signal Output", "MFLI Aux Out 1 (aux0)", "MFLI Aux Out 2 (aux1)", "MFLI Aux Out 3 (aux2)",
+             "MFLI Aux Out 4 (aux3)", "MFLI Signal Input", "MFLI Current Input", "MFLI Aux In 1", "MFLI Aux In 2"]
 
 
 def examples(name):
@@ -130,8 +137,7 @@ def test_only_the_instruments_a_queue_uses():
     assert all(rows[0].cells[key] == "-" and rows[0].tips[key].startswith("This measurement doesn't use the lock-in")
                for key in lockin), rows[0].cells
     assert rows[1].cells["lock-in/frequency"] != "-" and "Lock-in settings for each measurement" in mixed["text"]
-    assert [label for label, _, _ in plan_view.setup_lines(mixed)] == ["Wiring", "Dividers", "Current preamp",
-                                                                      "On this PC"]
+    assert [label for label, _, _ in plan_view.setup_lines(mixed)] == MFLI_ROWS + ["On this PC"]
     tab = PlanTab(poll=False)                                    # the window's table follows: columns, Setup box
     tab.show_data(data)
     assert tab.table.columnCount() == len(plan_view.BEFORE + plan_view.AFTER) and tab.setup.isHidden()
@@ -142,16 +148,69 @@ def test_only_the_instruments_a_queue_uses():
     assert tab.table.horizontalHeaderItem(header).toolTip().startswith("The order of the lock-in's low-pass filter")
 
 
+def setup_of(data) -> dict:
+    return {label: (text, important) for label, text, important in plan_view.setup_lines(data)}
+
+
 def test_the_setup_shows_the_preamp_sensitivity_and_who_uses_it():
-    lines = {label: (text, important) for label, text, important in plan_view.setup_lines(data_for(main.queue))}
-    assert list(lines) == ["Wiring", "Dividers", "Current preamp", "On this PC"]
-    text, important = lines["Current preamp"]
-    assert important and text.startswith(f"{main.amp_sensitivity:g} A/V") and "measurement 1 reads" in text, text
-    assert lines["Dividers"][0].startswith("sigout 1000")
-    on_currin = data_for([Sweep(name="iv", axes=[Axis(control="V_sd", values=[-1e-3, 1e-3])], hold={"V_g": 0.5},
-                                end={"V_g": 0.5}, lockin={"input": "currin"})])
-    text, important = {label: (t, i) for label, t, i in plan_view.setup_lines(on_currin)}["Current preamp"]
-    assert not important and text.startswith("not used"), text
+    lines = setup_of(data_for(main.queue))
+    assert list(lines) == MFLI_ROWS + ["On this PC"]
+    text, important = lines["MFLI Signal Input"]
+    assert important and text == (f"input: the current, through the preamp at {main.amp_sensitivity:g} A/V "
+                                  f"(measurement 1) · check the preamp is set to it"), text
+    assert lines["MFLI Signal Output"] == ("output: V_sd (the DC bias) and V_ac (the AC excitation) · divider 1000 · "
+                                           "steps 1 mV / 50 ms at the device", True)
+    assert lines["MFLI Current Input"] == ("input: not read by this queue", False)
+    on_currin = setup_of(data_for([Sweep(name="iv", axes=[Axis(control="V_sd", values=[-1e-3, 1e-3])],
+                                         hold={"V_g": 0.5}, end={"V_g": 0.5}, lockin={"input": "currin"})]))
+    text, important = on_currin["MFLI Signal Input"]
+    assert not important and text.startswith("input: not read by this queue"), text
+    assert on_currin["MFLI Current Input"] == ("input: the current, measured by the MFLI itself (measurement 1)",
+                                               False)
+
+
+def test_the_setup_has_a_row_per_connector():
+    """The thermometry setup: the thermometer on "aux_dc_add" (V_sd's DC from Aux Out 1 through Aux In 1), and a
+    heater's bias and gate on Aux Out 3 and 4, with steps and limits by name. Every connector has a row, used or
+    not, in the panel's order; what is worth a second look is marked. A divider given where it isn't applied is
+    shown as such. A pulse adds its AWG channel's row; the console's check shows the same rows."""
+    heater = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}
+    data = data_for(main.queue[:1], wiring="aux_dc_add", more_outputs=heater, dividers={"sigout": 1000, "aux2": 1},
+                    voltage_steps={**main.voltage_steps, "V_h_increment": 1.0, "V_h_pause": 0.0},
+                    device_limits={**main.device_limits, "V_hg": (-2.0, 2.0), "V_h": (0.0, 50e-3)})
+    lines = setup_of(data)
+    assert list(lines) == MFLI_ROWS + ["On this PC"]
+    expected = {
+        "MFLI Signal Output": ("output: V_ac (the AC excitation) and V_sd's DC, from Aux Out 1 (aux0) through Aux In 1"
+                               " · divider 1000", True),
+        "MFLI Aux Out 1 (aux0)": ("output: V_sd's DC, cabled into Aux In 1 and added onto the Signal Output (so "
+                                  "through its divider) · steps 1 mV / 50 ms at the device", True),
+        "MFLI Aux Out 2 (aux1)": ("output: V_g (a gate) · steps 50 mV / 50 ms, limits -6 V to 6 V, at the output", True),
+        "MFLI Aux Out 3 (aux2)": ("output: V_h (a bias) · divider 1 · steps 1 V / 0 s, limits 0 V to 50 mV, at the "
+                                  "device", True),
+        "MFLI Aux Out 4 (aux3)": ("output: V_hg (a gate) · steps 50 mV / 50 ms, limits -2 V to 2 V, at the output",
+                                  True),
+        "MFLI Aux In 1": ("input: V_sd's DC from Aux Out 1 (aux0), added onto the Signal Output", True),
+        "MFLI Aux In 2": ("input: not used", False),
+    }
+    for label, line in expected.items():
+        assert lines[label] == line, (label, lines[label])
+    for label, line in expected.items():                       # the console's check: the same rows
+        assert f"{label:21s}  {line[0]}" in data["text"], (label, data["text"][:3000])
+    # A divider given where it isn't applied: on an unused output, and on the auxout added onto the Signal Output
+    stray = setup_of(data_for(main.queue[:1], dividers={"sigout": 1000, "aux3": 10}))
+    assert stray["MFLI Aux Out 4 (aux3)"] == ("output: not in the wiring · divider 10 given, but not applied (nothing in "
+                                              "the wiring uses this output)", True)
+    assert stray["MFLI Aux Out 3 (aux2)"] == ("output: not in the wiring", False)
+    added = setup_of(data_for(main.queue[:1], wiring="aux_dc_add", dividers={"sigout": 1000, "aux0": 10}))
+    assert "divider 10 given, but not applied (V_sd's DC goes through the Signal Output's divider)" in \
+        added["MFLI Aux Out 1 (aux0)"][0], added["MFLI Aux Out 1 (aux0)"]
+    # A pulse: its AWG channel, before the wiring record
+    pulsed = list(importlib.import_module("examples.pulses").EXAMPLES)[:2]
+    lines = setup_of(data_for(pulsed))
+    assert list(lines) == MFLI_ROWS + ["AWG channel 1", "On this PC"]
+    text, important = lines["AWG channel 1"]
+    assert important and text.startswith("output: pulses onto V_g (measurements 1, 2) · cable 13 dB, flat;"), text
 
 
 def test_problems_warnings_and_the_summary():
@@ -219,7 +278,7 @@ def test_the_plan_tab_shows_main_pys_queue():
     measurement = [column.key for column in tab.columns].index("measurement")
     assert tab.table.item(0, measurement).text() == main.queue[0].name
     assert "QUEUE CHECK (nothing connected)" in tab.details.toPlainText()
-    assert tab.setup_labels["Wiring"].text().startswith("V_sd = ") and not tab.setup.isHidden()
+    assert tab.setup_labels["MFLI Signal Output"].text().startswith("output: V_sd") and not tab.setup.isHidden()
 
 
 def test_changed_settings_bold_and_problems_coloured_in_the_window():

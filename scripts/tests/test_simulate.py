@@ -268,7 +268,8 @@ def test_a_queue_runs_with_more_outputs_in_the_wiring():
     finally:
         lab_mod.FOLDER = original
     assert code == 0 and len(runs) == 1 and set(asked) <= set(USUAL), (asked, text[-2000:])
-    assert "V_h = aux2 (bias) | V_hg = aux3 (gate)" in text, "the wiring, on the confirmation screen"
+    assert "MFLI Aux Out 3 (aux2)  output: V_h (a bias) · divider 1 · steps 1 mV / 50 ms at the device" in text, \
+        "the heater's bias, on the confirmation screen"
     meta = load_by_id(runs[0]).metadata
     assert meta["V_h_output"] == "aux2" and meta["V_hg_output"] == "aux3" and float(meta["V_h_divider"]) == 1.0, meta
     assert "V_hg_divider" not in meta and json.loads(meta["wiring_json"])["more_outputs"] == heater, meta

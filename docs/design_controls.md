@@ -1,7 +1,7 @@
 # Design: controls declared in one place
 
 **Agreed 2026-12-04** (the decisions are at the end); stages 1 and 2 done 2026-12-04 (stage 2's short lab check
-still to do); stage 3 done 2026-12-07; stage 4 agreed 2026-12-07 (its plan is below; step 1a done 2026-12-07).
+still to do); stage 3 done 2026-12-07; stage 4 agreed 2026-12-07 (its plan is below; step 1 done 2026-12-07).
 It builds on [design.md](design.md): block 1, "Control: anything that can be set" (a QCoDeS parameter plus the
 facts the engine needs to move it safely, and the safety classes), and build step 8 (named roles for more outputs;
 virtual gates). Nothing here changes how queues are written today.
@@ -524,6 +524,13 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
        - Tests: `test_config.py`, `test_rewiring.py`, `test_check.py`, and a simulated run with the heater in the
          wiring (`test_simulate.py`).
    - **1b, what is shown:** the Setup box's connector rows, in the panel and the console (`CHECK_VERSION` 5).
+     - **Done 2026-12-07:**
+       - `engine/confirmation.py`'s `setup_rows` builds the rows once. The console's screen (`--check` and a run)
+         and the panel's Setup box (`engine/check.py`'s `_setup`, which adds "On this PC") show the same.
+       - The steps and limits shown are those a ramp uses (`config/wiring.py`'s `step_settings`, shared with the
+         re-cabling check).
+       - A divider given where it isn't applied is shown as such, and is bold (decision 12's open question).
+       - Tests: `test_panel.py` (the thermometry setup, row by row), `test_check.py` and `test_simulate.py`.
 2. **The names in measurements:** declarations made from the wiring, accepted by the queue's check; the
    pre-flight's checks (limits, ranges) and estimate; the metadata; the check's and the panel's text. A
    measurement that uses one is refused by the run, as still being built.

@@ -15,8 +15,9 @@ check_data follows the parts of a description, not particular instruments, so th
 measurement the same way: for each measurement, what it sweeps, holds, acquires, what plays during it (a pulse),
 where it leaves its controls, its points and duration; then each instrument's settings as a group of columns
 ("groups", only for the instruments it uses: so far the lock-in's, config/settings.panel_group); and for the queue,
-the setup to check before starting ("setup", lines for the instruments it uses: so far the MFLI's wiring). A new
-instrument adds its group and its setup lines here; the panel needs nothing new.
+the setup to check before starting ("setup": one row per connector of the instruments it uses, as the console's
+confirmation screen shows them (engine/confirmation.setup_rows), then the wiring record on this PC). A new instrument
+adds its group and its setup rows; the panel needs nothing new.
 """
 
 import datetime
@@ -30,12 +31,12 @@ from config.wiring import check_output_settings, resolve_wiring
 from config.wiring_state import load_record, same_cabling
 from core import ask
 from engine.acquire import Demod, Temperature
-from engine.confirmation import confirmation_text
+from engine.confirmation import confirmation_text, setup_rows
 from engine.controls import CONTROLS, TIME, declared
 from engine.preflight import preflight_queue
 from engine.sweep import acquire_in_every
 
-CHECK_VERSION = 4          # check_data's layout: raised whenever it changes, so a reader can tell
+CHECK_VERSION = 5          # check_data's layout: raised whenever it changes, so a reader can tell
 
 
 @dataclass
@@ -46,6 +47,8 @@ class Checked:
     magnet: object         # config/mips_config.py's MiPSConfig
     configs: list          # UserConfig, one per measurement
     reports: list          # engine/preflight.py's Preflight, one per measurement
+    voltage_steps: dict | None = None     # as in my_setup/device.py: shown in the setup, with...
+    device_limits: dict | None = None     # ...the limits
 
     @property
     def ok(self) -> bool:
@@ -69,7 +72,7 @@ def check_queue(*, queue, acquire_always, wiring, dividers, amp_sensitivity, loc
     reports = preflight_queue(queue, wiring=active_wiring, config=configs, voltage_steps=voltage_steps,
                               device_limits=device_limits, start=start, pulses=pulses, awg_lines=awg_lines,
                               temperature_settle=temperature_settle)
-    return Checked(queue, active_wiring, settings, magnet, configs, reports)
+    return Checked(queue, active_wiring, settings, magnet, configs, reports, voltage_steps, device_limits)
 
 
 def wiring_record_text(wiring) -> str:
@@ -91,6 +94,7 @@ def check_text(checked: Checked, *, unattended: bool, unattended_answers: dict) 
     names = [sweep.dataset_name() for sweep in checked.queue]
     return confirmation_text(wiring=checked.wiring, magnet=checked.magnet, names=names, settings=checked.settings,
                              reports=checked.reports, unattended=unattended, unattended_answers=unattended_answers,
+                             voltage_steps=checked.voltage_steps, device_limits=checked.device_limits,
                              title="QUEUE CHECK (nothing connected)",
                              extra=[f"  Wiring on this PC: {wiring_record_text(checked.wiring)}"]) + "\n" + START_NOTE
 
@@ -146,32 +150,15 @@ def _groups(sweep, settings) -> list[dict]:
 
 
 def _setup(checked: Checked) -> list[dict]:
-    """The setup to check before starting (the Plan tab's Setup box), as lines {"label", "text", "important"}, for the
-    instruments the queue uses. So far the MFLI's: what each of its outputs is, the dividers, the current preamp's
-    sensitivity (a wrong one scales every current wrongly), and the wiring record on this PC."""
-    uses = [report.sweep.uses_mfli() for report in checked.reports]
-    if not any(uses):
-        return []
-    wiring = checked.wiring
-    roles = ", ".join(f"{role} = {getattr(wiring, role).label}" for role in ("V_sd", "V_ac", "V_g")
-                      if getattr(wiring, role) is not None)
-    roles += f"   (preset '{wiring.preset}')" if wiring.preset else "   (written out in my_setup/device.py)"
-    dividers = ", ".join(f"{output} {float(divider):g}" for output, divider in wiring.dividers.items())
-    readers = [number for number, (s, used) in enumerate(zip(checked.settings, uses), start=1)
-               if used and s.values.get("input") == "sigin"]
-    if readers:
-        which = (f"measurement{'s' if len(readers) != 1 else ''} {', '.join(map(str, readers))} "
-                 f"read{'s' if len(readers) == 1 else ''} the current through it (sigin)")
-        sensitivity = f"{wiring.amp_sensitivity:g} A/V" if wiring.amp_sensitivity is not None else "NOT SET"
-        preamp = (f"{sensitivity}   ({which}: it must match the gain set on the preamp, or every current and dI/dV is "
-                  f"scaled wrongly. amp_sensitivity in my_setup/device.py)")
-    else:
-        preamp = "not used: no measurement reads sigin (the lock-in reads its current input, currin)"
-    record = wiring_record_text(wiring)
-    return [{"label": "Wiring", "text": roles, "important": True},
-            {"label": "Dividers", "text": f"{dividers}   (V at the output / V at the device)", "important": True},
-            {"label": "Current preamp", "text": preamp, "important": bool(readers)},
-            {"label": "On this PC", "text": record, "important": record.startswith("CHANGED")}]
+    """The setup to check before starting (the Plan tab's Setup box), as rows {"label", "text", "important"}: one
+    per connector of the instruments the queue uses (engine/confirmation.setup_rows: the console shows the same),
+    then, if it uses the MFLI, the wiring record on this PC."""
+    rows = setup_rows(wiring=checked.wiring, settings=checked.settings, reports=checked.reports,
+                      voltage_steps=checked.voltage_steps, device_limits=checked.device_limits)
+    if not any(report.sweep.uses_mfli() for report in checked.reports):
+        return rows
+    record = wiring_record_text(checked.wiring)
+    return rows + [{"label": "On this PC", "text": record, "important": record.startswith("CHANGED")}]
 
 
 def check_data(checked: Checked, *, unattended: bool, unattended_answers: dict) -> dict:
