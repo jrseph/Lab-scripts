@@ -67,23 +67,18 @@ def _output_row(output: str, wiring, voltage_steps, device_limits) -> dict:
             if output == named.route.label:
                 dc = name
                 carries.append(f"{name} (a {named.kind})")
-    # Where a divider is applied: the outputs carrying a bias (V_sd's own, or the Signal Output for "+add") or V_ac
+    # Where a divider is applied: the outputs carrying a bias (V_sd's own, or the Signal Output for "+add") or V_ac.
+    # (A divider anywhere else is refused by the wiring: config/wiring.py.)
     applied = {wiring.route_of(name).device_output for name in wiring.names()
                if name == "V_ac" or wiring.kind_of(name) == "bias"}
     parts = ["output: " + (" and ".join(carries) if carries else "not in the wiring")]
-    stray = False
     if output in applied:
         parts.append(f"divider {wiring.dividers.get(output, 1.0):g}")
-    elif wiring.dividers.get(output, 1.0) != 1.0:
-        stray = True
-        why = ("V_sd's DC goes through the Signal Output's divider" if carries else
-               "nothing in the wiring uses this output")
-        parts.append(f"divider {wiring.dividers[output]:g} given, but not applied ({why})")
     if dc is not None:
         steps = _steps_text(wiring, dc, voltage_steps, device_limits)
         if steps:
             parts.append(steps)
-    return {"label": f"MFLI {connector(output)}", "text": " · ".join(parts), "important": bool(carries) or stray}
+    return {"label": f"MFLI {connector(output)}", "text": " · ".join(parts), "important": bool(carries)}
 
 
 def _input_rows(wiring, settings: list, uses: list) -> list[dict]:
@@ -132,7 +127,7 @@ def setup_rows(*, wiring, settings: list, reports: list, voltage_steps: dict | N
     second look; bold in the panel). If a measurement uses the MFLI, every MFLI connector, used or not, by its name
     on the MFLI's panel (with the code's name for an auxout):
       - an output: what it carries, its divider, and its steps and limits, each where it applies (at the device for
-        a bias, at the output for a gate). A divider given where it isn't applied is shown as such;
+        a bias, at the output for a gate);
       - an input: which measurements read it (the Signal Input: the preamp's gain).
     Then each AWG channel a measurement plays a pulse on. settings, reports: one per measurement. voltage_steps,
     device_limits: as in my_setup/device.py (None: the steps or limits aren't shown).

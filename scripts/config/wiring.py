@@ -14,10 +14,12 @@ to you about cabling gives both: connector("aux2") == "Aux Out 3 (aux2)".
 
 More outputs (docs/design_controls.md, stage 4): each a bias or a gate, as V_sd and V_g are, on an auxout that
 nothing else uses (DC only: the Signal Output carries V_sd's AC excitation, and Aux In 1's "add" is V_sd's).
-A bias is in volts at the device, so its output's divider must be given; a gate is in volts at its output, so a
-divider there is refused (it wouldn't be applied).
+A bias is in volts at the device, so its output's divider must be given; a gate is in volts at its output. A
+divider other than 1 is refused anywhere it wouldn't be applied: only the outputs that carry a bias or the
+excitation take one (not a gate's, not an unused output, not the auxout whose DC is added onto the Signal Output).
 """
 
+import difflib
 import json
 import re
 from typing import Literal, Optional
@@ -30,6 +32,8 @@ OUTPUT_NAMES = ("sigout", "aux0", "aux1", "aux2", "aux3")
 ROLES = ("V_sd", "V_ac", "V_g")          # the wiring's three roles (config/wiring_presets.py)
 KINDS = ("bias", "gate")                 # what an output in more_outputs is: as V_sd and V_g are
 STEP_KEYS = {"bias": ("bias_increment", "bias_pause"), "gate": ("gate_increment", "gate_pause")}   # voltage_steps
+LIMIT_KEYS = ("V_g", "T_mc", "P_mc")     # device_limits, besides the outputs in more_outputs (V_g's: read in
+                                         # instrument_helpers/outputs.py; T_mc's, P_mc's: instrument_helpers/temperature.py)
 _ON_THE_PANEL = {"sigout": "Signal Output", "aux0": "Aux Out 1", "aux1": "Aux Out 2", "aux2": "Aux Out 3",
                  "aux3": "Aux Out 4"}
 
@@ -146,15 +150,23 @@ class Wiring(BaseModel):
                 raise ValueError(f"No divider given for {output!r} ({connector(output)}), which carries the bias "
                                  f"{name}. Add it to `dividers` in my_setup/device.py, e.g. dividers = {{..., "
                                  f"'{output}': 1}}  (use 1 if there is no divider).")
-        # A gate is in volts at its output: it takes no divider, so one given for its output wouldn't be applied
-        gates = {"V_g": self.V_g} if self.V_g is not None else {}
-        gates.update({name: out.route for name, out in self.more_outputs.items() if out.kind == "gate"})
-        for name, route in gates.items():
-            divider = self.dividers.get(route.label, 1.0)
-            if divider != 1.0:
-                raise ValueError(f"dividers gives {route.label} ({connector(route.label)}) a divider of {divider:g}, "
-                                 f"but it carries the gate {name}: a gate is in volts at its output, so a divider "
-                                 f"there isn't applied. Remove it from `dividers` (or set it to 1).")
+        # A divider is applied only on an output that carries a bias or the excitation: one given anywhere else
+        # wouldn't be applied, and could only mislead
+        applied = {self.route_of(name).device_output for name in self.names()
+                   if name == "V_ac" or self.kind_of(name) == "bias"}
+        for output, divider in self.dividers.items():
+            if output in applied or divider == 1.0:
+                continue
+            carried = [name for name in self.names() if output in self.route_of(name).driven_outputs]
+            if carried and self.kind_of(carried[0]) == "gate":
+                why = f"it carries the gate {carried[0]}, and a gate is in volts at its output"
+            elif carried:
+                why = (f"{carried[0]}'s DC from it is added onto the Signal Output, so the Signal Output's divider "
+                       f"('sigout') is the one that acts on it")
+            else:
+                why = "nothing in the wiring uses that output"
+            raise ValueError(f"dividers gives {output} ({connector(output)}) a divider of {divider:g}, but it isn't "
+                             f"applied there: {why}. Remove it from `dividers` (or set it to 1).")
         return self
 
     # ---------------------------------------------------------------- the roles and named outputs, by name
@@ -309,38 +321,60 @@ def step_settings(wiring: Wiring, name: str, voltage_steps: dict | None) -> tupl
     return steps.get(increment_key), steps.get(pause_key)
 
 
+def _did_you_mean(key, known: list) -> str:
+    """" (did you mean 'gate_increment'?)" for a key close to one of `known`, else ""."""
+    close = difflib.get_close_matches(key, known, n=1) if isinstance(key, str) else []
+    return f" (did you mean '{close[0]}'?)" if close else ""
+
+
 def check_output_settings(wiring: Wiring, voltage_steps: dict | None, device_limits: dict | None) -> None:
     """
-    The settings given by name in voltage_steps (<name>_increment, <name>_pause) and device_limits (<name>) must be
-    for outputs in more_outputs: a misspelt name is refused rather than ignored. V_sd's and V_g's steps are still
-    their kind's (bias_increment..., gate_increment...): V_sd_increment is refused rather than ignored. (Every other
-    key is as before: not checked here.)
+    Every key in voltage_steps and device_limits must be one the code reads: a misspelt one is refused rather than
+    ignored, since it would leave a default in place (for the gate: its auxout's full +/-10 V, and 100 mV steps).
+      voltage_steps: the kinds' steps (gate_increment, gate_pause, bias_increment, bias_pause: V_g's and V_sd's),
+                     and <name>_increment, <name>_pause for an output in more_outputs;
+      device_limits: LIMIT_KEYS (V_g, T_mc, P_mc), and <name> for an output in more_outputs. V_sd has no limit of
+                     its own, so one given for it is refused (it wouldn't be applied).
+    The values of those given by name are checked here; the others where they are used, as before.
     """
-    known = ", ".join(wiring.more_outputs) or "none"
+    named = ", ".join(wiring.more_outputs) or "none"
+    step_keys = [key for pair in STEP_KEYS.values() for key in pair]
     for key, value in (voltage_steps or {}).items():
-        for suffix in ("_increment", "_pause"):
-            if not (isinstance(key, str) and key.startswith("V_") and key.endswith(suffix)):
-                continue
-            name = key[:-len(suffix)]
-            if name in ("V_sd", "V_g"):
-                kind_key = STEP_KEYS[wiring.kind_of(name) or "gate"][0 if suffix == "_increment" else 1]
-                raise ValueError(f"voltage_steps['{key}']: {name}'s steps are its kind's, '{kind_key}' (steps by name "
-                                 f"are for the outputs in more_outputs).")
-            if name not in wiring.more_outputs:
+        if key in step_keys:
+            continue
+        suffix = next((s for s in ("_increment", "_pause") if isinstance(key, str) and key.endswith(s)), None)
+        name = key[:-len(suffix)] if suffix else None
+        if name in ("V_sd", "V_g"):
+            kind_key = STEP_KEYS[wiring.kind_of(name) or "gate"][0 if suffix == "_increment" else 1]
+            raise ValueError(f"voltage_steps['{key}']: {name}'s steps are its kind's, '{kind_key}' (steps by name "
+                             f"are for the outputs in more_outputs).")
+        if name not in wiring.more_outputs:
+            if name is not None and name.startswith("V_"):
                 raise ValueError(f"voltage_steps['{key}']: there is no {name} in the wiring (more_outputs in "
-                                 f"my_setup/device.py: {known}).")
-            if not isinstance(value, (int, float)) or isinstance(value, bool):
-                raise ValueError(f"voltage_steps['{key}'] must be a number, got {value!r}.")
-            if suffix == "_increment" and not value > 0:
-                raise ValueError(f"voltage_steps['{key}'] must be above 0, got {value!r}.")
-            if suffix == "_pause" and not value >= 0:
-                raise ValueError(f"voltage_steps['{key}'] must be 0 or more (s), got {value!r}.")
+                                 f"my_setup/device.py: {named}).")
+            known = step_keys + [f"{n}{s}" for n in wiring.more_outputs for s in ("_increment", "_pause")]
+            raise ValueError(f"voltage_steps[{key!r}] isn't a setting the code reads{_did_you_mean(key, known)}. The "
+                             f"steps are {', '.join(step_keys)}, and <name>_increment, <name>_pause for an output in "
+                             f"more_outputs ({named}).")
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            raise ValueError(f"voltage_steps['{key}'] must be a number, got {value!r}.")
+        if suffix == "_increment" and not value > 0:
+            raise ValueError(f"voltage_steps['{key}'] must be above 0, got {value!r}.")
+        if suffix == "_pause" and not value >= 0:
+            raise ValueError(f"voltage_steps['{key}'] must be 0 or more (s), got {value!r}.")
     for key, value in (device_limits or {}).items():
-        if not (isinstance(key, str) and key.startswith("V_")) or key in ("V_sd", "V_g"):
+        if key == "V_sd":
+            raise ValueError("device_limits['V_sd']: the bias has no limit of its own in the code, so this one "
+                             "wouldn't be applied. Remove it.")
+        if key in LIMIT_KEYS:
             continue
         if key not in wiring.more_outputs:
-            raise ValueError(f"device_limits['{key}']: there is no {key} in the wiring (more_outputs in "
-                             f"my_setup/device.py: {known}).")
+            if isinstance(key, str) and key.startswith("V_"):
+                raise ValueError(f"device_limits['{key}']: there is no {key} in the wiring (more_outputs in "
+                                 f"my_setup/device.py: {named}).")
+            raise ValueError(f"device_limits[{key!r}] isn't a limit the code reads"
+                             f"{_did_you_mean(key, [*LIMIT_KEYS, *wiring.more_outputs])}. The limits are "
+                             f"{', '.join(LIMIT_KEYS)}, and one for each output in more_outputs ({named}).")
         try:
             low, high = (float(v) for v in value)
         except (TypeError, ValueError):

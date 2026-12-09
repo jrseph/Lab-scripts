@@ -10,7 +10,7 @@ Checked:
   - only the instruments a queue uses: no lock-in columns or MFLI setup for a queue that doesn't use the MFLI
     (in the window too), "-" (and why) for a measurement that doesn't use an instrument the others do;
   - the Setup box: a row per connector, by its name on the MFLI's panel, used or not (what it carries, its divider,
-    steps and limits, where each applies; a divider that isn't applied; who reads each input), then each AWG
+    steps and limits, where each applies; who reads each input), then each AWG
     channel a pulse plays on, and the wiring record on this PC;
   - a finished check's result: read once, then gone (an old one is never shown as new); a wrong version refused;
   - the window, with real checks in a process of their own: main.py's queue; a typo in the files (the table is
@@ -172,8 +172,8 @@ def test_the_setup_shows_the_preamp_sensitivity_and_who_uses_it():
 def test_the_setup_has_a_row_per_connector():
     """The thermometry setup: the thermometer on "aux_dc_add" (V_sd's DC from Aux Out 1 through Aux In 1), and a
     heater's bias and gate on Aux Out 3 and 4, with steps and limits by name. Every connector has a row, used or
-    not, in the panel's order; what is worth a second look is marked. A divider given where it isn't applied is
-    shown as such. A pulse adds its AWG channel's row; the console's check shows the same rows."""
+    not, in the panel's order; what is worth a second look is marked. A pulse adds its AWG channel's row; the
+    console's check shows the same rows."""
     heater = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}
     data = data_for(main.queue[:1], wiring="aux_dc_add", more_outputs=heater, dividers={"sigout": 1000, "aux2": 1},
                     voltage_steps={**main.voltage_steps, "V_h_increment": 1.0, "V_h_pause": 0.0},
@@ -197,14 +197,9 @@ def test_the_setup_has_a_row_per_connector():
         assert lines[label] == line, (label, lines[label])
     for label, line in expected.items():                       # the console's check: the same rows
         assert f"{label:21s}  {line[0]}" in data["text"], (label, data["text"][:3000])
-    # A divider given where it isn't applied: on an unused output, and on the auxout added onto the Signal Output
-    stray = setup_of(data_for(main.queue[:1], dividers={"sigout": 1000, "aux3": 10}))
-    assert stray["MFLI Aux Out 4 (aux3)"] == ("output: not in the wiring · divider 10 given, but not applied (nothing in "
-                                              "the wiring uses this output)", True)
-    assert stray["MFLI Aux Out 3 (aux2)"] == ("output: not in the wiring", False)
-    added = setup_of(data_for(main.queue[:1], wiring="aux_dc_add", dividers={"sigout": 1000, "aux0": 10}))
-    assert "divider 10 given, but not applied (V_sd's DC goes through the Signal Output's divider)" in \
-        added["MFLI Aux Out 1 (aux0)"][0], added["MFLI Aux Out 1 (aux0)"]
+    # An unused output (a divider of 1 written for it: none, so not shown)
+    unused = setup_of(data_for(main.queue[:1], dividers={"sigout": 1000, "aux3": 1}))
+    assert unused["MFLI Aux Out 4 (aux3)"] == ("output: not in the wiring", False), unused["MFLI Aux Out 4 (aux3)"]
     # A pulse: its AWG channel, before the wiring record
     pulsed = list(importlib.import_module("examples.pulses").EXAMPLES)[:2]
     lines = setup_of(data_for(pulsed))

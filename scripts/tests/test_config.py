@@ -111,6 +111,12 @@ def test_more_outputs_mistakes_are_refused():
              "carries the gate V_hg"),
             ("a divider on V_g's output", lambda: resolve_wiring("standard", {"sigout": 1000, "aux0": 10}, 1e-7),
              "carries the gate V_g"),
+            ("a divider on an unused output", lambda: resolve_wiring("standard", {"sigout": 1000, "aux3": 10}, 1e-7),
+             "dividers gives aux3 (Aux Out 4 (aux3)) a divider of 10, but it isn't applied there: nothing in the "
+             "wiring uses that output"),
+            ("a divider on the auxout added onto the Signal Output",
+             lambda: resolve_wiring("aux_dc_add", {"sigout": 1000, "aux0": 10}, 1e-7),
+             "V_sd's DC from it is added onto the Signal Output, so the Signal Output's divider ('sigout') is the one"),
             ("an entry written another way", heater({"V_h": ("bias", "aux2")}), "write it as"),
             ("a divider in the entry", heater({"V_h": {**bias, "divider": 10}}), "dividers go in `dividers`"),
             ("more_outputs not a dict", heater([("V_h", "bias", "aux2")]), "more_outputs must be a dict")):
@@ -118,11 +124,12 @@ def test_more_outputs_mistakes_are_refused():
             refused(make, says)
         except AssertionError as e:
             raise AssertionError(f"{label}: {e}") from None
-    # A divider of 1 on a gate's output is fine (1 = none); one for an unused output, or for the auxout added onto the
-    # Signal Output, isn't refused (not applied: the Setup box says so)
+    # A divider of 1 is fine anywhere (1 = none), and a bias's directly on its auxout is applied
     resolve_wiring("standard", {"sigout": 1000, "aux0": 1}, 1e-7)
-    resolve_wiring("standard", {"sigout": 1000, "aux3": 10}, 1e-7)
-    resolve_wiring("aux_dc_add", {"sigout": 1000, "aux0": 10}, 1e-7)
+    resolve_wiring("standard", {"sigout": 1000, "aux3": 1}, 1e-7)
+    resolve_wiring("aux_dc_add", {"sigout": 1000, "aux0": 1}, 1e-7)
+    assert resolve_wiring("aux_dc_add", {"sigout": 1000, "aux2": 100}, 1e-7,
+                          more_outputs={"V_h": bias}).divider("V_h") == 100.0
 
 
 def test_steps_and_limits_by_name_are_for_outputs_in_the_wiring():
@@ -139,13 +146,21 @@ def test_steps_and_limits_by_name_are_for_outputs_in_the_wiring():
             ("a step that isn't a number", {**steps, "V_h_increment": "1 mV"}, {}, "must be a number"),
             ("a misspelt name's limits", steps, {"V_hgg": (-1, 1)}, "there is no V_hgg in the wiring"),
             ("limits the wrong way round", steps, {"V_hg": (2, -2)}, "low < high"),
-            ("one number as limits", steps, {"V_h": 0.05}, "must be (low, high)")):
+            ("one number as limits", steps, {"V_h": 0.05}, "must be (low, high)"),
+            # Any key the code doesn't read is refused: it would leave a default in place (e.g. the gate's limits
+            # the auxout's full +/-10 V)
+            ("a misspelt step", {**steps, "gate_incremnt": 0.01}, {},
+             "voltage_steps['gate_incremnt'] isn't a setting the code reads (did you mean 'gate_increment'?)"),
+            ("a key without a name", {**steps, "something_else": 1}, {}, "The steps are bias_increment, bias_pause, gate_increment, gate_pause, and"),
+            ("the gate's limits misspelt", steps, {"Vg": (-6, 6)},
+             "device_limits['Vg'] isn't a limit the code reads (did you mean 'V_g'?). The limits are V_g, T_mc, P_mc"),
+            ("a limit for something else", steps, {"field_z": (-1, 1)}, "isn't a limit the code reads"),
+            ("V_sd's limits", steps, {"V_sd": (-1e-3, 1e-3)}, "the bias has no limit of its own in the code")):
         try:
             refused(lambda: check_output_settings(w, given, limits), says)
         except AssertionError as e:
             raise AssertionError(f"{label}: {e}") from None
-    # Anything else is as before (not checked here): e.g. the fridge's limits, a key without a name
-    check_output_settings(w, {**steps, "something_else": 1}, {"P_mc": (0, 1e-4)})
+    check_output_settings(w, steps, {"V_g": (-6, 6), "T_mc": (0, 1.5), "P_mc": (0, 1e-4)})   # the usual ones
 
 
 def test_preamp_sensitivity():

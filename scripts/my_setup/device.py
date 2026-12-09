@@ -45,7 +45,8 @@ more_outputs = {}
 # }
 
 # Divider on each output that carries a bias (V_sd, or one in more_outputs) or V_ac: V at the output / V at the
-# device (1 = no divider). A gate takes none: a divider other than 1 on a gate's output is refused.
+# device (1 = no divider). Only those outputs take one: a divider other than 1 anywhere else (a gate's output, an
+# unused output, the auxout added onto the Signal Output) is refused, as it wouldn't be applied.
 # For external summing, give each path's EFFECTIVE ratio through the summing box, MEASURED (e.g. with a DMM),
 # e.g. {"sigout": 1e5, "aux0": 1000}.
 dividers = {"sigout": 1000}
@@ -76,6 +77,7 @@ magnet_setup = {
 
 # For large voltage changes, we pause between successive steps. By kind; an output in more_outputs may have its own,
 # by name: "<name>_increment" and "<name>_pause" (e.g. "V_h_increment": 1e-3, in V at the device for a bias).
+# Any other key is refused (a misspelt one would leave the default in place).
 voltage_steps = {
     "gate_increment": 50e-3,       # V at the gate's auxout
     "gate_pause": 50e-3,           # s
@@ -85,6 +87,7 @@ voltage_steps = {
 
 # Device safety limits: every gate value a measurement will visit (incl. its end value) is checked first.
 # An output in more_outputs may have its own, by name, e.g. "V_hg": (-2.0, 2.0) (a bias's in V at the device).
+# Any other key is refused (a misspelt "V_g" would leave the gate its auxout's full +/-10 V). V_sd has no limit.
 device_limits = {
     "V_g": (-6.0, 6.0),            # V at the gate's auxout. SET FOR YOUR DEVICE (e.g. dielectric breaks down ~8 V -> 6 V)
     "T_mc": (0.0, 1.5),            # K: mixing chamber setpoints. Never above 1.5 K, whatever is written here

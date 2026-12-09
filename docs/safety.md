@@ -130,6 +130,7 @@ takes no lock, so a queue can be checked while another runs.
 ## Limits to set for your device
 
 - `device_limits` in my_setup/device.py: the gate's limits, e.g. `(-6.0, 6.0)` V for a dielectric that
-  breaks down near 8 V.
+  breaks down near 8 V. Without them the gate may go to its auxout's full ±10 V, so a misspelt key in
+  `device_limits` or `voltage_steps` is refused rather than ignored. (The bias has no limit of its own.)
 - `magnet_setup["max_field"]`: the field limit.
 - `voltage_steps`: how big each ramp step is, and the pause between steps.

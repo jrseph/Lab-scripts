@@ -336,9 +336,8 @@ Sweep(name="heater_response",
   - **A divider other than 1 on a gate's output is refused:** a gate takes no divider, so it wouldn't be applied.
     Today one given for `V_g`'s output is shown in the wiring's description but never applied, which can only
     mislead.
-  - A divider given for an output where it isn't applied otherwise is shown in that output's Setup row as not
-    applied, and isn't refused (to be decided). That is an unused output, or the auxout whose DC is added onto the
-    Signal Output (`V_sd`'s divider is then the Signal Output's).
+  - **So is one anywhere else it isn't applied** (decided 2026-12-09): an unused output, or the auxout whose DC is
+    added onto the Signal Output (`V_sd`'s divider is then the Signal Output's).
 - **Steps:** by kind, as now (`gate_increment`, `bias_increment`...), or for an output in `more_outputs` with
   `<name>_increment` and `<name>_pause`. These are flat keys because the wiring record saves every `voltage_steps`
   value as a number. With a large increment, every change of that output is one step, e.g. a heater switched
@@ -529,7 +528,8 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
          and the panel's Setup box (`engine/check.py`'s `_setup`, which adds "On this PC") show the same.
        - The steps and limits shown are those a ramp uses (`config/wiring.py`'s `step_settings`, shared with the
          re-cabling check).
-       - A divider given where it isn't applied is shown as such, and is bold (decision 12's open question).
+       - A divider given where it isn't applied is shown as such, and is bold (decision 12's open question; since
+         2026-12-09 refused instead, below).
        - Tests: `test_panel.py` (the thermometry setup, row by row), `test_check.py` and `test_simulate.py`.
 2. **The names in measurements:** declarations made from the wiring, accepted by the queue's check; the
    pre-flight's checks (limits, ranges) and estimate; the metadata; the check's and the panel's text. A
@@ -547,6 +547,11 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
          gate needs its end value, as `V_g` does; a bias can't have one, as `V_sd` can't.
        - Refused when run, before anything is connected (`engine/run.py`), and by `run_sweep` itself.
        - Tests: `test_engine_descriptions.py`, `test_check.py`, `test_acquisitions.py` and `test_simulate.py`.
+   - **Between 2a and 2b, two settings refused rather than ignored** (decisions 19 and 20). **Done 2026-12-09**
+     (`config/wiring.py`; tests in `test_config.py`, `test_panel.py`):
+     - a divider other than 1 anywhere it isn't applied (the Setup box's "given, but not applied" is gone);
+     - any key in `voltage_steps` or `device_limits` the code doesn't read, with "did you mean" for a typo, and
+       `device_limits['V_sd']` (never read).
    - **2b, the pre-flight:** their limits and ranges; the estimate (their steps, the start and the end, the
      events); the metadata when `more_outputs` isn't empty; where an output that isn't used is at the start.
 3. **Moving them:**
@@ -595,7 +600,7 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
 12. **A divider only on the outputs that carry a bias or the excitation** ("a divider on the bias/sigout only, for
     now"). One other than 1 on a gate's output is refused: gates, their steps and their limits stay in volts at
     the output. (One given where it isn't applied otherwise, e.g. for an unused output, is shown in the Setup box;
-    whether to refuse it too is to be decided.)
+    whether to refuse it too is to be decided: refused, decision 19.)
 13. **Bias end values, way (i):** at the end, every bias goes to 0, every gate to its end value, then each bias
     with a non-zero end back up to it. The next measurement that uses that bias brings it to 0 first. After a stop,
     every bias goes to 0 and off, whatever `end` says; the AC is switched off in every case.
@@ -608,3 +613,10 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
 18. **Every auxout in the wiring is put in manual mode** whenever the MFLI is set up ("should have been done
     earlier"). An output a measurement doesn't mention is never moved, but its value at the start is saved in
     the metadata.
+19. **A divider only where it is applied** (2026-12-09, settling decision 12's open question): one other than 1 on
+    an unused output, or on the auxout whose DC is added onto the Signal Output, is refused, as on a gate's output.
+    One rule: a divider only on an output that carries a bias or the excitation.
+20. **Every key in `voltage_steps` and `device_limits` must be one the code reads** (2026-12-09): a typo was
+    silently ignored, leaving a default in place (a misspelt `V_g` limit gave the gate its auxout's full ±10 V).
+    `device_limits['V_sd']` is refused too: the bias has no limit of its own, so it was never applied (though the
+    Setup box showed it).
