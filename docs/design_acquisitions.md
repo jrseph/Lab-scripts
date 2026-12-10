@@ -203,8 +203,10 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
      548 Hz, is 2 Hz from 550 Hz). The warning gives the nearest frequency at which the lock-in frequency and every
      harmonic read are clear (136 Hz there), and on a frequency axis it says where it applies. The lock-in
      frequency's own warning is unchanged.
-   - **Step 3:** an example in `examples/`, and the lab check. `Demod(1, harmonic=1)` should match demodulator 0's
-     X and Y within noise: that proves the input, oscillator and filter are copied on the real MFLI.
+   - **Step 3, the example and the lab check. Written 2026-12-10.** `examples/harmonics.py` has three
+     measurements: `harmonic_1_check` (the lab check: `Demod(1, harmonic=1)` should match demodulator 0's X and Y
+     within noise, which shows the input, oscillator and filter are copied on the real MFLI), an IV with the 2nd
+     to 4th harmonics, and the same against temperature. The lab check is in the roadmap.
 
 ## Proposed for later (not yet agreed)
 

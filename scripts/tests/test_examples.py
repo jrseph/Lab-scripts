@@ -40,7 +40,8 @@ def check(module_name: str):
 
 
 def test_there_are_examples_of_each_kind():
-    assert FILES == ["against_time", "basic_sweeps", "lockin_axes", "magnet", "maps", "pulses", "temperature"], FILES
+    assert FILES == ["against_time", "basic_sweeps", "harmonics", "lockin_axes", "magnet", "maps", "pulses",
+                     "temperature"], FILES
 
 
 def test_every_example_passes_the_pre_flight_check():
@@ -67,6 +68,11 @@ def test_the_examples_use_what_they_say():
     sweeps, lockin = check("lockin_axes")
     assert [list(s.lockin_axes()) for s in sweeps] == [["amplitude"], ["frequency"], ["time_constant"], ["settle"]]
     assert [r.instruments for r in lockin] == [{"mfli"}] * 4
+    sweeps, harmonics = check("harmonics")
+    assert [[a.describe() for a in s.acquisitions() if a.describe() != "Temperature(T_mc)"] for s in sweeps] == [
+        ["Demod()", "Demod(1, harmonic=1)"]] + [["Demod()", "Demod(1, harmonic=2)", "Demod(2, harmonic=3)",
+                                                  "Demod(3, harmonic=4)"]] * 2
+    assert not [w for r in harmonics for w in r.warnings if "mains" in w or "MFLI's" in w], "clear of the mains"
 
 
 if __name__ == "__main__":

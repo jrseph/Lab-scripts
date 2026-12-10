@@ -124,6 +124,42 @@
   "warnings": [],
   "problems": []
  },
+ "harmonics 1: harmonic_1_check | V_sd = 5e-06 V": {
+  "points": 21,
+  "seconds": {
+   "settling": 24.119999999999983,
+   "voltage ramps": 0.6000000000000001,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.035 V, 0.35 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "harmonics 2: iv_harmonics | V_g = 0.5 V": {
+  "points": 101,
+  "seconds": {
+   "settling": 104.51999999999987,
+   "voltage ramps": 0.2,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [],
+  "problems": []
+ },
+ "harmonics 3: iv_harmonics_vs_T | T_mc = 0.02 to 0.5 K, V_sd = -0.001 to 0.001 V, V_g = 0.5 V": {
+  "points": 505,
+  "seconds": {
+   "settling": 522.5999999999981,
+   "voltage ramps": 0.49999999999999994,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "fridge": 455.0
+  },
+  "warnings": [],
+  "problems": []
+ },
  "lockin_axes 1: iv_vs_amplitude | lockin.amplitude = 1e-05 to 0.0001 V, V_sd = -0.001 to 0.001 V, V_g = 0.5 V": {
   "points": 303,
   "seconds": {

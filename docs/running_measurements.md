@@ -100,6 +100,7 @@ Examples of every kind of measurement, to copy into the queue, are in `scripts/e
 |---|---|
 | `basic_sweeps.py` | IV sweeps (also there and back), gate traces, a DC current measurement |
 | `maps.py` | charge stability (also zigzag), a current map then a dI/dV map, a loop over excitation amplitudes |
+| `harmonics.py` | higher harmonics on demodulators 1 to 3: the one-minute check on a new setup (harmonic 1 next to demodulator 0), an IV with the 2nd to 4th harmonics at a larger excitation, the same against temperature |
 | `lockin_axes.py` | a lock-in setting as an axis: an IV at several amplitudes, a gate trace at several frequencies, how fast a measurement can go (the same trace at shorter time constants, or fewer time constants per point) |
 | `magnet.py` | gate traces and IV sweeps against field, an IV at a held field, the signal against field, gate traces against field at 100 mK, a loop of maps at several held fields |
 | `temperature.py` | setting the mixing chamber: an IV at 100 mK, gate traces against temperature, a fixed heater power |
@@ -128,7 +129,9 @@ Leaving `acquire` out means `[Demod()]`: exactly what every measurement has alwa
 demodulator 0 and adds each harmonic's raw columns. Each demodulator is set up like demodulator 0 (the same input,
 the lock-in's oscillator, the same filter, which a `lockin.time_constant` or `lockin.order` axis changes for all of
 them), so the wait per point is unchanged; they are read one after another at each point, a few ms apart. Only in a
-lock-in measurement (at 0 Hz there are none: the check refuses it). The metadata has each one's harmonic and phase
+lock-in measurement (at 0 Hz there are none: the check refuses it). The current preamp passes each harmonic
+differently (at 1e-7 A/V in low-noise mode, an SR570's bandwidth is about 2 kHz): `examples/harmonics.py` says
+more. The metadata has each one's harmonic and phase
 shift (`demod1_harmonic`, `demod1_phaseshift`, and `demod0_phaseshift`), read as LabOne has them. The check warns
 if a demodulator would be above the MFLI's 500 kHz (harmonic x frequency), or within 2 Hz of a harmonic of the
 50 Hz mains. The mains warning gives the nearest frequency at which all of them are clear: 137 Hz suits dI/dV, but

@@ -45,6 +45,14 @@ features in more detail; this page only lists them.
     and the first point of each line settled (compare with a later point). Then, for the question it is for (how
     fast a measurement can go): the noise of dI/dV against the time constant;
   - `lockin.order` (e.g. 1, 4, 8): LabOne shows each order.
+- **Higher harmonics** (2026-12-10, [design_acquisitions.md](design_acquisitions.md), build step 6): only seen on the
+  simulated MFLI. First, `harmonic_1_check` from `examples/harmonics.py` (a minute): demod1_X and demod1_Y equal
+  to demod_X and demod_Y within the noise, which shows that the input, the oscillator and the filter are copied on
+  the real MFLI. LabOne counts from 1, so the code's demodulators 1 to 3 are LabOne's 2 to 4: it should show
+  them enabled at their harmonics, on oscillator 1, with the same input as its demodulator 1 (the code's 0), and
+  no signal output enabled for them. Then `iv_harmonics`, on a
+  known nonlinear element if there is one (e.g. a diode): where each harmonic shows up (X or Y, and its sign) fixes
+  the convention for the analysis.
 - **Setting the mixing chamber with new values** (round 3, T1, T3, T4, T4b): the setpoint read-back was made
   patient after round 3. A long queue with `T_mc` as the outer axis (as run on 2026-12-01) also covers T4b.
 - **R6 again:** an AWG output left on is caught before the queue starts.
