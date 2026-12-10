@@ -227,8 +227,16 @@ def test_the_waits_are_skipped():
 def test_every_example_runs_simulated():
     for path in sorted(glob.glob(os.path.join(SCRIPTS, "examples", "*.py"))):
         name = os.path.splitext(os.path.basename(path))[0]
-        sweeps = [thinned(sweep) for sweep in importlib.import_module(f"examples.{name}").EXAMPLES]
-        code, asked, text, runs = simulate(sweeps)
+        module = importlib.import_module(f"examples.{name}")
+        sweeps = [thinned(sweep) for sweep in module.EXAMPLES]
+        setup = getattr(module, "SETUP", {})         # (a setup of its own, e.g. examples/heater.py: in a lab of its own)
+        original = lab_mod.FOLDER
+        if setup:
+            lab_mod.FOLDER = tempfile.mkdtemp(prefix=f"test_simulate_{name}_")
+        try:
+            code, asked, text, runs = simulate(sweeps, **setup)
+        finally:
+            lab_mod.FOLDER = original
         assert code == 0, f"examples/{name}.py:\n{text[-3000:]}"
         assert f"{len(sweeps)} of {len(sweeps)} completed." in text, f"examples/{name}.py:\n{text[-3000:]}"
         assert set(asked) <= set(USUAL), f"examples/{name}.py asked {asked}"

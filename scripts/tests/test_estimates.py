@@ -61,8 +61,8 @@ def estimates() -> dict:
     """{"<example file> <n>: <dataset name>": {points, seconds, warnings, problems}} for every example measurement."""
     found = {}
     for name in EXAMPLES:
-        queue = importlib.import_module(f"examples.{name}").EXAMPLES
-        checked = check_queue(queue=queue, **SETTINGS)
+        module = importlib.import_module(f"examples.{name}")
+        checked = check_queue(queue=module.EXAMPLES, **{**SETTINGS, **getattr(module, "SETUP", {})})   # (heater.py)
         for number, (sweep, report) in enumerate(zip(checked.queue, checked.reports), start=1):
             found[f"{name} {number}: {sweep.dataset_name()}"] = {
                 "points": report.points, "seconds": report.seconds,

@@ -411,7 +411,7 @@ Sweep(name="heater_response",
 - **`make_safe.py`:** every output in the wiring, by its kind: the biases first, then the AWG, then the gates, each
   in its own steps (from the wiring record).
 
-**Bias end values (the user's rule, 2026-12-07):**
+**Bias end values (the user's rule, 2026-12-07; NOT BUILT: deferred 2026-12-10, decision 22):**
 
 - `end={"V_sd": 1e-3}` is allowed: the bias is left there, on. Without it, as now: 0 V and off.
 - **Switched off only at 0:**
@@ -630,10 +630,16 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
        leaves on. No measurement can end with a bias on before step 4, so it goes there.
      - Tests: `test_simulate.py`'s heater test runs the heating measurement (its events column, the gate's end
        value, the warning for the heater left on), and `test_more_outputs.py` reads where every gate is.
-4. **Bias end values:** the behaviour change (way (i)), with its tests and decision 1's text; and the queue's
-   check warns before anything runs when a measurement moves its gates with a bias an earlier one left on.
-5. **The docs:** running_measurements.md, a heater example (a time axis with events), and the lab check
-   (roadmap).
+4. **Bias end values: NOT BUILT, deferred (the user, 2026-12-10, decision 22).** Every bias ends at 0, as before.
+   As written: way (i), with its tests and decision 1's text, and the queue's check warning before anything runs
+   when a measurement moves its gates with a bias an earlier one left on. Two questions were open for it: (1) the
+   next measurement's lock-in settings are applied to a live Signal Output before its run brings `V_sd` to 0
+   (proposed: bring it to 0 before applying them); (2) `V_sd` found on at the start is carried on, while a named
+   bias is brought to 0 (proposed: the same rule for every bias, re-recording that case of tests/test_safe_order.py).
+5. **The docs. Done 2026-12-10.** running_measurements.md ("More outputs, by name", the controls table, the end
+   rule, and how a PC with an older main.py and my_setup/ adds them), `examples/heater.py` (a heater switched by
+   events against time, a heater bias axis with time inside it, a gate trace with the heater off and on; with the
+   setup it needs, `SETUP`, which the examples' tests use in place of my_setup/'s), and the lab check (roadmap).
 
 ## Decisions (2026-12-04)
 
@@ -695,3 +701,6 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
     my_setup/device.py from the start. A named bias without its own has the same default; a gate without its own,
     its auxout's ±10 V, as `V_g` has had. A bias's limits must include 0. `V_sd`'s go in every run's metadata,
     as `V_g`'s do.
+22. **Bias end values are deferred** (the user, 2026-12-10: "needing to leave bias on is a rare special case which
+    I can deal with if it arises"). Every bias ends at 0 V; `end` for a bias is refused. Decisions 10 and 13
+    describe the design for when it is needed (step 4 above).

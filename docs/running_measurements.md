@@ -9,7 +9,7 @@ Four files, in `scripts/`, by how often they change. There are no start-up promp
 | `main.py` | the queue: what to measure, `extra_metadata` (notes, a field set by hand), unattended runs, `acquire_always` | every session |
 | `my_setup/lockin.py` | the lock-in's starting settings and named presets | optimising a measurement |
 | `my_setup/pulses.py` | the AWG's pulse shapes, by name | for pulsed experiments |
-| `my_setup/device.py` | where the data goes, the sample's names, the wiring (dividers, preamp, AWG lines), ramp steps, device limits, the magnet, the fridge | changing device, re-cabling, a new cooldown |
+| `my_setup/device.py` | where the data goes, the sample's names, the wiring (dividers, preamp, AWG lines, more outputs by name), ramp steps, device limits, the magnet, the fridge | changing device, re-cabling, a new cooldown |
 
 You run `python main.py`. It imports the settings from `my_setup/` by name (the list at its top), so every
 setting has exactly one place where it is written. What running it does is in `engine/run.py`, which holds no
@@ -71,6 +71,7 @@ Sweep(name="gate_trace",
 |---|---|
 | `V_sd` | source-drain bias, in volts **at the device** (the divider is applied for you) |
 | `V_g` | gate voltage, in volts at the gate's auxout |
+| `V_h`, ... | an output you named in my_setup/device.py (`more_outputs`): a bias in volts at the device, or a gate in volts at its auxout (see [More outputs, by name](#more-outputs-by-name)) |
 | `field_z` | magnetic field (z), in tesla: held, or the **outer** axis (or the only one). It comes **first**: ramped before anything else moves, the fridge included. `end` is required; it is only applied if the run completes (otherwise the magnet is held where it is) |
 | `T_mc`, `P_mc` | the mixing chamber's setpoint (K) or heater power (W): held, or the outer (or only) axis (see [Setting the fridge](#setting-the-fridge)) |
 | `pulse.<setting>` | a setting of the measurement's pulse, e.g. `pulse.high` (see [pulses.md](pulses.md)) |
@@ -93,13 +94,15 @@ Which MFLI outputs are `V_sd` and `V_g` comes from the WIRING section of my_setu
 | `acquire=[...]` | what is read at each point (see [What is acquired](#what-is-acquired)); left out: the lock-in, as always |
 | `events=[At(30.0, set={"V_sd": 50e-6})]` | on a time axis: change a held control at a given time (see [Against time](#against-time)) |
 
-The bias always ends at 0 V with its output off; `end` must say where the gate (and the field) are left.
+Every bias (`V_sd`, and any in `more_outputs`) always ends at 0 V, the Signal Output switched off; `end` must say
+where each gate it uses (and the field) is left.
 Examples of every kind of measurement, to copy into the queue, are in `scripts/examples/`:
 
 | File | Examples |
 |---|---|
 | `basic_sweeps.py` | IV sweeps (also there and back), gate traces, a DC current measurement |
 | `maps.py` | charge stability (also zigzag), a current map then a dI/dV map, a loop over excitation amplitudes |
+| `heater.py` | more outputs by name, for thermometry: a heater switched on and off by events against time, a heater bias axis with time inside it, a gate trace with the heater off and on (with the setup they need in my_setup/device.py) |
 | `harmonics.py` | higher harmonics on demodulators 1 to 3: the one-minute check on a new setup (harmonic 1 next to demodulator 0), an IV with the 2nd to 4th harmonics at a larger excitation, the same against temperature |
 | `lockin_axes.py` | a lock-in setting as an axis: an IV at several amplitudes, a gate trace at several frequencies, how fast a measurement can go (the same trace at shorter time constants, or fewer time constants per point) |
 | `magnet.py` | gate traces and IV sweeps against field, an IV at a held field, the signal against field, gate traces against field at 100 mK, a loop of maps at several held fields |
@@ -180,6 +183,50 @@ Sweep(name="joule_heating", axes=[Axis(control="time", every=0.2, duration=600)]
 - An event due at the time of a point happens just before that point is read.
 - The control is then saved at every point (a `V_sd` column, as set), and each event's actual start and end
   times go in the metadata (`event_1_started_s`, `event_1_done_s`, ...).
+
+## More outputs, by name
+
+Besides `V_sd` and `V_g`, a free Aux Out can carry an output under a name you choose, e.g. a heater's bias and gate
+for thermometry. They are declared in my_setup/device.py:
+
+```python
+more_outputs = {
+    "V_h":  {"kind": "bias", "output": "aux2"},   # Aux Out 3: the heater's bias
+    "V_hg": {"kind": "gate", "output": "aux3"},   # Aux Out 4: the heater's gate
+}
+dividers = {"sigout": 1000, "aux2": 1}            # a bias's output needs its divider (1: none)
+```
+
+- **The kind decides how it is treated.** You say which it is; the code can't tell. A **bias** is in volts at
+  the device (its divider is applied for you), steps like `V_sd` and always ends at 0 V. Its limits must include
+  0; without its own they are ±0.5 V. A **gate** is in volts at its Aux Out (no divider), steps like `V_g`, and
+  needs its end value. Without its own limits it gets the Aux Out's full ±10 V.
+- **Names** start with `V_`; `aux0` to `aux3` are LabOne's Aux Out 1 to 4 (everything the code shows says both, e.g.
+  "Aux Out 3 (aux2)").
+- **In a measurement** a name is used like `V_sd` and `V_g`: held (`hold={"V_h": 0.0}`), swept (an axis), or
+  changed by an event (`At(60.0, set={"V_h": 10e-3})`). A gate goes in `end`; a bias can't (it always ends at 0).
+- **Its own steps and limits** (optional), by name: `voltage_steps` takes `"V_h_increment"` and `"V_h_pause"`,
+  otherwise it uses its kind's steps (`bias_increment`, `gate_pause`, ...); `device_limits` takes `"V_hg": (-2.0, 2.0)`.
+  A misspelt key is refused.
+- **The safe order covers them.**
+  - At the start, every gate (V_g and the named ones) moves before any bias is switched on.
+  - At the end, and after a stop or a lost connection, every bias goes to 0 before any gate moves.
+  - A bias the measurement uses that is found on at the start is brought to 0 before any gate moves. (V_sd found
+    on is carried on, as before.)
+- **One the measurement doesn't mention isn't moved.** Its value at the start goes in the metadata (e.g.
+  `V_h_at_start`), and if it is a bias left on, a warning says the gates will move with it on and how to bring it
+  to 0 first (use it: `hold={..., "V_h": 0.0}`).
+- **The metadata** has each one's kind, steps and limits (`V_h_kind`, `V_h_increment`, `V_h_limit_low`, ...), and
+  a gate's end value.
+- **Adding one, or moving it to another Aux Out, is a re-cable.** The next run asks about the wiring and makes the
+  output safe first, as for any change of wiring.
+
+Examples: `examples/heater.py` (with the setup it needs).
+
+On a PC whose `main.py` and `my_setup/` are older than this (updated by copying everything else), nothing changes:
+there are no named outputs. To add them there, take three lines from the new files: `more_outputs = {...}` in
+my_setup/device.py, `more_outputs,` in the import list at the top of main.py, and `more_outputs=more_outputs,` in
+the `run_main(...)` call at its end.
 
 ## The fridge (Proteox)
 

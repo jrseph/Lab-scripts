@@ -29,9 +29,12 @@ def check(module_name: str):
     import main
     module = importlib.import_module(f"examples.{module_name}")
     sweeps = module.EXAMPLES
+    setup = {"wiring": main.wiring, "dividers": main.dividers, "more_outputs": main.more_outputs,
+             **getattr(module, "SETUP", {})}     # (an example that needs a setup of its own says so: examples/heater.py)
     settings = resolve_settings([s.lockin for s in sweeps], lockin=main.lockin, lockin_presets=main.lockin_presets,
                                 swept=[s.lockin_axes() for s in sweeps])     # (as the queue's check: every axis value)
-    reports = preflight_queue(sweeps, wiring=resolve_wiring(main.wiring, main.dividers, main.amp_sensitivity),
+    reports = preflight_queue(sweeps, wiring=resolve_wiring(setup["wiring"], setup["dividers"], main.amp_sensitivity,
+                                                            setup["more_outputs"]),
                               config=[UserConfig(mfli=s.config, mips=magnet_settings(main.magnet_setup))
                                       for s in settings],
                               voltage_steps=main.voltage_steps, device_limits=main.device_limits,
@@ -40,7 +43,7 @@ def check(module_name: str):
 
 
 def test_there_are_examples_of_each_kind():
-    assert FILES == ["against_time", "basic_sweeps", "harmonics", "lockin_axes", "magnet", "maps", "pulses",
+    assert FILES == ["against_time", "basic_sweeps", "harmonics", "heater", "lockin_axes", "magnet", "maps", "pulses",
                      "temperature"], FILES
 
 
@@ -73,6 +76,9 @@ def test_the_examples_use_what_they_say():
         ["Demod()", "Demod(1, harmonic=1)"]] + [["Demod()", "Demod(1, harmonic=2)", "Demod(2, harmonic=3)",
                                                   "Demod(3, harmonic=4)"]] * 2
     assert not [w for r in harmonics for w in r.warnings if "mains" in w or "MFLI's" in w], "clear of the mains"
+    sweeps, heater = check("heater")
+    assert [s.wiring_names() for s in sweeps] == [["V_hg", "V_h"], ["V_h", "V_hg"], ["V_hg", "V_h"], ["V_hg", "V_h"]]
+    assert [sorted(r.instruments) for r in heater] == [["mfli", "proteox"]] * 2 + [["mfli"]] * 2
 
 
 if __name__ == "__main__":

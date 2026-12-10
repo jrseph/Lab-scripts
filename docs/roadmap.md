@@ -45,6 +45,18 @@ features in more detail; this page only lists them.
     and the first point of each line settled (compare with a later point). Then, for the question it is for (how
     fast a measurement can go): the noise of dI/dV against the time constant;
   - `lockin.order` (e.g. 1, 4, 8): LabOne shows each order.
+- **More outputs, by name** (stage 4 of [design_controls.md](design_controls.md), 2026-12-07 to 10): only seen on the
+  simulated MFLI. With `examples/heater.py`'s setup in my_setup/device.py (the heater's outputs to a dummy device,
+  or nothing connected to Aux Out 3 and 4, watched on a DMM or in LabOne):
+  - the first run asks about the wiring (a re-cable) and every wired Aux Out is put in manual mode;
+  - `gate_trace_heater_off` then `gate_trace_heater_on`: the log's start and end lines in the safe order (every gate
+    before any bias at the start; every bias to 0 before any gate at the end), V_h's steps as `voltage_steps` says,
+    and the metadata (`V_h_kind`, `V_hg_end`, ...);
+  - `heater_pulse`, shortened: V_h stepped at the events' times, and its column in the data;
+  - one of them stopped with Ctrl+C: V_h and V_sd to 0 before the gates move;
+  - V_h left on by hand in LabOne (e.g. 0.1 V), then a measurement that doesn't mention it: the warning, and
+    `V_h_at_start` in its metadata; then one that uses it: V_h brought to 0 before the gates move;
+  - `python make_safe.py`: it lists the heater's outputs and makes them safe in the same order.
 - **Higher harmonics** (2026-12-10, [design_acquisitions.md](design_acquisitions.md), build step 6): only seen on the
   simulated MFLI. First, `harmonic_1_check` from `examples/harmonics.py` (a minute): demod1_X and demod1_Y equal
   to demod_X and demod_Y within the noise, which shows that the input, the oscillator and the filter are copied on

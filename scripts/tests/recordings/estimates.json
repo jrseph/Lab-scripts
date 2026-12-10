@@ -160,6 +160,62 @@
   "warnings": [],
   "problems": []
  },
+ "heater 1: heater_pulse | t = 0 to 900 s, V_sd = 5e-06 V, V_g = 0.5 V, V_hg = 1 V, V_h = 0 V": {
+  "points": 451,
+  "seconds": {
+   "settling": 4.02,
+   "voltage ramps": 2.5,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "waiting": 900.0
+  },
+  "warnings": [
+   "Time axis: a point every 2 s, but DECS gives a new fridge reading only about every 5 s (sometimes 10 s): several points in a row will have the same temperature.",
+   "The sigout reaches at most 0.03 V, 0.3 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "heater 2: heater_steps | V_h = 0 to 0.02 V, t = 0 to 120 s, V_sd = 5e-06 V, V_g = 0.5 V, V_hg = 1 V": {
+  "points": 305,
+  "seconds": {
+   "settling": 20.099999999999998,
+   "voltage ramps": 4.0,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0,
+   "waiting": 600.0
+  },
+  "warnings": [
+   "Time axis: a point every 2 s, but DECS gives a new fridge reading only about every 5 s (sometimes 10 s): several points in a row will have the same temperature.",
+   "The sigout reaches at most 0.03 V, 0.3 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "heater 3: gate_trace_heater_off | V_sd = 5e-06 V, V_hg = 1 V, V_h = 0 V": {
+  "points": 201,
+  "seconds": {
+   "settling": 205.0199999999994,
+   "voltage ramps": 2.3,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.03 V, 0.3 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
+ "heater 4: gate_trace_heater_on | V_sd = 5e-06 V, V_hg = 1 V, V_h = 0.01 V": {
+  "points": 201,
+  "seconds": {
+   "settling": 205.0199999999994,
+   "voltage ramps": 3.2,
+   "magnet ramps": 0.0,
+   "magnet pauses": 0.0
+  },
+  "warnings": [
+   "The sigout reaches at most 0.03 V, 0.3 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
+  "problems": []
+ },
  "lockin_axes 1: iv_vs_amplitude | lockin.amplitude = 1e-05 to 0.0001 V, V_sd = -0.001 to 0.001 V, V_g = 0.5 V": {
   "points": 303,
   "seconds": {
