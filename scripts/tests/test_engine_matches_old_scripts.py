@@ -346,8 +346,8 @@ def test_the_comparison_notices_a_broken_engine():
     original_outputs = eng.MFLIOutputs
 
     class BiasBeforeGate(original_outputs):
-        def prepare(self):
-            super().prepare()
+        def prepare(self, used=()):
+            super().prepare(used)
             self.bias_on()
             self.V_sd(1e-3)
     faults["switches the bias on before the gate moves"] = (lambda: setattr(eng, "MFLIOutputs", BiasBeforeGate),

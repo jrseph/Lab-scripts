@@ -154,13 +154,15 @@ Order of events in a run (the gate is always 'outside' the bias, and a pulse is 
        the gate limits; the gate isn't already outside them; every field value is within the magnet's
        limits; (with a pulse: everything the pre-flight checks, and the AWG output is off). Nothing has
        moved yet.
-    2. (pulse uploaded, output still off) -> (field to its first or held value, then first_wait) -> (the fridge
-       to its first value, and stable) -> gate to its first value (+ the DC shift) -> (AWG running, its output
-       on, 10 tau for the tee to settle) -> bias output on at 0 V -> bias to its first value
+    2. (pulse uploaded, output still off; every bias in more_outputs it uses at 0 V) -> (field to its first or held
+       value, then first_wait) -> (the fridge to its first value, and stable) -> gate to its first value (+ the DC
+       shift), then each gate in more_outputs it uses -> (AWG running, its output on, 10 tau for the tee to settle)
+       -> bias output on at 0 V -> bias to its first value, then each bias in more_outputs it uses
     3. the sweep: set, wait the settling time (4x before the first point of each line), read, save
        (along a time axis: wait for each point's time, then read, save; events in between)
-    4. always: (hold the magnet, if the run didn't complete) -> bias to 0 -> bias output off -> (AWG output
-       off, AWG stopped) -> gate to its end value (only once the AWG output is known to be off) -> (if the run
+    4. always: (hold the magnet, if the run didn't complete) -> bias to 0 -> bias output off -> each bias in
+       more_outputs it uses to 0 -> (AWG output off, AWG stopped) -> gate to its end value, then each gate in
+       more_outputs it uses (only once every bias is at 0 and the AWG output is known to be off) -> (if the run
        completed: the fridge to its end value, then the field to its end value)
     (A measurement that doesn't use the MFLI skips everything about the gate, pulse and bias.)
 """
@@ -450,6 +452,11 @@ class Sweep(BaseModel):
                     raise ValueError(f"The event {event.describe()} changes {control}, so {control} must be in hold "
                                      f"(its value before the first event), e.g. hold={{'{control}': 0.0}}.")
 
+    def wiring_outputs(self, wiring) -> list[str]:
+        """The outputs in more_outputs this measurement uses, in the wiring's order (the order each kind is moved in).
+        (A name that isn't in the wiring: wiring_name_problems says so.)"""
+        return [name for name in wiring.more_outputs if name in self.wiring_names()]
+
     def wiring_names(self) -> list[str]:
         """The names from the wiring (more_outputs in my_setup/device.py) this measurement uses, in the order met."""
         named = [*(axis.control for axis in self.axes), *self.hold, *self.end,
@@ -548,6 +555,22 @@ class Sweep(BaseModel):
         return "; ".join(parts)
 
 
+def wiring_name_problems(sweep: Sweep, wiring: Wiring) -> list[str]:
+    """The names from the wiring this measurement uses (Sweep.wiring_names), looked up in the wiring: each must be
+    in more_outputs; a gate needs its end value, as V_g does; a bias always ends at 0 V, as V_sd does. (The
+    pre-flight and run_sweep both check this.)"""
+    problems = []
+    for name in sweep.wiring_names():
+        if name not in wiring.more_outputs:
+            known = [n for n in wiring.names() if n != "V_ac"]
+            problems.append(f"{name} isn't in the wiring ({', '.join(known)}).")
+        elif wiring.kind_of(name) == "gate" and name not in sweep.end:
+            problems.append(f"Say where {name} should be left afterwards: end={{..., '{name}': ...}}.")
+        elif wiring.kind_of(name) == "bias" and name in sweep.end:
+            problems.append(f"{name} is a bias: it always ends at 0 V, so it can't be given in end.")
+    return problems
+
+
 def acquire_in_every(queue: list, acquire_always: list) -> list:
     """The measurements of `queue`, each also acquiring what is in `acquire_always` (main.py), after its own
     acquisitions (or after the default Demod()), once each."""
@@ -586,9 +609,10 @@ def run_sweep(station, exp, sweep: Sweep, *,
     fridge: the Proteox (core/fridge.py's Fridge), or None if it isn't connected: its temperature goes in the
     metadata, Temperature(...) reads it, and T_mc or P_mc set it.
     """
-    if sweep.wiring_names():      # (stage 4, step 3; the queue refuses them first: engine/run.py)
-        raise ValueError(f"{sweep.name}: setting {', '.join(sweep.wiring_names())} (more_outputs) is still being "
-                         f"built. Nothing has been moved.")
+    problems = wiring_name_problems(sweep, wiring)     # the names from the wiring: each in it, a gate with its end
+    if problems:
+        raise ValueError(f"{sweep.name}: " + " ".join(problems) + " Nothing has been moved.")
+    used = sweep.wiring_outputs(wiring)      # the outputs in more_outputs it moves, in the wiring's order
     uses_mfli = sweep.uses_mfli()
     if uses_mfli:
         assert config.mfli is not None, "MFLI configuration is required in the UserConfig for this measurement."
@@ -630,11 +654,14 @@ def run_sweep(station, exp, sweep: Sweep, *,
         outputs = MFLIOutputs(station.mfli, wiring, at_largest_amplitude(config.mfli, lockin_axes),
                               voltage_steps, device_limits)
         controls.update({"V_sd": outputs.V_sd, "V_g": outputs.V_g})
+        controls.update({name: outputs.named[name] for name in used})     # (each in its own steps, by its kind)
 
         # --- Checks, BEFORE anything moves (every value, including the events') ---
         bias_values = sweep.values_of("V_sd")
         outputs.V_sd.validate(float(np.min(bias_values)))
         outputs.V_sd.validate(float(np.max(bias_values)))
+        for name in used:          # within its limits and its output's range (a gate's end value too)
+            outputs.check_values(name, [*sweep.values_of(name), *([sweep.end[name]] if name in sweep.end else [])])
 
     # --- A pulse: worked out and checked as in the pre-flight (every value, if its settings are swept); the AWG's
     #     output must be off ---
@@ -719,8 +746,11 @@ def run_sweep(station, exp, sweep: Sweep, *,
         controls[fridge_control] = Parameter(name=FRIDGE_COLUMNS[fridge_control], label=what.capitalize(), unit=unit,
                                              set_cmd=temperature.go_to)
 
-    if outputs is not None:
-        outputs.check_gate_before_start([*sweep.values_of("V_g"), end_gate_value])
+    if outputs is not None:        # no gate already outside its limits (one is moved back only with every bias at 0)
+        outputs.check_gate_before_start([*sweep.values_of("V_g"), end_gate_value], used=used)
+        for name in used:
+            if wiring.kind_of(name) == "gate":
+                outputs.check_gate_before_start([*sweep.values_of(name), sweep.end[name]], name=name, used=used)
 
     # --- What is acquired at each point (engine/acquire.py; by default the demodulator: X, Y, R, phase and I or
     #     dI/dV, all from one sample) ---
@@ -813,7 +843,6 @@ def run_sweep(station, exp, sweep: Sweep, *,
         gate_and_ramps = {"V_g_end": float(end_gate_value), "V_g_limit_low": outputs.V_g.limits[0],
                           "V_g_limit_high": outputs.V_g.limits[1], "V_sd_limit_low": float(bias_low),
                           "V_sd_limit_high": float(bias_high), **ramp_metadata(voltage_steps)}
-        used = sweep.wiring_names()
         gate_and_ramps.update({f"{name}_end": float(sweep.end[name]) for name in used if name in sweep.end})
         # An output in more_outputs this measurement doesn't mention isn't moved: where it is, read now, before
         # anything moves (e.g. a heater left on), in its own units (a bias: V at the device)
@@ -901,7 +930,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
                                                f"{FRIDGE[fridge_control][0]})",
                                                lambda: temperature.finish(fridge_end))]))
     if outputs is not None:
-        leaving += mfli_leaving(outputs, end_gate_value)
+        leaving += mfli_leaving(outputs, end_gate_value, {name: sweep.end.get(name) for name in used})
     pulse_off = [("Switch AWG output off and stop the AWG", player.switch_off)] if player is not None else []
 
     # Everything that moves an instrument is inside the try, so the cleanup in `finally` always runs.
@@ -916,7 +945,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         if player is not None:
             player.load()   # the pulse onto the AWG, its output still off
         if outputs is not None:
-            outputs.prepare()   # e.g. clears a leftover aux DC first, for wirings where that's needed
+            outputs.prepare(used)   # e.g. clears a leftover aux DC first; every bias in more_outputs it uses to 0 V
         for setting, values in lockin_axes.items():   # each swept lock-in setting at its first value (the queue has
             set_lockin(setting, values[0])             # applied it already), before anything is switched on
 
@@ -954,6 +983,14 @@ def run_sweep(station, exp, sweep: Sweep, *,
                 outputs.bias_on()
                 outputs.V_sd(sweep.values_of("V_sd")[0])
             starting.append(Starting("bias", bias_on_and_up))
+
+            # Each output in more_outputs it uses, by its kind: a gate with the gates, a bias (at 0 V, no switch)
+            # with the biases; within a kind after V_g's or V_sd's, in the wiring's order
+            for name in used:
+                def to_first(name=name, first=float(sweep.values_of(name)[0])):
+                    logging.info(f"{name} ({wiring.kind_of(name)}) to {first:g} V")
+                    controls[name](first)
+                starting.append(Starting(wiring.kind_of(name), to_first))
 
         def pulse_on():
             player.switch_on()
@@ -1087,6 +1124,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         if not not_done:      # (anything not done has just been reported as an ERROR by run_cleanup)
             if outputs is not None:
                 state = f"Bias at 0 V and off, {'AWG output off, ' if player is not None else ''}gate at {end_gate_value:g} V"
+                state += "".join(f", {name} at {sweep.end.get(name, 0.0):g} V" for name in used)
             else:
                 state = "The bias and gate weren't used (left as they were)"
             if temperature is not None and completed:

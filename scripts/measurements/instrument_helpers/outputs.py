@@ -13,6 +13,9 @@ The engine (engine/sweep.py) uses this instead of choosing outputs itself:
     finally:      # (in the safe order: engine/safe_order.py)
         V_sd(0.0); outputs.bias_off(); outputs.require_bias_zero(); V_g(end_gate_value)
 
+The outputs in more_outputs (outputs.named, by name) go the same way by their kind: every gate before every bias
+at the start, every bias to 0 V before every gate moves at the end (an auxout has no switch).
+
 So a new wiring arrangement (or, later, a different instrument as the gate) needs no change to the
 engine.
 
@@ -32,11 +35,11 @@ import logging
 import numpy as np
 
 from config.mfli_config import MFLIConfig
-from config.wiring import Wiring, limits_of, step_settings
+from config.wiring import Wiring, connector, limits_of, step_settings
 from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, BiasRange, GateParameter, make_device_bias_parameter,
                                                   make_aux_bias_parameter, make_gate_parameter,
-                                                  check_gate_before_start, bias_output_on, bias_output_off,
-                                                  require_bias_zero)
+                                                  check_gate_before_start, check_gate_targets, bias_output_on,
+                                                  bias_output_off, require_bias_zero)
 
 
 class MFLIOutputs:
@@ -120,11 +123,27 @@ class MFLIOutputs:
             raise ValueError("This measurement needs a gate, but the wiring in my_setup/device.py has no V_g.")
         return self._V_g
 
-    def check_gate_before_start(self, targets) -> None:
-        """Gate limits for every gate value of the run (incl. the end value), before anything moves."""
-        check_gate_before_start(self.mfli, self.V_g, targets, increment=self.gate_increment,
-                                pause_time=self.gate_pause, aux_index=self.wiring.V_g.aux_index,
-                                bias_zero_check=self.require_bias_zero)
+    def check_gate_before_start(self, targets, name: str = "V_g", used=()) -> None:
+        """A gate's limits for every value of the run (incl. the end value), before anything moves. One already
+        outside them is moved back only with every bias the measurement uses at 0 V (V_sd, and the biases among
+        `used`, the outputs in more_outputs it uses). name: V_g, or a gate in more_outputs."""
+        if name == "V_g":
+            gate, increment, pause = self.V_g, self.gate_increment, self.gate_pause
+        else:
+            gate, (increment, pause) = self.named[name], self.named_steps[name]
+        check_gate_before_start(self.mfli, gate, targets, increment=increment, pause_time=pause,
+                                aux_index=self.wiring.route_of(name).aux_index,
+                                bias_zero_check=lambda: self.biases_at_zero(used))
+
+    def check_values(self, name: str, values) -> None:
+        """Every value an output in more_outputs will take (a gate's end value too) within its limits and its output's
+        range: ValueError if not. The pre-flight (engine/preflight.py) makes the same check."""
+        parameter = self.named[name]
+        if isinstance(parameter, GateParameter):
+            check_gate_targets(parameter, values)
+        else:
+            for value in sorted({float(np.min(values)), float(np.max(values))}):
+                parameter.validate(value)
 
     # ---------------------------------------------------------------- switching on and off
 
@@ -135,9 +154,9 @@ class MFLIOutputs:
                                f"wiring ({self.wiring.V_sd.label} carries the DC bias) the sigout must carry no DC. "
                                f"Ramp it to 0 first (e.g. run make_safe.py).")
 
-    def prepare(self) -> None:
+    def prepare(self, used=()) -> None:
         """
-        Call FIRST in the measurement (before the gate moves).
+        Call FIRST in the measurement (before the gate moves). used: the outputs in more_outputs it uses.
 
         "aux_dc_add" with the sigout off: a DC left on the aux may or may not reach the device (it depends on
         whether the MFLI's adder is cut by the sigout switch, which isn't assumed), so it is ramped to 0
@@ -166,6 +185,16 @@ class MFLIOutputs:
                 raise RuntimeError(f"The bias output is already ON with {present:.6g} V DC at the device, beyond the "
                                    f"allowed {limit}: the output would clip once the AC is enabled.{why} Nothing has "
                                    f"been moved. Ramp the DC down first (e.g. make_safe.py).") from None
+
+        # Every bias in more_outputs the measurement uses: brought to 0 V before any gate moves, so that no gate
+        # moves with it on (an auxout has no switch). One it doesn't use isn't touched.
+        for name in used:
+            if self.wiring.kind_of(name) == "bias":
+                try:
+                    self.require_named_zero(name)
+                except RuntimeError as e:
+                    logging.info(f"{e} Ramping it to 0 V before any gate moves.")
+                    self.named[name](0.0)
 
     def bias_on(self) -> None:
         """Get the bias path ready, at 0 V DC, with the AC enabled in lock-in mode. Call BEFORE ramping V_sd up."""
@@ -241,6 +270,22 @@ class MFLIOutputs:
             raise ValueError(f"Lock-in frequency {hz!r} Hz: only a lock-in (AC) measurement's frequency changes, and it "
                              f"must stay above 0. This value has not been sent.")
         self.mfli.oscs[0].freq(float(hz))
+
+    def require_named_zero(self, name: str) -> None:
+        """Raise unless the bias `name` in more_outputs is at 0 V (its auxout's offset)."""
+        route = self.wiring.route_of(name)
+        offset = self.mfli.auxouts[route.aux_index].offset()
+        if abs(offset) > BIAS_ZERO_TOL:
+            raise RuntimeError(f"{name} ({connector(route.label)}) is at {offset / self.wiring.divider(name):.6g} V "
+                               f"at the device, not 0.")
+
+    def biases_at_zero(self, used=()) -> None:
+        """Raise unless every bias a measurement uses is at 0 V: V_sd's path, and each bias in more_outputs among
+        `used`. Every gate waits for this."""
+        self.require_bias_zero()
+        for name in used:
+            if self.wiring.kind_of(name) == "bias":
+                self.require_named_zero(name)
 
     def require_bias_zero(self) -> None:
         """Raise if any DC is on the bias path (used to keep the gate 'outside' the bias)."""

@@ -59,8 +59,8 @@ from engine.acquire import Demod, Temperature
 from engine.controls import CONTROLS, TIME
 from engine import safe_order
 from engine.safe_order import Leaving, Starting, end_steps
-from engine.sweep import Sweep
-from measurements.instrument_helpers.mfli import GateParameter, MFLIReadout, check_gate_targets
+from engine.sweep import Sweep, wiring_name_problems
+from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
 from measurements.instrument_helpers.mips import make_field_parameter
 from measurements.instrument_helpers.outputs import MFLIOutputs
 from measurements.instrument_helpers.temperature import CHECK_EVERY_S, OFF, limit_problems, resolve_settle
@@ -217,36 +217,13 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     return report
 
 
-def wiring_name_problems(sweep: Sweep, wiring: Wiring) -> list[str]:
-    """The names from the wiring this measurement uses (Sweep.wiring_names), looked up in the wiring: each must be
-    in more_outputs; a gate needs its end value, as V_g does; a bias always ends at 0 V, as V_sd does."""
-    problems = []
-    for name in sweep.wiring_names():
-        if name not in wiring.more_outputs:
-            known = [n for n in wiring.names() if n != "V_ac"]
-            problems.append(f"{name} isn't in the wiring ({', '.join(known)}).")
-        elif wiring.kind_of(name) == "gate" and name not in sweep.end:
-            problems.append(f"Say where {name} should be left afterwards: end={{..., '{name}': ...}}.")
-        elif wiring.kind_of(name) == "bias" and name in sweep.end:
-            problems.append(f"{name} is a bias: it always ends at 0 V, so it can't be given in end.")
-    return problems
-
-
 def _named_output_problems(sweep: Sweep, outputs: MFLIOutputs) -> list[str]:
     """Every value a name from the wiring takes (a gate's end value too) within its limits and its output's range,
-    with the engine's own parameters (MFLIOutputs.named). A name not in the wiring: wiring_name_problems says so."""
+    with the run's own check (MFLIOutputs.check_values). A name not in the wiring: wiring_name_problems says so."""
     problems = []
-    for name in sweep.wiring_names():
-        parameter = outputs.named.get(name)
-        if parameter is None:
-            continue
-        values = [*sweep.values_of(name), *([sweep.end[name]] if name in sweep.end else [])]
+    for name in sweep.wiring_outputs(outputs.wiring):
         try:
-            if isinstance(parameter, GateParameter):
-                check_gate_targets(parameter, values)
-            else:
-                for value in sorted({float(np.min(values)), float(np.max(values))}):
-                    parameter.validate(value)
+            outputs.check_values(name, [*sweep.values_of(name), *([sweep.end[name]] if name in sweep.end else [])])
         except ValueError as e:
             problems.append(str(e).replace(" This value has not been sent.", ""))
     return problems
@@ -528,7 +505,7 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
         starting.append(Starting("slow", field_to_first))
     if fridge_control is not None:
         starting.append(Starting("slow", lambda: set_control(fridge_control, sweep.values_of(fridge_control)[0])))
-    used = [name for name in wiring.more_outputs if name in sweep.wiring_names()]   # (others aren't moved)
+    used = sweep.wiring_outputs(wiring)            # in the wiring's order (others aren't moved)
     if outputs is not None:
         starting.append(Starting("gate", lambda: set_control("V_g", sweep.values_of("V_g")[0])))
         starting.append(Starting("bias", lambda: set_control("V_sd", sweep.values_of("V_sd")[0])))

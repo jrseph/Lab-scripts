@@ -149,7 +149,8 @@ def _make_safe_again(station, sweep, config, wiring, voltage_steps, device_limit
                                                 lambda: hold_field(station.mips.GRPZ))]))
         if sweep.uses_mfli():
             outputs = MFLIOutputs(station.mfli, wiring, config.mfli, voltage_steps, device_limits)
-            leaving += mfli_leaving(outputs, sweep.end.get("V_g"))
+            leaving += mfli_leaving(outputs, sweep.end.get("V_g"),
+                                    {name: sweep.end.get(name) for name in sweep.wiring_outputs(wiring)})
             awg_off = {"done": sweep.pulse is None}
             if sweep.pulse is not None:
                 channels = [channel for channel, line in (awg_lines or {}).items() if line.get("gate") == "V_g"]

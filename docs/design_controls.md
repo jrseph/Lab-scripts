@@ -600,17 +600,31 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
          run can use one before step 3, which tests it.
        - Tests: `test_simulate.py`'s heater test, with the heater left on before a run that doesn't mention it: its
          `_at_start` values, and it isn't moved.
-3. **Moving them:**
-   - The start and the end by kind, the events, and the cleanup after a stop and after a lost connection.
-   - The gate's start check covers every bias.
-   - The tests with two gates and two biases, the metadata of the outputs a measurement uses (held or swept,
-     and a gate's `<name>_end`), and the estimate against the run's own waits for them
-     (`test_preflight.py`'s `test_estimate_equals_the_engines_waits`, which can't include them before this step).
-   - The run reads every named gate's value at the start, as it reads `V_g`'s (`engine/run.py`'s `start`), so the
-     confirmation's estimate starts from there (until then, from 0).
-   - Then the "still being built" refusal is removed. `run_sweep` then looks each name up in the wiring itself
-     (`wiring_name_problems`): until then it refuses any `V_` name it doesn't know, misspelt or not, as still
-     being built.
+3. **Moving them,** in two pieces, so that every commit is safe to copy to the lab PC:
+   - **Piece 1, the engine moves them. Done 2026-12-10.** `main.py` still refuses them (`engine/run.py`), so
+     only the tests reach this:
+     - `run_sweep` looks each name up in the wiring itself (`wiring_name_problems`, moved to `engine/sweep.py`),
+       and checks every value with the pre-flight's own check (`MFLIOutputs.check_values`), before anything moves.
+     - The start and the end by kind (`Sweep.wiring_outputs`: the outputs it uses, in the wiring's order): every
+       gate to its first value, then every bias from 0 V; at the end every bias to 0 V, then every gate to its end
+       value, each gate only once every bias is at 0 (`mfli_leaving`'s `named`). The same after a stop, and in the
+       queue's cleanup after a lost connection.
+     - Events change them, each in its own steps, with a column of its value at every point.
+     - At the start: a bias it uses, found away from 0 V, is ramped to 0 before any gate moves (`prepare`; the
+       next measurement's rule of way (i), decision 13). `V_sd` found on is carried on, as before. Every gate it
+       uses (`V_g` too) found outside its limits is moved back only with every bias it uses at 0 V. `V_g`'s
+       question is word for word as before; a named gate's says its name.
+     - Tests: `tests/test_more_outputs.py` (a heater's bias and gate next to `V_sd` and `V_g`: the order from every
+       command, the steps, the event column and metadata, a stop, a bias that can't be brought to 0, the states
+       found at the start, the estimate against the run's own waits, the refusals, the queue's cleanup after a
+       lost connection). Each was seen to fail with the engine broken five ways. Recordings unchanged.
+   - **Piece 2, open to the queue:**
+     - The "still being built" refusal in `engine/run.py` removed, and `my_setup/device.py`'s note about it.
+     - The run reads every named gate's value at the start, as it reads `V_g`'s (`engine/run.py`'s `start`), so the
+       confirmation's estimate starts from there (until then, from 0).
+     - A warning when a measurement moves its gates with a bias it doesn't use left on (the queue's check knows
+       where earlier measurements leave their biases; the run, from the value it reads at the start).
+     - `test_simulate.py`'s heater test runs the heating measurement.
 4. **Bias end values:** the behaviour change (way (i)), with its tests and decision 1's text.
 5. **The docs:** running_measurements.md, a heater example (a time axis with events), and the lab check
    (roadmap).

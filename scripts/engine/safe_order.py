@@ -104,12 +104,20 @@ def _after(checks: list, move: Callable) -> Callable:
     return guarded
 
 
-def mfli_leaving(outputs, end_gate_value: Optional[float]) -> list:
+def mfli_leaving(outputs, end_gate_value: Optional[float], named: Optional[dict] = None) -> list:
     """The MFLI's bias and gate (instrument_helpers/outputs.py's MFLIOutputs). end_gate_value None: the gate is left
-    where it is."""
+    where it is. named: the outputs in more_outputs the measurement uses, in the wiring's order -> a gate's end value
+    (a bias's: None; it goes to 0 V, and an auxout has no switch). Each gate waits for every bias to be at 0 V."""
+    named = named or {}
+    biases = [name for name in named if outputs.wiring.kind_of(name) == "bias"]
+    gates = [name for name in named if outputs.wiring.kind_of(name) == "gate"]
     leaving = [Leaving("bias", steps=[("Ramp bias to 0 V", lambda: outputs.V_sd(0.0)),
                                       ("Switch bias output off", outputs.bias_off)],
                        at_zero=outputs.require_bias_zero)]
+    leaving += [Leaving("bias", steps=[(f"Ramp {name} to 0 V", lambda name=name: outputs.named[name](0.0))],
+                        at_zero=lambda name=name: outputs.require_named_zero(name)) for name in biases]
     if end_gate_value is not None:
         leaving.append(Leaving("gate", steps=[("Ramp gate to end value", lambda: outputs.V_g(end_gate_value))]))
+    leaving += [Leaving("gate", steps=[(f"Ramp {name} to its end value ({named[name]:g} V)",
+                                        lambda name=name: outputs.named[name](named[name]))]) for name in gates]
     return leaving

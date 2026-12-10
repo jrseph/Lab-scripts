@@ -247,6 +247,9 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
     bias_zero_check = bias_zero_check or (lambda: require_bias_zero(mfli))
     lo, hi = V_g.limits
     check_gate_targets(V_g, targets)
+    # The words: for V_g as they have always been; for a gate in more_outputs (stage 4), by its name
+    named = V_g.name != "V_g"
+    gate = V_g.name if named else "the gate"
 
     auxout = mfli.auxouts[aux_index]
     current = auxout.offset()
@@ -255,9 +258,11 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
         nearest = min(max(current, lo), hi)
         choice = ask.choose(
             "gate_outside_limits",
-            f"\n[WARNING] The gate (auxout {aux_index}) is currently at {current:.6g} V, OUTSIDE your gate limits "
-            f"({lo:g}, {hi:g}) V. The run will not start until this is resolved.\n"
-            f"  [r] ramp the gate to the nearest limit, {nearest:g} V (steps of {increment:g} V, bias must be at 0)\n"
+            f"\n[WARNING] {gate[0].upper() + gate[1:]} (auxout {aux_index}) is currently at {current:.6g} V, OUTSIDE "
+            f"{'its' if named else 'your gate'} limits ({lo:g}, {hi:g}) V. The run will not start until this is "
+            f"resolved.\n"
+            f"  [r] ramp {gate} to the nearest limit, {nearest:g} V (steps of {increment:g} V, "
+            f"{'every bias' if named else 'bias'} must be at 0)\n"
             f"  [m] I'll fix it myself (LabOne, by hand...), then re-check\n"
             f"  [a] abort the run",
             options=("r", "m", "a"), prompt="Choose r / m / a: ", safe="a")
@@ -265,14 +270,16 @@ def check_gate_before_start(mfli, V_g: GateParameter, targets, *, increment: flo
             try:
                 bias_zero_check()
             except RuntimeError as e:
-                ask.tell(f"--> Can't ramp the gate now: {e} The gate is only moved with the bias at 0. Choose m or a.")
+                ask.tell(f"--> Can't ramp {gate} now: {e} {gate[0].upper() + gate[1:]} is only moved with "
+                         f"{'every' if named else 'the'} bias at 0. Choose m or a.")
                 continue
-            logging.info(f"Ramping the gate from {current:.6g} V to {nearest:g} V...")
+            logging.info(f"Ramping {gate} from {current:.6g} V to {nearest:g} V...")
             ramp_DC_offset_mfli(auxout, nearest, increment=increment, pause_time=pause_time)
         elif choice == "m":
             ask.wait("gate_fix_by_hand", "Fix the gate, then press Enter to re-check: ")
         else:   # "a" (ask.choose only returns one of the options)
-            raise UserAbort(f"gate at {current:.6g} V is outside the gate limits ({lo:g}, {hi:g}) V")
+            raise UserAbort(f"{V_g.name if named else 'gate'} at {current:.6g} V is outside "
+                            f"{'its' if named else 'the gate'} limits ({lo:g}, {hi:g}) V")
         current = auxout.offset()
 
 
