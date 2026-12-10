@@ -588,11 +588,23 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
        - Tests: `test_preflight.py`, with numbers worked out by hand on a heater wiring. Each was seen to fail with
          the named ramps not counted, with the events never going past the last point, and with a named gate
          always starting from 0.
-     - **The metadata.**
+     - **The metadata. Done 2026-12-09:** for each output in `more_outputs`, only when there are any (so the
+       recordings are unchanged):
+       - From the wiring: `<name>_output` (e.g. "aux2"), `<name>_kind` ("bias" or "gate") and, for a bias,
+         `<name>_divider`. `wiring_json` has `more_outputs`.
+       - The steps and limits it is held to, its own or its kind's (`MFLIOutputs.metadata`): `<name>_increment`,
+         `<name>_pause`, `<name>_limit_low`, `<name>_limit_high`, for a bias in V at the device.
+       - One the measurement doesn't mention: `<name>_at_start`, read through its parameter before anything moves
+         (a bias in V at the device), so a dataset records a heater that was left on.
+       - One it uses: as for `V_g`, its held value or its axis's range, and a gate's `<name>_end`. Written, but no
+         run can use one before step 3, which tests it.
+       - Tests: `test_simulate.py`'s heater test, with the heater left on before a run that doesn't mention it: its
+         `_at_start` values, and it isn't moved.
 3. **Moving them:**
    - The start and the end by kind, the events, and the cleanup after a stop and after a lost connection.
    - The gate's start check covers every bias.
-   - The tests with two gates and two biases, and the estimate against the run's own waits for them
+   - The tests with two gates and two biases, the metadata of the outputs a measurement uses (held or swept,
+     and a gate's `<name>_end`), and the estimate against the run's own waits for them
      (`test_preflight.py`'s `test_estimate_equals_the_engines_waits`, which can't include them before this step).
    - The run reads every named gate's value at the start, as it reads `V_g`'s (`engine/run.py`'s `start`), so the
      confirmation's estimate starts from there (until then, from 0).

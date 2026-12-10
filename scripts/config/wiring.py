@@ -230,6 +230,7 @@ class Wiring(BaseModel):
             meta["V_g_output"] = self.V_g.label
         for name, out in self.more_outputs.items():
             meta[f"{name}_output"] = out.route.label
+            meta[f"{name}_kind"] = out.kind
             if out.kind == "bias":
                 meta[f"{name}_divider"] = self.divider(name)
         if "sigout" in self.dividers:

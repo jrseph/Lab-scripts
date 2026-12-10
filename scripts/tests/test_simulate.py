@@ -273,6 +273,21 @@ def test_a_queue_runs_with_more_outputs_in_the_wiring():
             text[-2000:]
         code, asked, text, runs = simulate([IV_DC], wiring="aux_dc_add", more_outputs=heater,
                                            dividers={"sigout": 1000, "aux2": 1})
+        # Again, with the heater left on (its bias at 0.2 V, its gate at 0.3 V): a measurement that doesn't mention
+        # them doesn't move them, and its metadata says where they were
+        stations, make_station = [], lab_mod.SimulatedLab.station
+
+        def heater_left_on(self, required, wiring):
+            station = make_station(self, required, wiring)
+            station.mfli.auxouts[2].offset(0.2)
+            station.mfli.auxouts[3].offset(0.3)
+            stations.append(station)
+            return station
+        lab_mod.SimulatedLab.station = heater_left_on
+        try:
+            left_on = simulate([IV_DC], wiring="aux_dc_add", more_outputs=heater, dividers={"sigout": 1000, "aux2": 1})
+        finally:
+            lab_mod.SimulatedLab.station = make_station
     finally:
         lab_mod.FOLDER = original
     assert code == 0 and len(runs) == 1 and set(asked) <= set(USUAL), (asked, text[-2000:])
@@ -282,6 +297,20 @@ def test_a_queue_runs_with_more_outputs_in_the_wiring():
     meta = load_by_id(runs[0]).metadata
     assert meta["V_h_output"] == "aux2" and meta["V_hg_output"] == "aux3" and float(meta["V_h_divider"]) == 1.0, meta
     assert "V_hg_divider" not in meta and json.loads(meta["wiring_json"])["more_outputs"] == heater, meta
+    assert (meta["V_h_kind"], meta["V_hg_kind"]) == ("bias", "gate"), meta
+    # The steps and limits each is held to: the bias's and the gate's own kind's (none of their own here)
+    assert [float(meta[f"V_h_{key}"]) for key in ("increment", "pause", "limit_low", "limit_high")] == \
+        [1e-3, 50e-3, -0.5, 0.5], meta
+    assert [float(meta[f"V_hg_{key}"]) for key in ("increment", "pause", "limit_low", "limit_high")] == \
+        [50e-3, 50e-3, -10.0, 10.0], meta
+    assert float(meta["V_h_at_start"]) == 0.0 and float(meta["V_hg_at_start"]) == 0.0, meta
+    assert "V_hg_end" not in meta, "the measurement doesn't mention V_hg: it isn't left anywhere"
+    code, asked, text, runs = left_on
+    assert code == 0 and len(runs) == 1, text[-2000:]
+    meta = load_by_id(runs[0]).metadata
+    assert float(meta["V_h_at_start"]) == 0.2 and float(meta["V_hg_at_start"]) == 0.3, meta
+    mfli = stations[-1].mfli
+    assert (mfli.auxouts[2].offset(), mfli.auxouts[3].offset()) == (0.2, 0.3), "never moved"
 
 
 def test_real_time_only_goes_with_simulate():

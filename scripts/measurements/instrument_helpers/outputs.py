@@ -95,6 +95,7 @@ class MFLIOutputs:
         #     which the pre-flight checks; moving them is stage 4, step 3.) ---
         self.named = {}
         self.named_steps = {}     # name -> (increment, pause) as used: in V at the device for a bias (the estimate's)
+        self.named_limits = {}    # name -> (low, high) it is held to: in V at the device for a bias
         for name, out in wiring.more_outputs.items():
             increment, pause = step_settings(wiring, name, voltage_steps)
             if out.kind == "gate":
@@ -103,13 +104,15 @@ class MFLIOutputs:
                 self.named[name] = make_gate_parameter(
                     mfli, increment, pause, limits=(device_limits or {}).get(name), aux_index=out.route.aux_index,
                     name=name, label=f"{name} (a gate)")
+                limits = self.named[name].limits
             else:
                 pause = bias_pause if pause is None else pause
+                limits = limits_of(wiring, name, device_limits)
                 self.named[name] = make_aux_bias_parameter(
                     mfli, out.route.aux_index, increment=increment, pause_time=pause,
-                    divider=wiring.divider(name), name=name, limits=limits_of(wiring, name, device_limits),
-                    label=f"{name} (a bias, at the device)")
+                    divider=wiring.divider(name), name=name, limits=limits, label=f"{name} (a bias, at the device)")
             self.named_steps[name] = (increment, pause)
+            self.named_limits[name] = (float(limits[0]), float(limits[1]))
 
     @property
     def V_g(self) -> GateParameter:
@@ -257,4 +260,8 @@ class MFLIOutputs:
                                  "aux_add": "auxout via Aux In 1, added inside the MFLI"}[self.kind]
         if self.ac_on:
             meta["oscillator_amplitude_output"] = float(self._cfg.sigout.amplitude_output(self.wiring.divider("V_ac")))
+        for name in self.wiring.more_outputs:       # each output in more_outputs: the steps and limits it is held to
+            (increment, pause), (low, high) = self.named_steps[name], self.named_limits[name]
+            meta.update({f"{name}_increment": float(increment), f"{name}_pause": float(pause),
+                         f"{name}_limit_low": low, f"{name}_limit_high": high})
         return meta

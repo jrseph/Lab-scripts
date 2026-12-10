@@ -813,6 +813,12 @@ def run_sweep(station, exp, sweep: Sweep, *,
         gate_and_ramps = {"V_g_end": float(end_gate_value), "V_g_limit_low": outputs.V_g.limits[0],
                           "V_g_limit_high": outputs.V_g.limits[1], "V_sd_limit_low": float(bias_low),
                           "V_sd_limit_high": float(bias_high), **ramp_metadata(voltage_steps)}
+        used = sweep.wiring_names()
+        gate_and_ramps.update({f"{name}_end": float(sweep.end[name]) for name in used if name in sweep.end})
+        # An output in more_outputs this measurement doesn't mention isn't moved: where it is, read now, before
+        # anything moves (e.g. a heater left on), in its own units (a bias: V at the device)
+        gate_and_ramps.update({f"{name}_at_start": float(outputs.named[name]())
+                               for name in outputs.wiring.more_outputs if name not in used})
     added = {}                                   # (only for what the original scripts couldn't do)
     if sweep.acquisitions() != [Demod()]:
         added["acquire"] = ", ".join(acquisition.describe() for acquisition in sweep.acquisitions())
