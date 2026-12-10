@@ -31,15 +31,15 @@ and `requirements.txt`.
 
 | Read this | For |
 |---|---|
-| [docs/running_measurements.md](docs/running_measurements.md) | What happens when you run main.py, writing the queue, what is acquired, measurements against time, the fridge, lock-in settings, unattended runs, viewing the data, the other tools |
+| [docs/running_measurements.md](docs/running_measurements.md) | What happens when you run main.py, writing the queue, what is acquired (higher harmonics too), measurements against time, more outputs by name (e.g. a heater), the fridge, lock-in settings, unattended runs, viewing the data, the other tools |
 | [docs/pulses.md](docs/pulses.md) | AWG pulses on a gate: the shapes, the line to the gate, the preview, sweeping a pulse's settings |
 | [docs/safety.md](docs/safety.md) | The safety rules built into every measurement, and make_safe.py |
 | [docs/hardware_notes.md](docs/hardware_notes.md) | Known issues (the edited iPS driver, the AWG5204, the Proteox), and what has been checked on hardware |
 | [docs/lab_pc_environment.md](docs/lab_pc_environment.md) | What to install, building a new environment and copying it to the (offline) lab PC, the iPS driver edits, setting up decs_visa for the Proteox |
 | [docs/roadmap.md](docs/roadmap.md) | What is still to do: lab checks, code fixes, new features, housekeeping |
 | [docs/design.md](docs/design.md) | How the code is designed, and the decisions taken |
-| [docs/design_controls.md](docs/design_controls.md) | Controls declared in one place: the plan, its stages (stages 1 and 2 built) and the decisions |
-| [docs/design_acquisitions.md](docs/design_acquisitions.md) | Choosing what is measured (`acquire=`), time as an axis, events (built), and what comes next |
+| [docs/design_controls.md](docs/design_controls.md) | Controls declared in one place: the plan, its stages (1 to 4 built: the safe order by kind, lock-in settings as axes, more outputs by name) and the decisions |
+| [docs/design_acquisitions.md](docs/design_acquisitions.md) | Choosing what is measured (`acquire=`, higher harmonics), time as an axis, events (built), and what comes next |
 | [docs/design_proteox.md](docs/design_proteox.md) | The fridge's temperature in measurements and as a control (built), and as a condition (planned) |
 | [docs/design_time_resolved.md](docs/design_time_resolved.md) | Plan: time-resolved acquisition (single-shot readout) |
 
@@ -80,7 +80,7 @@ docs/                     the documentation above
 
 ## Tests
 
-From the `scripts` folder: `python tests/run_all.py` (a few minutes; no instruments needed). Run it after
+From the `scripts` folder: `python tests/run_all.py` (about 10 minutes; no instruments needed). Run it after
 changing any code, and before taking the code to the lab. The tests use simulated instruments and check the
 safety rules, every check, and that the engine does exactly what the original scripts did (recorded before
 they were removed: `tests/recordings/`). One AWG test also

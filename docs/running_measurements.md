@@ -168,6 +168,13 @@ its 4th harmonic (548 Hz) is near 550 Hz, so it suggests 136 Hz; 229 Hz is clear
   next starts straight away).
 - The pre-flight check warns if `every` is shorter than the lock-in's settling (neighbouring points aren't
   independent) or than the fridge's readings, which come about every 5 s (they repeat).
+- **What it is, and isn't:** each point is one reading of the lock-in's output, asked for by the PC at its time,
+  not samples streamed by the MFLI at a rate it times itself. It suits slow drift and slow noise (seconds to
+  hours). It resolves changes up to about 1/(2 × `every`) or the lock-in filter's bandwidth, whichever is lower: for
+  a noise spectrum, choose the time constant so the filter cuts off near 1/(2 × `every`), or faster noise aliases
+  into it. Each point is a separate request to the MFLI, which sets a floor on `every` (not measured yet:
+  `time_points_late` counts the points that came late). Faster noise (e.g. up to 100 Hz): LabOne's DAQ or
+  Spectrum tab, by hand. Triggered traces (single-shot readout): planned, [design_time_resolved.md](design_time_resolved.md).
 
 **Events**, with time as the only axis, change a held control at a given time:
 
@@ -178,7 +185,7 @@ Sweep(name="joule_heating", axes=[Axis(control="time", every=0.2, duration=600)]
       acquire=[Demod(), Temperature("T_mc")])
 ```
 
-- `V_sd` and `V_g` can be changed this way, each by its usual ramp. The control must be in `hold` (its value
+- `V_sd`, `V_g` and any output in `more_outputs` can be changed this way, each by its own ramp. The control must be in `hold` (its value
   before the first event), and every event's value is checked against the limits before anything moves.
 - An event due at the time of a point happens just before that point is read.
 - The control is then saved at every point (a `V_sd` column, as set), and each event's actual start and end

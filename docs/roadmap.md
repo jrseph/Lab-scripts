@@ -136,8 +136,10 @@ features in more detail; this page only lists them.
   `engine/safe_order.py` (the start and the cleanup in order by kind, also for the queue's cleanup after a lost
   connection and the pre-flight's estimate); stage 2's lab check is above. Stage 3, lock-in settings as swept
   controls: done 2026-12-07, the amplitude, frequency, time constant, order and settle as axes
-  (running_measurements.md, "Sweeping a lock-in setting"; `examples/lockin_axes.py`; the lab check is above). Then
-  stage 4, more outputs by name (and `make_safe.py` by kind).
+  (running_measurements.md, "Sweeping a lock-in setting"; `examples/lockin_axes.py`; the lab check is above).
+  Stage 4, more outputs by name: done 2026-12-10 (running_measurements.md, "More outputs, by name";
+  `examples/heater.py`; make_safe.py by kind; the lab check is above), except bias end values, deferred
+  (design_controls.md, decision 22).
 - **Keithley sourcemeters, a VNA:** when needed. The panel is ready for them (it follows the parts of a description,
   and each instrument brings its own group of settings and setup lines: design.md). What the ENGINE still needs
   for e.g. VNA reflectometry (S11 against frequency, no lock-in, gate or bias): array acquisitions (below); an
