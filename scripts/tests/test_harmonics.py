@@ -15,6 +15,8 @@ Checked:
     whatever the order in acquire=;
   - a DC measurement has no harmonics: refused by the pre-flight, and by the run;
   - a demodulator above the MFLI's 500 kHz (harmonic x frequency): a warning, at every frequency of an axis;
+  - a harmonic at or near a harmonic of the mains: a warning, with the nearest frequency clear of them all (the
+    lock-in frequency's own warning unchanged);
   - the confirmation says what each demodulator reads.
 """
 
@@ -139,12 +141,17 @@ def test_a_dc_measurement_has_no_harmonics_and_an_mfli_without_the_md_option_has
     assert ac.ok, ac.problems
 
 
+def warned(sweep, frequency, starting) -> list[str]:
+    """The pre-flight's warnings for `sweep` at this lock-in frequency that start with `starting`."""
+    report = preflight(sweep, wiring=WIRING, config=fixed_config(freq=frequency), voltage_steps=STEPS,
+                       device_limits=LIMITS)
+    assert report.ok, report.problems
+    return [w for w in report.warnings if w.startswith(starting)]
+
+
 def test_above_the_mflis_range_is_a_warning():
     def above(sweep, frequency):
-        report = preflight(sweep, wiring=WIRING, config=fixed_config(freq=frequency), voltage_steps=STEPS,
-                           device_limits=LIMITS)
-        assert report.ok, report.problems
-        return [w for w in report.warnings if w.startswith("Above the MFLI's")]
+        return warned(sweep, frequency, "Above the MFLI's")
     tail = ". It can't measure there: lower the frequency or the harmonic. (With the MF-5M option the MFLI reaches " \
            "5 MHz: then this is fine.)"
     assert above(iv(ALL_FOUR), 1e3) == [], "at 1 kHz the 4th harmonic is at 4 kHz"
@@ -154,6 +161,28 @@ def test_above_the_mflis_range_is_a_warning():
     assert above(swept, 100e3) == ["Above the MFLI's 500 kHz: demodulator 2 at 3 x 200 kHz = 600 kHz" + tail +
                                    " (lockin.frequency: this applies at 200000 Hz of the axis's 2 frequencies.)"]
     assert above(iv([Demod()]), 600e3) == ["Above the MFLI's 500 kHz: demodulator 0 at 1 x 600 kHz = 600 kHz" + tail]
+
+
+def test_a_harmonic_near_the_mains_is_a_warning():
+    def mains(sweep, frequency):
+        return warned(sweep, frequency, "At or near a harmonic of the 50 Hz mains")
+    fundamental = "The lock-in frequency, "
+    assert mains(iv(ALL_FOUR), 229.0) == [] and warned(iv(ALL_FOUR), 229.0, fundamental) == [], "229 Hz: all clear"
+    assert mains(iv([Demod(), Demod(3, harmonic=4)]), 137.0) == [
+        "At or near a harmonic of the 50 Hz mains, where pickup is strongest: demodulator 3 at 4 x 137 Hz = 548 Hz "
+        "(near 550 Hz). At 136 Hz the lock-in frequency and every harmonic read are clear of them."]
+    assert warned(iv([Demod(), Demod(3, harmonic=4)]), 137.0, fundamental) == [], "137 Hz itself is clear"
+    assert mains(iv([Demod(), Demod(1, harmonic=1)]), 49.0) == [], "harmonic 1: the lock-in frequency's own warning"
+    assert len(warned(iv([Demod(), Demod(1, harmonic=1)]), 49.0, fundamental)) == 1, "(unchanged)"
+    assert mains(iv([Demod(), Demod(1, harmonic=2), Demod(2, harmonic=3)]), 1000.0) == [
+        "At or near a harmonic of the 50 Hz mains, where pickup is strongest: demodulator 1 at 2 x 1000 Hz = 2000 Hz "
+        "(near 2000 Hz), demodulator 2 at 3 x 1000 Hz = 3000 Hz (near 3000 Hz). At 1003 Hz the lock-in frequency and "
+        "every harmonic read are clear of them."]
+    swept = iv([Demod(), Demod(3, harmonic=4)], Axis(control="lockin.frequency", values=[229.0, 137.0]))
+    found = mains(swept, 229.0)
+    assert len(found) == 1 and found[0].endswith(
+        "At 136 Hz the lock-in frequency and every harmonic read are clear of them. (lockin.frequency: this applies "
+        "at 137 Hz of the axis's 2 frequencies.)"), found
 
 
 # ---------------------------------------------------------------- a run

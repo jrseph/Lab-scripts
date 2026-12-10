@@ -198,8 +198,11 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
        (harmonic x frequency, at every frequency of an axis). `MFLI_MAX_FREQUENCY` in `engine/preflight.py`; the
        warning says that 5 MHz is fine with the MF-5M option.
      - Tests: `tests/test_harmonics.py`, and test_simulate's `test_harmonics_run_simulated`.
-   - **Step 2, to discuss:** the mains warning at each harmonic's frequency (e.g. 137 Hz is clear of the mains, but
-     its 4th harmonic, 548 Hz, is 2 Hz from 550 Hz).
+   - **Step 2, the mains at each harmonic. Built 2026-12-10.** A demodulator at a harmonic above 1 that is within
+     2 Hz of a harmonic of the 50 Hz mains gets a warning (e.g. 137 Hz is clear of the mains, but its 4th harmonic,
+     548 Hz, is 2 Hz from 550 Hz). The warning gives the nearest frequency at which the lock-in frequency and every
+     harmonic read are clear (136 Hz there), and on a frequency axis it says where it applies. The lock-in
+     frequency's own warning is unchanged.
    - **Step 3:** an example in `examples/`, and the lab check. `Demod(1, harmonic=1)` should match demodulator 0's
      X and Y within noise: that proves the input, oscillator and filter are copied on the real MFLI.
 

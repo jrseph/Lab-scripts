@@ -130,7 +130,9 @@ the lock-in's oscillator, the same filter, which a `lockin.time_constant` or `lo
 them), so the wait per point is unchanged; they are read one after another at each point, a few ms apart. Only in a
 lock-in measurement (at 0 Hz there are none: the check refuses it). The metadata has each one's harmonic and phase
 shift (`demod1_harmonic`, `demod1_phaseshift`, and `demod0_phaseshift`), read as LabOne has them. The check warns
-if a demodulator would be above the MFLI's 500 kHz (harmonic x frequency).
+if a demodulator would be above the MFLI's 500 kHz (harmonic x frequency), or within 2 Hz of a harmonic of the
+50 Hz mains. The mains warning gives the nearest frequency at which all of them are clear: 137 Hz suits dI/dV, but
+its 4th harmonic (548 Hz) is near 550 Hz, so it suggests 136 Hz; 229 Hz is clear up to the 4th.
 
 - A point never waits for the fridge: it takes the latest reading. If there has been none in the last 30 s (or
   the fridge isn't connected), that point gets `NaN` (plottr leaves a gap), the number of such points goes in

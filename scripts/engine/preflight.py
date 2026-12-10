@@ -370,26 +370,58 @@ def _frequency_warnings(cfg) -> dict[str, str]:
         found["coupling"] = ("A DC measurement through the signal input with AC coupling: the coupling is a high-pass "
                              "filter (a few Hz), so it blocks the DC signal and the current reads close to 0. Set "
                              "'sigin_coupling': 'dc' unless that is intended.")
-    if not dc:
-        harmonic = round(frequency / MAINS_HZ)
-        if harmonic >= 1 and abs(frequency - harmonic * MAINS_HZ) <= MAINS_NEAR_HZ:
-            found["mains"] = (f"The lock-in frequency, {frequency:g} Hz, is at or near {harmonic * MAINS_HZ:g} Hz, a "
-                              f"harmonic of the {MAINS_HZ:g} Hz mains, where pickup is strongest. A frequency between "
-                              f"the harmonics (e.g. 137 Hz or 229 Hz) avoids it.")
+    near = _near_mains(frequency) if not dc else None
+    if near is not None:
+        found["mains"] = (f"The lock-in frequency, {frequency:g} Hz, is at or near {near:g} Hz, a "
+                          f"harmonic of the {MAINS_HZ:g} Hz mains, where pickup is strongest. A frequency between "
+                          f"the harmonics (e.g. 137 Hz or 229 Hz) avoids it.")
     return found
 
 
-def _above_the_mfli(acquisitions: list, cfg) -> dict[str, str]:
-    """A demodulator read at a frequency (its harmonic x the lock-in frequency; demodulator 0's: lockin.harmonic)
-    above the MFLI's range."""
+def _near_mains(frequency: float) -> float | None:
+    """The harmonic of the mains (a multiple of 50 Hz) that `frequency` is at or near (within 2 Hz), or None."""
+    harmonic = round(frequency / MAINS_HZ)
+    if harmonic >= 1 and abs(frequency - harmonic * MAINS_HZ) <= MAINS_NEAR_HZ:
+        return harmonic * MAINS_HZ
+    return None
+
+
+def _clear_of_mains(frequency: float, harmonics: set) -> float | None:
+    """The frequency nearest `frequency` (in 1 Hz steps, up to 25 Hz away) at which it and each of its `harmonics`
+    are clear of the mains' harmonics, or None."""
+    for step in range(26):
+        for f in (frequency + step, frequency - step):
+            if f > 0 and all(_near_mains(k * f) is None for k in {1, *harmonics}):
+                return f
+    return None
+
+
+def _demodulator_warnings(acquisitions: list, cfg) -> dict[str, str]:
+    """Each demodulator read works at its harmonic x the lock-in frequency (demodulator 0's harmonic:
+    lockin.harmonic): above the MFLI's range, or, at a harmonic above 1, at or near a harmonic of the mains (the lock-in
+    frequency itself: _frequency_warnings)."""
     frequency = cfg.oscillator.frequency
-    over = [(a.number, a.harmonic if a.number else cfg.demod.harmonic) for a in acquisitions if isinstance(a, Demod)]
-    over = [(n, k) for n, k in over if k * frequency > MFLI_MAX_FREQUENCY]
-    if not over:
+    if frequency <= 0:
         return {}
-    each = ", ".join(f"demodulator {n} at {k} x {frequency / 1e3:g} kHz = {k * frequency / 1e3:g} kHz" for n, k in over)
-    return {"above": f"Above the MFLI's {MFLI_MAX_FREQUENCY / 1e3:g} kHz: {each}. It can't measure there: lower the "
-                     f"frequency or the harmonic. (With the MF-5M option the MFLI reaches 5 MHz: then this is fine.)"}
+    read = [(a.number, a.harmonic if a.number else cfg.demod.harmonic) for a in acquisitions if isinstance(a, Demod)]
+    found = {}
+    over = [(n, k) for n, k in read if k * frequency > MFLI_MAX_FREQUENCY]
+    if over:
+        each = ", ".join(f"demodulator {n} at {k} x {frequency / 1e3:g} kHz = {k * frequency / 1e3:g} kHz"
+                         for n, k in over)
+        found["above"] = (f"Above the MFLI's {MFLI_MAX_FREQUENCY / 1e3:g} kHz: {each}. It can't measure there: lower "
+                          f"the frequency or the harmonic. (With the MF-5M option the MFLI reaches 5 MHz: then this "
+                          f"is fine.)")
+    mains = [(n, k, _near_mains(k * frequency)) for n, k in read if k > 1]
+    mains = [(n, k, near) for n, k, near in mains if near is not None]
+    if mains:
+        each = ", ".join(f"demodulator {n} at {k} x {frequency:g} Hz = {k * frequency:g} Hz (near {near:g} Hz)"
+                         for n, k, near in mains)
+        clear = _clear_of_mains(frequency, {k for _, k in read})
+        found["mains"] = (f"At or near a harmonic of the {MAINS_HZ:g} Hz mains, where pickup is strongest: {each}."
+                          + (f" At {clear:g} Hz the lock-in frequency and every harmonic read are clear of them."
+                             if clear is not None else ""))
+    return found
 
 
 def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: MFLIOutputs) -> list[str]:
@@ -401,7 +433,7 @@ def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: 
     warnings = []
     dc = bool(np.isclose(cfg.oscillator.frequency, 0.0))
     warnings += _at_every_value(sweep, cfg, ("frequency",), _frequency_warnings)
-    warnings += _at_every_value(sweep, cfg, ("frequency",), partial(_above_the_mfli, sweep.acquisitions()))
+    warnings += _at_every_value(sweep, cfg, ("frequency",), partial(_demodulator_warnings, sweep.acquisitions()))
     warnings += _at_every_value(sweep, cfg, ("frequency", "time_constant"), _ripple_warning)
     if cfg.demod.input_type == "sigin" and cfg.sigin.imp50:
         warnings.append("The signal input is set to 50 ohm ('sigin_50ohm': True). With a current preamp driving it, "
