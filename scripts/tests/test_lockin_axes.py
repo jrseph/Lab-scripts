@@ -369,9 +369,14 @@ def test_without_an_axis_the_warnings_are_as_before():
     trace = Sweep(name="trace", axes=[Axis(control="time", every=0.5, duration=2.0)], hold={"V_g": 0.5, "V_sd": 0.0},
                   end={"V_g": 0.5}, lockin="dIdV")
     assert [w for w in warnings_of(trace) if "to settle" in w] == [
-        "Time axis: a point every 0.5 s, but the lock-in takes 1 s to settle (time constant x settle): neighbouring "
-        "points are not independent. That's fine for a smooth trace; for independent points, make `every` at least "
-        "1 s."]
+        "Time axis: a point every 0.5 s, but the lock-in takes 1.005 s to settle (time constant x settle): "
+        "neighbouring points are not independent. That's fine for a smooth trace; for independent points, make "
+        "`every` at least 1.005 s."]
+    every_1 = Sweep(name="trace", axes=[Axis(control="time", every=1.0, duration=2.0)], hold={"V_g": 0.5, "V_sd": 0.0},
+                    end={"V_g": 0.5}, lockin="dIdV")         # (TC 0.1 s x settle 10 + 5 ms: shown to the ms, not as "1")
+    found = [w for w in warnings_of(every_1) if "to settle" in w]
+    assert len(found) == 1 and found[0].startswith("Time axis: a point every 1 s, but the lock-in takes 1.005 s to "
+                                                   "settle") and found[0].endswith("at least 1.005 s."), found
 
 
 def test_the_panel_and_the_console_say_the_filter_is_swept():

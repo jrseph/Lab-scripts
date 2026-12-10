@@ -273,9 +273,10 @@ def _time_warnings(sweep: Sweep, config: UserConfig) -> list[str]:
         settling = MFLIReadout.settling_for(cfg)            # Demod()'s wait per point (TC x settle + 5 ms)
         if every >= settling:
             return {}
-        return {"settling": f"Time axis: a point every {every:g} s, but the lock-in takes {settling:.3g} s to settle "
+        shown = math.ceil(settling * 1000 - 1e-6) / 1000     # to the ms, rounded UP (1.005, not "1" next to every=1)
+        return {"settling": f"Time axis: a point every {every:g} s, but the lock-in takes {shown:g} s to settle "
                             f"(time constant x settle): neighbouring points are not independent. That's fine for a "
-                            f"smooth trace; for independent points, make `every` at least {settling:.3g} s."}
+                            f"smooth trace; for independent points, make `every` at least {shown:g} s."}
     if config.mfli is not None and any(isinstance(a, Demod) for a in acquisitions):
         warnings += _at_every_value(sweep, config.mfli, ("time_constant", "settle"), faster_than_settling)
     if any(isinstance(a, Temperature) for a in acquisitions) and every < FRIDGE_READ_EVERY_S:
