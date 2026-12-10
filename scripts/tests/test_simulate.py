@@ -9,7 +9,8 @@ Checked:
     every run's metadata says simulated; the data is the simulated device's (a resistor: I = V/R, dI/dV = 1/R);
   - fast: the waits are skipped (an hour against time takes seconds), and every module that waits is made fast;
   - every example (examples/*.py, the large axes thinned) runs, simulated, with no question but the usual two;
-  - a wiring with more outputs (a heater's bias and gate in more_outputs) runs, and the metadata says where they are;
+  - a wiring with more outputs (a heater's bias and gate in more_outputs): a measurement that switches the heater
+    on and off runs, and one that doesn't use it doesn't move it, warns if it was left on, and records where it was;
   - the real lab is left alone: the real wiring record is never read or written, and afterwards (also after an
     error) every module has its real clock back and the environment is as it was;
   - --real-time only goes with --simulate.
@@ -28,6 +29,8 @@ import re
 import tempfile
 import time
 
+import numpy as np
+
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import SCRIPTS, refused, run_tests, saved_data
 
@@ -36,7 +39,7 @@ from qcodes.dataset import load_by_id  # noqa: E402
 import main  # noqa: E402
 import simulated.lab as lab_mod  # noqa: E402
 from engine.run import parse_command_line, run_main  # noqa: E402
-from engine.sweep import Axis, Sweep  # noqa: E402
+from engine.sweep import At, Axis, Sweep  # noqa: E402
 from simulated.mfli import R_DEVICE  # noqa: E402
 
 lab_mod.FOLDER = tempfile.mkdtemp(prefix="test_simulate_")
@@ -256,25 +259,20 @@ def test_the_simulated_fridge_settles_at_its_setpoint():
 
 
 def test_a_queue_runs_with_more_outputs_in_the_wiring():
-    """The thermometry setup: the thermometer on "aux_dc_add", and a heater's bias and gate in more_outputs. A run that
-    doesn't use them goes as before (the first run on a lab of its own: the usual wiring question), and its metadata
-    says where they are. A queue with a measurement that sets them is refused before anything is connected (moving
-    them: stage 4, step 3)."""
+    """The thermometry setup: the thermometer on "aux_dc_add", and a heater's bias and gate in more_outputs. A queue
+    with a measurement that doesn't use them and one that switches the heater on and off runs (the first run on a lab
+    of its own: the usual wiring question); the metadata says where they are."""
     heater = {"V_h": {"kind": "bias", "output": "aux2"}, "V_hg": {"kind": "gate", "output": "aux3"}}
     heating = Sweep(name="heater", axes=[Axis(control="time", every=1.0, duration=10)],
-                    hold={"V_sd": 0.0, "V_g": 0.0, "V_h": 0.0, "V_hg": 0.5}, end={"V_g": 0.0, "V_hg": 0.0})
+                    hold={"V_sd": 0.0, "V_g": 0.0, "V_h": 0.0, "V_hg": 0.5}, end={"V_g": 0.0, "V_hg": 0.0},
+                    events=[At(3.0, set={"V_h": 0.01}), At(6.0, set={"V_h": 0.0})])
     original = lab_mod.FOLDER
     lab_mod.FOLDER = tempfile.mkdtemp(prefix="test_simulate_heater_")       # (a simulated lab of its own)
     try:
         code, asked, text, runs = simulate([IV_DC, heating], wiring="aux_dc_add", more_outputs=heater,
                                            dividers={"sigout": 1000, "aux2": 1})
-        assert code == 1 and asked == [] and runs == [], (code, asked, text[-2000:])
-        assert "Setting V_h, V_hg (more_outputs) in a measurement is still being built. Nothing was run." in text, \
-            text[-2000:]
-        code, asked, text, runs = simulate([IV_DC], wiring="aux_dc_add", more_outputs=heater,
-                                           dividers={"sigout": 1000, "aux2": 1})
         # Again, with the heater left on (its bias at 0.2 V, its gate at 0.3 V): a measurement that doesn't mention
-        # them doesn't move them, and its metadata says where they were
+        # them doesn't move them, says the bias is on, and its metadata says where they were
         stations, make_station = [], lab_mod.SimulatedLab.station
 
         def heater_left_on(self, required, wiring):
@@ -290,7 +288,7 @@ def test_a_queue_runs_with_more_outputs_in_the_wiring():
             lab_mod.SimulatedLab.station = make_station
     finally:
         lab_mod.FOLDER = original
-    assert code == 0 and len(runs) == 1 and set(asked) <= set(USUAL), (asked, text[-2000:])
+    assert code == 0 and len(runs) == 2 and set(asked) <= set(USUAL), (asked, text[-2000:])
     assert ("MFLI Aux Out 3 (aux2)  output: V_h (a bias) · divider 1 · steps 1 mV / 50 ms, limits -500 mV to 500 mV "
             "(default), at the device") in text, \
         "the heater's bias, on the confirmation screen"
@@ -305,8 +303,16 @@ def test_a_queue_runs_with_more_outputs_in_the_wiring():
         [50e-3, 50e-3, -10.0, 10.0], meta
     assert float(meta["V_h_at_start"]) == 0.0 and float(meta["V_hg_at_start"]) == 0.0, meta
     assert "V_hg_end" not in meta, "the measurement doesn't mention V_hg: it isn't left anywhere"
+    # The heating: V_h as set at every point (on at 3 s, off at 6 s), V_hg held and left at its end value
+    heated = load_by_id(runs[1])
+    assert list(np.round(saved_data(heated)["V_h"]["V_h"], 9)) == [0.0] * 3 + [0.01] * 3 + [0.0] * 5, \
+        saved_data(heated)["V_h"]["V_h"]
+    assert (float(heated.metadata["V_hg"]), float(heated.metadata["V_hg_end"])) == (0.5, 0.0), heated.metadata
+    assert "V_h_at_start" not in heated.metadata, "it uses both"
     code, asked, text, runs = left_on
     assert code == 0 and len(runs) == 1, text[-2000:]
+    assert ("V_h (Aux Out 3 (aux2)) is at 0.2 V at the device, not 0. IV_dc doesn't use V_h, so it stays on while "
+            "the gates move (to bring it to 0 V first, use it: hold={..., 'V_h': 0.0}).") in text, text[-3000:]
     meta = load_by_id(runs[0]).metadata
     assert float(meta["V_h_at_start"]) == 0.2 and float(meta["V_hg_at_start"]) == 0.3, meta
     mfli = stations[-1].mfli

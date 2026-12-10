@@ -80,6 +80,18 @@ def run_main(*, database_path, show_debug, keep_logs_days, experiment_name, samp
         return 1
 
 
+def gates_now(mfli, wiring) -> dict:
+    """Where each gate is now, read from the MFLI (nothing is set): V_g, and each gate in more_outputs. The
+    pre-flight's estimate starts there (engine/preflight.py's `start`)."""
+    now = {}
+    if wiring.V_g is not None:
+        now["V_g"] = float(mfli.auxouts[wiring.V_g.aux_index].offset())
+    for name, out in wiring.more_outputs.items():
+        if out.kind == "gate":
+            now[name] = float(mfli.auxouts[out.route.aux_index].offset())
+    return now
+
+
 def parse_command_line(command_line) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python main.py", description="Check, then run, the queue in main.py.")
     parser.add_argument("--simulate", action="store_true",
@@ -173,12 +185,6 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
         print("\n" + format_preflight(reports))
         status.outcome("the pre-flight check found problems: nothing was run")
         return 1
-    building = sorted({name for sweep in queue for name in sweep.wiring_names()})
-    if building:                  # (stage 4, step 3: moving them)
-        logging.error(f"Setting {', '.join(building)} (more_outputs) in a measurement is still being built. Nothing "
-                      f"was run.")
-        status.outcome("a measurement sets an output that is still being built: nothing was run")
-        return 1
     status.stage("connecting")
 
     # 2. Connect only what the queue needs, and check the cables match the wiring (before any setting changes)
@@ -224,9 +230,7 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
                 status.outcome("quit: the fridge can't be connected; nothing was run")
                 return 0
 
-    start = {}
-    if "mfli" in instruments and active_wiring.V_g is not None:
-        start["V_g"] = float(station.mfli.auxouts[active_wiring.V_g.aux_index].offset())
+    start = gates_now(station.mfli, active_wiring) if "mfli" in instruments else {}
     if "mips" in instruments:
         from core.setup_mips import apply_mips_config
         apply_mips_config(station, UserConfig(mips=magnet))

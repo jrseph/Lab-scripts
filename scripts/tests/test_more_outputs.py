@@ -10,7 +10,8 @@ simulated MFLI, from every command it was sent:
     limits is moved back only with every bias at 0 V;
   - the pre-flight's estimate equals the run's own waits;
   - a name that isn't in the wiring, or a gate without its end value, is refused before anything moves;
-  - after a lost connection, the queue makes them safe the same way.
+  - after a lost connection, the queue makes them safe the same way;
+  - the run reads where every gate is, for the confirmation's estimate.
 No instruments needed.
 
 Run from the scripts folder:      python tests/test_more_outputs.py
@@ -31,6 +32,7 @@ from config.wiring import resolve_wiring  # noqa: E402
 import engine.queue as queue_mod  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.preflight import preflight  # noqa: E402
+from engine.run import gates_now  # noqa: E402
 from engine.sweep import At, Axis, Sweep, run_sweep  # noqa: E402
 import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
 from simulated.mfli import FakeMFLI, check_rules  # noqa: E402
@@ -239,6 +241,15 @@ def test_after_a_lost_connection_the_queue_makes_them_safe_in_the_same_order():
     assert gates and min(gates) > biases_at_0, "every gate after every bias"
     assert (mfli.auxouts[2].offset(), mfli.auxouts[3].offset(), mfli.auxouts[0].offset()) == (0.0, 0.1, 0.2)
     assert not mfli.sigouts[0].on()
+
+
+def test_the_run_reads_where_every_gate_is_for_its_estimate():
+    """engine/run.py's gates_now: V_g and each gate in more_outputs, read from the MFLI, nothing set (a bias isn't
+    read: the estimate starts every bias at 0 V)."""
+    mfli = FakeMFLI(fixed_config().mfli)
+    mfli.auxouts[0]._offset, mfli.auxouts[2]._offset, mfli.auxouts[3]._offset = 0.25, 0.05, 0.3
+    assert gates_now(mfli, HEATER) == {"V_g": 0.25, "V_hg": 0.3}, gates_now(mfli, HEATER)
+    assert not mfli.events, "only read"
 
 
 if __name__ == "__main__":

@@ -596,13 +596,13 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
          `<name>_pause`, `<name>_limit_low`, `<name>_limit_high`, for a bias in V at the device.
        - One the measurement doesn't mention: `<name>_at_start`, read through its parameter before anything moves
          (a bias in V at the device), so a dataset records a heater that was left on.
-       - One it uses: as for `V_g`, its held value or its axis's range, and a gate's `<name>_end`. Written, but no
-         run can use one before step 3, which tests it.
+       - One it uses: as for `V_g`, its held value or its axis's range, and a gate's `<name>_end` (tested in step
+         3).
        - Tests: `test_simulate.py`'s heater test, with the heater left on before a run that doesn't mention it: its
          `_at_start` values, and it isn't moved.
 3. **Moving them,** in two pieces, so that every commit is safe to copy to the lab PC:
-   - **Piece 1, the engine moves them. Done 2026-12-10.** `main.py` still refuses them (`engine/run.py`), so
-     only the tests reach this:
+   - **Piece 1, the engine moves them. Done 2026-12-10.** `main.py` still refused them (`engine/run.py`), so
+     only the tests reached this:
      - `run_sweep` looks each name up in the wiring itself (`wiring_name_problems`, moved to `engine/sweep.py`),
        and checks every value with the pre-flight's own check (`MFLIOutputs.check_values`), before anything moves.
      - The start and the end by kind (`Sweep.wiring_outputs`: the outputs it uses, in the wiring's order): every
@@ -618,14 +618,20 @@ the Setup box as it is (a label and a text per row), so the panel's window doesn
        command, the steps, the event column and metadata, a stop, a bias that can't be brought to 0, the states
        found at the start, the estimate against the run's own waits, the refusals, the queue's cleanup after a
        lost connection). Each was seen to fail with the engine broken five ways. Recordings unchanged.
-   - **Piece 2, open to the queue:**
-     - The "still being built" refusal in `engine/run.py` removed, and `my_setup/device.py`'s note about it.
-     - The run reads every named gate's value at the start, as it reads `V_g`'s (`engine/run.py`'s `start`), so the
-       confirmation's estimate starts from there (until then, from 0).
-     - A warning when a measurement moves its gates with a bias it doesn't use left on (the queue's check knows
-       where earlier measurements leave their biases; the run, from the value it reads at the start).
-     - `test_simulate.py`'s heater test runs the heating measurement.
-4. **Bias end values:** the behaviour change (way (i)), with its tests and decision 1's text.
+   - **Piece 2, open to the queue. Done 2026-12-10.**
+     - The "still being built" refusal in `engine/run.py` removed, and `my_setup/device.py`'s note about it
+       replaced by how a measurement sets them.
+     - The run reads where every gate is before the confirmation (`engine/run.py`'s `gates_now`: `V_g` and each
+       named gate, read only), so the estimate starts from there, not from 0.
+     - A warning, from the value the run reads at the start, when a measurement moves its gates with a bias it
+       doesn't use left on: it says how to bring it to 0 first (`hold={..., 'V_h': 0.0}`). It doesn't stop the
+       run (a bias staying on between measurements is decision 1's open question).
+     - Not done: the same warning from the queue's check, before anything runs, for a bias an earlier measurement
+       leaves on. No measurement can end with a bias on before step 4, so it goes there.
+     - Tests: `test_simulate.py`'s heater test runs the heating measurement (its events column, the gate's end
+       value, the warning for the heater left on), and `test_more_outputs.py` reads where every gate is.
+4. **Bias end values:** the behaviour change (way (i)), with its tests and decision 1's text; and the queue's
+   check warns before anything runs when a measurement moves its gates with a bias an earlier one left on.
 5. **The docs:** running_measurements.md, a heater example (a time axis with events), and the lab check
    (roadmap).
 

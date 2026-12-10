@@ -845,9 +845,17 @@ def run_sweep(station, exp, sweep: Sweep, *,
                           "V_sd_limit_high": float(bias_high), **ramp_metadata(voltage_steps)}
         gate_and_ramps.update({f"{name}_end": float(sweep.end[name]) for name in used if name in sweep.end})
         # An output in more_outputs this measurement doesn't mention isn't moved: where it is, read now, before
-        # anything moves (e.g. a heater left on), in its own units (a bias: V at the device)
+        # anything moves (e.g. a heater left on), in its own units (a bias: V at the device). A bias left on: a
+        # warning, as the gates will move with it on
         gate_and_ramps.update({f"{name}_at_start": float(outputs.named[name]())
                                for name in outputs.wiring.more_outputs if name not in used})
+        for name in outputs.wiring.more_outputs:
+            if name not in used and outputs.wiring.kind_of(name) == "bias":
+                try:
+                    outputs.require_named_zero(name)
+                except RuntimeError as e:
+                    logging.warning(f"{e} {sweep.name} doesn't use {name}, so it stays on while the gates move (to "
+                                    f"bring it to 0 V first, use it: hold={{..., '{name}': 0.0}}).")
     added = {}                                   # (only for what the original scripts couldn't do)
     if sweep.acquisitions() != [Demod()]:
         added["acquire"] = ", ".join(acquisition.describe() for acquisition in sweep.acquisitions())

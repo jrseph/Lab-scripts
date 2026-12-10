@@ -37,7 +37,8 @@ wiring = "standard"                 # sigout = V_sd (DC offset + AC excitation);
 # wiring above doesn't use. "aux0" to "aux3" are the MFLI's Aux Out 1 to 4 (the code counts from 0). Names start
 # with V_. A bias is in V at the device, like V_sd (give its output's divider below, 1 if none); a gate is in V at
 # its output, like V_g. Adding one, or moving it, is a re-cable: the next run makes its output safe and asks first.
-# (A measurement can't set them yet: that is being built, docs/design_controls.md stage 4.)
+# A measurement sets them by name, like V_sd and V_g (held, swept or changed by events; a gate needs its end value).
+# One it doesn't mention isn't moved (its value goes in the metadata, e.g. V_h_at_start).
 more_outputs = {}
 # more_outputs = {                                  # e.g. a heater transistor next to the device:
 #     "V_h":  {"kind": "bias", "output": "aux2"},   #   Aux Out 3 (aux2): its bias (dividers: "aux2": 1)
