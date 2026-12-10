@@ -61,13 +61,14 @@ The lock-in's settings stay where they are (`lockin`, the presets, `lockin=` per
 | `Demod()` | `I` or `dIdV`, `demod_X`, `demod_Y`, `demod_R`, `demod_phase` (today's columns) | MFLI | first: the default, identical to today |
 | `Temperature("T_mc")` | `T_mc` (K), and `T_mc_time` (s): when that reading was taken, from the start of the measurement | Proteox | with the Proteox (read in the background: a new reading about every 5 s, DECS's pace) |
 | `TimeTraces(...)` | a trace per shot, against its own time axis | MFLI | [design_time_resolved.md](design_time_resolved.md) |
-| later: `AuxIn(1)`, `Demod(demod=1)`, a VNA trace, a Keithley | | | each a new class; the engine doesn't change |
+| `Demod(1, harmonic=2)` | `demod1_X`, `demod1_Y`, `demod1_R`, `demod1_phase`: demodulator 1 (2, 3) at a harmonic, raw | MFLI | built 2026-12-10 (build step 6) |
+| later: `AuxIn(1)`, a VNA trace, a Keithley | | | each a new class; the engine doesn't change |
 
 Each is a small pydantic model (like `Sweep` and the pulse shapes), so it is checked as soon as it is written,
 saved in the metadata, and a GUI can make a form from it later.
 
-Built: `Demod()` (demodulator 0 only, so far) and `Temperature("T_mc")`. `T_mc_time` is on the time axis's
-clock (the same zero as the `time` column), so `time - T_mc_time` is the reading's age.
+Built: `Demod()`, `Demod(n, harmonic=k)` (n = 1 to 3) and `Temperature("T_mc")`. `T_mc_time` is on the time
+axis's clock (the same zero as the `time` column), so `time - T_mc_time` is the reading's age.
 
 ## The interface
 
@@ -179,6 +180,28 @@ nothing from the MFLI leaves the bias and gate exactly as they are (it doesn't e
    run's metadata (attempted, never required). **Built.**
 4. **The temperature condition** (design_proteox.md). To do.
 5. **`TimeTraces`** (design_time_resolved.md), after its bench measurements on the MFLI. To do.
+6. **Higher harmonics on demodulators 1 to 3** (asked 2026-12-10: a larger excitation, and the 2nd, 3rd and 4th
+   harmonics to recover the signal's shape afterwards). The input is the same for all (sigin or currin, as
+   demodulator 0's), and the data is raw.
+   - **Step 1, reading them. Built 2026-12-10.**
+     - `Demod(n, harmonic=k)`; `Demod()` is unchanged, as demodulator 0, with dI/dV.
+     - `engine/acquire.py`'s `HarmonicReading` sets demodulator n up as it starts: demodulator 0's input,
+       oscillator 0 (set, not assumed), the same filter, then enabled. Nothing else is sent: not the sigout's enable
+       or amplitude for that demodulator, which would add an excitation.
+     - A lock-in time constant or order axis reaches every demodulator read; the amplitude divides only
+       demodulator 0's dI/dV.
+     - Refused: a demodulator read twice, `Demod(0, harmonic=...)` (that is `lockin.harmonic`), and harmonics in
+       a DC measurement (by the pre-flight and the run).
+     - The metadata has `demod<n>_harmonic` and `demod<n>_phaseshift`, plus `demod0_phaseshift`, read and not set.
+       The phase shifts aren't set (the user, 2026-12-10): X and Y are both saved, so the analysis can rotate them.
+     - A warning, not a refusal, when a demodulator (demodulator 0 too) would be above the MFLI's 500 kHz
+       (harmonic x frequency, at every frequency of an axis). `MFLI_MAX_FREQUENCY` in `engine/preflight.py`; the
+       warning says that 5 MHz is fine with the MF-5M option.
+     - Tests: `tests/test_harmonics.py`, and test_simulate's `test_harmonics_run_simulated`.
+   - **Step 2, to discuss:** the mains warning at each harmonic's frequency (e.g. 137 Hz is clear of the mains, but
+     its 4th harmonic, 548 Hz, is 2 Hz from 550 Hz).
+   - **Step 3:** an example in `examples/`, and the lab check. `Demod(1, harmonic=1)` should match demodulator 0's
+     X and Y within noise: that proves the input, oscillator and filter are copied on the real MFLI.
 
 ## Proposed for later (not yet agreed)
 

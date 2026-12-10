@@ -116,7 +116,9 @@ def _acquires(sweep, frequency: float) -> list[str]:
     as the measurement starts (0: DC, the current)."""
     found = []
     for acquisition in sweep.acquisitions():
-        if isinstance(acquisition, Demod):
+        if isinstance(acquisition, Demod) and acquisition.number > 0:
+            found.append(f"demodulator {acquisition.number} at harmonic {acquisition.harmonic}: X, Y, R, phase")
+        elif isinstance(acquisition, Demod):
             found.append(f"lock-in: {'I' if frequency == 0 else 'dI/dV'}, X, Y, R, phase")
         elif isinstance(acquisition, Temperature):
             found.append(f"{acquisition.reading} (fridge)")

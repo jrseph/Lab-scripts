@@ -116,11 +116,21 @@ Each measurement reads, at every point, what is in its `acquire` list (written i
 | Acquisition | What is saved at each point | Instrument |
 |---|---|---|
 | `Demod()` | `I` (DC) or `dIdV` (lock-in), `demod_X`, `demod_Y`, `demod_R`, `demod_phase`, from one sample | MFLI |
+| `Demod(1, harmonic=2)` | demodulator 1 (or 2, 3) at 2 (any whole number) times the lock-in frequency, raw: `demod1_X`, `demod1_Y`, `demod1_R`, `demod1_phase` (RMS, V on sigin or A on currin; no dI/dV) | MFLI |
 | `Temperature("T_mc")` | `T_mc` (K): the mixing chamber, as last read in the background (DECS gives a new reading about every 5 s, sometimes ~10 s); on a time axis also `T_mc_time` | Proteox |
 
 Leaving `acquire` out means `[Demod()]`: exactly what every measurement has always saved. So
 `acquire=[Demod(), Temperature("T_mc")]` adds the fridge's temperature to a lock-in measurement, and
 `acquire_always = [Temperature("T_mc")]` in main.py adds it to every measurement in the queue.
+
+**Higher harmonics** (e.g. a larger excitation, to recover the signal's shape afterwards from the 2nd, 3rd and 4th):
+`acquire=[Demod(), Demod(1, harmonic=2), Demod(2, harmonic=3), Demod(3, harmonic=4)]` keeps `dIdV` from
+demodulator 0 and adds each harmonic's raw columns. Each demodulator is set up like demodulator 0 (the same input,
+the lock-in's oscillator, the same filter, which a `lockin.time_constant` or `lockin.order` axis changes for all of
+them), so the wait per point is unchanged; they are read one after another at each point, a few ms apart. Only in a
+lock-in measurement (at 0 Hz there are none: the check refuses it). The metadata has each one's harmonic and phase
+shift (`demod1_harmonic`, `demod1_phaseshift`, and `demod0_phaseshift`), read as LabOne has them. The check warns
+if a demodulator would be above the MFLI's 500 kHz (harmonic x frequency).
 
 - A point never waits for the fridge: it takes the latest reading. If there has been none in the last 30 s (or
   the fridge isn't connected), that point gets `NaN` (plottr leaves a gap), the number of such points goes in

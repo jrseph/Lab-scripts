@@ -38,6 +38,7 @@ from qcodes.dataset import load_by_id  # noqa: E402
 
 import main  # noqa: E402
 import simulated.lab as lab_mod  # noqa: E402
+from engine.acquire import Demod  # noqa: E402
 from engine.run import parse_command_line, run_main  # noqa: E402
 from engine.sweep import At, Axis, Sweep  # noqa: E402
 from simulated.mfli import R_DEVICE  # noqa: E402
@@ -182,6 +183,20 @@ def test_a_lockin_time_constant_axis_runs_simulated():
     assert list(data["lockin_time_constant"]) == [0.03, 0.03, 0.003, 0.003], data
     assert all(abs(g * R_DEVICE - 1) < 1e-9 for g in data["dIdV"]), data
     assert "TC swept 0.003 to 0.03 s" in text and "per point, as the axis sets it" in text, "the run's log says so"
+
+
+def test_harmonics_run_simulated():
+    """Demodulators 1 to 3 at harmonics (engine/acquire.py), the whole path: the queue, the pre-flight, the run. The
+    simulated lab's resistor reads at harmonic 1 what demodulator 0 reads, and nothing at the 2nd."""
+    sweep = Sweep(name="iv_harmonics", axes=[Axis(control="V_sd", values=[0.0, 1e-3])], hold={"V_g": 0.5},
+                  end={"V_g": 0.5}, lockin="dIdV", acquire=[Demod(), Demod(1, harmonic=1), Demod(2, harmonic=2)])
+    code, _, text, runs = simulate([sweep])
+    assert code == 0 and len(runs) == 1, text[-2000:]
+    data = saved_data(load_by_id(runs[0]))
+    assert all(abs(g * R_DEVICE - 1) < 1e-9 for g in data["dIdV"]["dIdV"]), data["dIdV"]
+    assert list(data["demod1_X"]["demod1_X"]) == list(data["demod_X"]["demod_X"]), "harmonic 1"
+    assert all(r == 0.0 for r in data["demod2_R"]["demod2_R"]), "a resistor: no 2nd harmonic"
+    assert "Acquiring: Demod(), Demod(1, harmonic=1), Demod(2, harmonic=2)" in text, "the run's log says so"
 
 
 def test_qcodes_is_given_the_shape_of_each_measurement():

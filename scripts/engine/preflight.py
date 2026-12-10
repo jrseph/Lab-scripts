@@ -44,6 +44,7 @@ isn't moved, so a gate's value carries on to the next.
 """
 
 import itertools
+from functools import partial
 import math
 from dataclasses import dataclass, field
 
@@ -71,6 +72,17 @@ from pulses.swept import SweptPulse, plan_swept_pulse
 FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
 FRIDGE_READ_EVERY_S = 5.0   # how often a new fridge reading comes: DECS answers about every 5 s, sometimes up to
                             # ~11 s (lab, 2026-11-30: 60 replies, 95 % within 11 s). The reader asks again at once.
+
+
+def _harmonic_problems(sweep, mfli_config) -> list[str]:
+    """A harmonic (Demod(n, harmonic=k)) needs a lock-in frequency: at 0 Hz (DC) there are none."""
+    harmonics = [a for a in sweep.acquisitions() if isinstance(a, Demod) and a.number > 0]
+    frequencies = [mfli_config.oscillator.frequency, *sweep.lockin_axes().get("frequency", [])]
+    if not harmonics or all(f > 0 for f in frequencies):
+        return []
+    return [f"{', '.join(a.describe() for a in harmonics)} read{'s' if len(harmonics) == 1 else ''} a harmonic of "
+            f"the lock-in frequency, but this measurement is DC (0 Hz): there are none. Take "
+            f"{'it' if len(harmonics) == 1 else 'them'} out of acquire=, or give the lock-in a frequency."]
 
 
 class _NoInstrument:
@@ -153,6 +165,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     if config.mfli is None:
         report.problems.append("No lock-in (MFLI) settings.")
         return report
+    report.problems += _harmonic_problems(sweep, config.mfli)
 
     # --- The same parameters and limits the engine builds, with no instrument behind them (with an amplitude axis:
     #     at its largest amplitude, where the AC takes the most room in the sigout) ---
@@ -273,6 +286,7 @@ def _time_warnings(sweep: Sweep, config: UserConfig) -> list[str]:
 
 
 SINC_MAX_FREQUENCY = 100.0                # Hz: above this the sinc filter isn't needed
+MFLI_MAX_FREQUENCY = 500e3              # Hz: the MFLI's range (5 MHz with the MF-5M option), for every demodulator
 MAINS_HZ, MAINS_NEAR_HZ = 50.0, 2.0       # a lock-in frequency within 2 Hz of a mains harmonic: a warning
 SIGOUT_RANGES = (0.01, 0.1, 1.0, 10.0)    # V: the MFLI's sigout ranges
 RANGE_USED_AT_LEAST = 0.1                 # below 10 % of the sigout range used: suggest a smaller range
@@ -365,6 +379,19 @@ def _frequency_warnings(cfg) -> dict[str, str]:
     return found
 
 
+def _above_the_mfli(acquisitions: list, cfg) -> dict[str, str]:
+    """A demodulator read at a frequency (its harmonic x the lock-in frequency; demodulator 0's: lockin.harmonic)
+    above the MFLI's range."""
+    frequency = cfg.oscillator.frequency
+    over = [(a.number, a.harmonic if a.number else cfg.demod.harmonic) for a in acquisitions if isinstance(a, Demod)]
+    over = [(n, k) for n, k in over if k * frequency > MFLI_MAX_FREQUENCY]
+    if not over:
+        return {}
+    each = ", ".join(f"demodulator {n} at {k} x {frequency / 1e3:g} kHz = {k * frequency / 1e3:g} kHz" for n, k in over)
+    return {"above": f"Above the MFLI's {MFLI_MAX_FREQUENCY / 1e3:g} kHz: {each}. It can't measure there: lower the "
+                     f"frequency or the harmonic. (With the MF-5M option the MFLI reaches 5 MHz: then this is fine.)"}
+
+
 def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: MFLIOutputs) -> list[str]:
     """Lock-in settings that are allowed but probably not intended for this measurement (warnings: you decide). With
     lock-in axes, those that depend on the swept settings are worked out at every value (_at_every_value): the
@@ -374,6 +401,7 @@ def setting_warnings(sweep: Sweep, config: UserConfig, wiring: Wiring, outputs: 
     warnings = []
     dc = bool(np.isclose(cfg.oscillator.frequency, 0.0))
     warnings += _at_every_value(sweep, cfg, ("frequency",), _frequency_warnings)
+    warnings += _at_every_value(sweep, cfg, ("frequency",), partial(_above_the_mfli, sweep.acquisitions()))
     warnings += _at_every_value(sweep, cfg, ("frequency", "time_constant"), _ripple_warning)
     if cfg.demod.input_type == "sigin" and cfg.sigin.imp50:
         warnings.append("The signal input is set to 50 ohm ('sigin_50ohm': True). With a current preamp driving it, "

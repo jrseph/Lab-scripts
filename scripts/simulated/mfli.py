@@ -92,15 +92,37 @@ class FakeOscillator:
 class FakeDemod:
     """sigin voltage from a resistor: AC -> R from the excitation, DC -> Y from the DC at the device. The excitation:
     the amplitude set on the sigout (/ the divider), once one has been set (the settings applied, or a lock-in
-    amplitude axis); before that, the settings' own (for the tests that don't apply the settings)."""
-    def __init__(self, mfli, cfg):
-        self.mfli, self.cfg = mfli, cfg
-        self._filter = {"timeconstant": None, "order": None}
+    amplitude axis); before that, the settings' own (for the tests that don't apply the settings).
+    Demodulators 1 to 3 (index): a resistor has no harmonics, so one reads what demodulator 0 reads only at harmonic
+    1, on oscillator 0 and the same input; otherwise 0. Each starts as a forgetful setup would find it (its own
+    oscillator, another input), so a reading that doesn't set them reads wrong. Every setting is logged as
+    demods<index>.<node>."""
+    def __init__(self, mfli, cfg, index=0):
+        self.mfli, self.cfg, self.index = mfli, cfg, index
+        self._filter = {"timeconstant": None, "order": None, "adcselect": "auxin0" if index else None,
+                        "oscselect": index, "harmonic": 1, "sinc": None, "rate": None, "trigger": None,
+                        "enable": index == 0, "phaseshift": 0.0}
     def _set(self, node, v):
         if v is None:
             return self._filter[node]
         self._filter[node] = v
-        self.mfli._log(f"demods0.{node}", v)
+        self.mfli._log(f"demods{self.index}.{node}", v)
+    def adcselect(self, v=None):
+        return self._set("adcselect", v)
+    def oscselect(self, v=None):
+        return self._set("oscselect", v)
+    def harmonic(self, v=None):
+        return self._set("harmonic", v)
+    def sinc(self, v=None):
+        return self._set("sinc", v)
+    def rate(self, v=None):
+        return self._set("rate", v)
+    def trigger(self, v=None):
+        return self._set("trigger", v)
+    def enable(self, v=None):
+        return self._set("enable", v)
+    def phaseshift(self, v=None):
+        return self._set("phaseshift", v)
     def timeconstant(self, v=None):
         """The filter (a lock-in time constant or order axis sets it): logged like every other command. (It doesn't
         change what this simulated demodulator reads: a resistor's signal doesn't change.)"""
@@ -108,6 +130,14 @@ class FakeDemod:
     def order(self, v=None):
         return self._set("order", v)
     def sample(self):
+        if self.index:
+            first = self.mfli.demods[0]
+            if not self._filter["enable"]:
+                raise RuntimeError(f"demods{self.index}: not enabled, so no sample comes")
+            same = (self._filter["harmonic"] == 1 and self._filter["oscselect"] == 0
+                    and self._filter["adcselect"] == f"{self.cfg.demod.input_type}0")
+            reading = first.sample() if same else {"x": np.array([0.0]), "y": np.array([0.0])}
+            return {"x": reading["x"], "y": reading["y"], "phase": np.array([0.7])}
         sens = self.mfli.amp_sensitivity
         if self.cfg.oscillator.frequency == 0:
             i_dc = self.mfli.device_dc() / R_DEVICE
@@ -142,7 +172,7 @@ class FakeMFLI:
         self.sigouts = [FakeOutput("sigout0", self)]
         self.auxouts = [FakeOutput(f"auxout{i}", self) for i in range(4)]
         self.oscs = [FakeOscillator(self, cfg.oscillator.frequency if cfg is not None else 0.0)]
-        self.demods = [FakeDemod(self, cfg)]
+        self.demods = [FakeDemod(self, cfg, index) for index in range(4)]
 
     def device_dc(self):
         s = self.sigouts[0]

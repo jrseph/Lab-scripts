@@ -114,15 +114,19 @@ class _Session:
 
 
 class SimulatedDemod(_Settings):
-    """Demodulator 0 of the SimulatedMFLI: its settings, and samples of the resistor's current, worked out from what
-    the outputs are doing now (as the real one would measure it)."""
+    """A demodulator of the SimulatedMFLI: its settings, and samples of the resistor's current, worked out from what
+    the outputs are doing now (as the real one would measure it). A resistor has no harmonics: demodulators 1 to 3
+    read it only at harmonic 1 on oscillator 0 (each starts on its own oscillator); otherwise 0."""
 
-    def __init__(self, mfli: "SimulatedMFLI"):
-        super().__init__(adcselect="sigin0", timeconstant=0.01, order=4, rate=2000)
-        self._mfli = mfli
+    def __init__(self, mfli: "SimulatedMFLI", index: int = 0):
+        super().__init__(adcselect="sigin0", oscselect=index, harmonic=1, timeconstant=0.01, order=4, rate=2000,
+                         enable=1 if index == 0 else 0, phaseshift=0.0)
+        self._mfli, self._index = mfli, index
 
     def sample(self) -> dict:
         mfli = self._mfli
+        if self._index and not (int(self.oscselect()) == 0 and int(self.harmonic()) == 1):
+            return {"x": np.array([0.0]), "y": np.array([0.0]), "phase": np.array([0.0])}
         on_sigin = str(self.adcselect()).lower().startswith("sigin")
         per_amp = mfli.amp_sensitivity if on_sigin else 1.0      # sigin reads the preamp's volts; currin reads amps
         if float(mfli.oscs[0].freq()) == 0.0:                     # DC: the current shows up in Y
@@ -149,7 +153,7 @@ class SimulatedMFLI(FakeMFLI):
         super().__init__(cfg=None, divider=wiring.divider("V_ac"), route=route, add_gated=True,
                          gate_aux=wiring.V_g.aux_index if wiring.V_g is not None else 0,
                          amp_sensitivity=wiring.amp_sensitivity)
-        self.demods = [SimulatedDemod(self)]
+        self.demods = [SimulatedDemod(self, index) for index in range(4)]
         self.oscs = [_Settings(freq=0.0)]
         self.sigins = [_Settings(float=0, on=0, range=1.0, scaling=1.0)]
         self.currins = [_Settings(float=0, on=0, range=1e-6, scaling=1.0)]

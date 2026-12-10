@@ -188,7 +188,7 @@ from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_m
 from core import status
 from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
-from engine.acquire import Acquisition, Demod, DemodReading, Temperature
+from engine.acquire import Acquisition, Demod, DemodReading, HarmonicReading, Temperature
 from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, is_wiring_name, names_with
 from engine.safe_order import Leaving, Starting, end_steps, mfli_leaving, start
 from measurements.instrument_helpers.mips import make_field_parameter, hold_field
@@ -368,6 +368,13 @@ class Sweep(BaseModel):
             repeated = sorted({d for d in described if described.count(d) > 1})
             if repeated:
                 raise ValueError(f"acquire lists {', '.join(repeated)} more than once.")
+            numbers = [a.number for a in self.acquire if isinstance(a, Demod)]
+            twice = sorted({n for n in numbers if numbers.count(n) > 1})
+            if twice:
+                raise ValueError(f"acquire reads demodulator {twice[0]} more than once ("
+                                 f"{', '.join(a.describe() for a in self.acquire if getattr(a, 'number', None) == twice[0])})"
+                                 f": a demodulator reads one harmonic at a time. Use another for each harmonic (1 to "
+                                 f"3; 0 is the lock-in's own).")
         uses_mfli = self.uses_mfli()
         for name in [*CONTROLS, *self.wiring_names()]:
             control = declared(name)
@@ -757,7 +764,8 @@ def run_sweep(station, exp, sweep: Sweep, *,
     timing = {"origin_unix": None} if time_axis is not None else None    # the time axis's start, for T_mc_time
     readings = [acquisition.start(station=station, config=config, wiring=wiring, fridge=fridge, timing=timing)
                 for acquisition in sweep.acquisitions()]
-    demod = next((reading for reading in readings if isinstance(reading, DemodReading)), None)
+    demod = next((reading for reading in readings if isinstance(reading, DemodReading)), None)   # demodulator 0
+    harmonics = [reading for reading in readings if isinstance(reading, HarmonicReading)]       # 1 to 3
 
     def settling_time() -> float:
         """The wait before reading a point (the longest any acquisition needs), with the settings in force now: a
@@ -776,9 +784,12 @@ def run_sweep(station, exp, sweep: Sweep, *,
                 demod.readout.set_excitation(float(value))
         elif setting == "frequency":      # (dI/dV doesn't depend on it: the readout is unchanged)
             outputs.set_frequency(float(value))
-        elif setting in FILTER:           # (Sweep refuses these without Demod())
-            assert demod is not None
-            demod.readout.set_filter(setting, float(value))
+        elif setting in FILTER:           # every demodulator read (Sweep refuses these without a Demod)
+            assert demod is not None or harmonics
+            if demod is not None:
+                demod.readout.set_filter(setting, float(value))
+            for harmonic in harmonics:
+                harmonic.set_filter(setting, float(value))
         else:
             raise ValueError(f"lockin.{setting}: no way to set it during a run.")
         logging.debug(f"Lock-in: {setting} = {float(value):g} {declared(LOCKIN_PREFIX + setting).unit}")

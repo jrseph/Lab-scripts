@@ -6,17 +6,27 @@ Leaving `acquire` out means [Demod()]: the lock-in's demodulator, exactly as bef
                           demod_phase, all from ONE sample. It uses the measurement's lock-in settings (lockin=...),
                           and waits for the filter to settle after anything changes (time constant x settle; 4x
                           before the first point of a line).
+    Demod(1, harmonic=2)  demodulator 1 (or 2, 3) at 2 (or any whole number) times the lock-in frequency, raw:
+                          demod1_X, demod1_Y, demod1_R, demod1_phase (RMS, in V on sigin or A on currin, as read: no
+                          dI/dV). It is set up like demodulator 0 (the same input, oscillator 0, the same filter, which
+                          a lock-in time constant or order axis changes for every demodulator), and only in a lock-in
+                          measurement (at 0 Hz there are no harmonics). Each demodulator is read in turn at each point
+                          (a few ms apart, all settled). Its harmonic and phase shift go in the metadata
+                          (demod1_harmonic, demod1_phaseshift, and demodulator 0's: demod0_phaseshift).
     Temperature("T_mc")   the Proteox's mixing chamber temperature, in K, as last read in the background (core/fridge.py,
                           instruments/proteox.py; DECS gives a new reading about every 5 s, sometimes ~10 s): a point
                           never waits for the fridge. With a time axis, also T_mc_time: when that reading was taken,
                           in s on the time axis's clock (so time - T_mc_time is the reading's age, usually under 10 s).
 
     acquire=[Demod(), Temperature("T_mc")]      both, at every point
+    acquire=[Demod(), Demod(1, harmonic=2), Demod(2, harmonic=3), Demod(3, harmonic=4)]
+                                                dI/dV, and the 2nd, 3rd and 4th harmonics
     acquire_always = [Temperature("T_mc")]      (main.py) added to what every measurement acquires
 
 Two rules keep this safe:
   - An acquisition only READS: it never moves an output, so the safe order of the gate, pulse and bias
-    (docs/safety.md) is untouched by anything here.
+    (docs/safety.md) is untouched by anything here. (Demod(n, harmonic=k) sets up its own demodulator, never the
+    sigout's per-demodulator enables or amplitudes, so it adds no excitation.)
   - What a failed reading does is the acquisition's own rule:
       Demod: an error stops the measurement (its cleanup runs, as always);
       Temperature: no reading in the last 30 s (or no fridge connected) saves NaN for that point (plottr leaves a
@@ -38,13 +48,17 @@ import logging
 import math
 from typing import Annotated, ClassVar, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+import numpy as np
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from qcodes.parameters import Parameter
 
+from config.settings import FILTER, at_values
 from instruments.proteox import READINGS
 from measurements.instrument_helpers.mfli import MFLIReadout
 
 TEMPERATURES = ("T_mc",)      # the temperatures the background reader reads (core/fridge.py)
+DEMODULATORS = 4              # the MFLI's (with the MD option): 0 is the lock-in's own; 1 to 3 for harmonics
+MAX_HARMONIC = 1023           # the largest the MFLI's demodulators take
 
 
 # ======================================================================
@@ -52,16 +66,42 @@ TEMPERATURES = ("T_mc",)      # the temperatures the background reader reads (co
 # ======================================================================
 
 class Demod(BaseModel):
-    """Demodulator 0 of the MFLI, as every measurement has always read it (see the module docstring)."""
+    """A demodulator of the MFLI (see the module docstring). Demod(): demodulator 0, as every measurement has always
+    read it. Demod(n, harmonic=k), n = 1 to 3: demodulator n at k times the lock-in frequency, raw."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     kind: Literal["demod"] = "demod"
+    number: int = 0
+    harmonic: Optional[int] = None
     instruments: ClassVar[tuple] = ("mfli",)
 
-    def describe(self) -> str:
-        return "Demod()"
+    def __init__(self, number: Optional[int] = None, /, **settings):
+        if number is not None:
+            settings["number"] = number
+        super().__init__(**settings)
 
-    def start(self, *, station, config, wiring, fridge=None, timing=None) -> "DemodReading":
-        return DemodReading(MFLIReadout(station.mfli, config.mfli, wiring.amp_sensitivity))
+    @model_validator(mode="after")
+    def _which(self) -> "Demod":
+        if not 0 <= self.number < DEMODULATORS:
+            raise ValueError(f"Demod({self.number}): the MFLI's demodulators are 0 to {DEMODULATORS - 1}.")
+        if self.number == 0 and self.harmonic is not None:
+            raise ValueError(f"Demod(0, harmonic={self.harmonic}): demodulator 0 is the lock-in's own (I or dI/dV), "
+                             f"at lockin.harmonic. For a harmonic, use demodulator 1, 2 or 3, e.g. "
+                             f"Demod(1, harmonic={self.harmonic}).")
+        if self.number > 0 and self.harmonic is None:
+            raise ValueError(f"Demod({self.number}) needs its harmonic, e.g. Demod({self.number}, harmonic=2) (at "
+                             f"harmonic=1 it reads what demodulator 0 reads).")
+        if self.harmonic is not None and not 1 <= self.harmonic <= MAX_HARMONIC:
+            raise ValueError(f"Demod({self.number}, harmonic={self.harmonic}): the harmonic is a whole number from 1 "
+                             f"to {MAX_HARMONIC}.")
+        return self
+
+    def describe(self) -> str:
+        return "Demod()" if self.number == 0 else f"Demod({self.number}, harmonic={self.harmonic})"
+
+    def start(self, *, station, config, wiring, fridge=None, timing=None) -> "DemodReading | HarmonicReading":
+        if self.number == 0:
+            return DemodReading(MFLIReadout(station.mfli, config.mfli, wiring.amp_sensitivity))
+        return HarmonicReading(station.mfli, config.mfli, self.number, self.harmonic)
 
 
 class DemodReading:
@@ -81,6 +121,79 @@ class DemodReading:
 
     def metadata(self) -> dict:
         return self.readout.metadata()
+
+    def end_metadata(self) -> dict:
+        return {}
+
+
+def ordinal(n: int) -> str:
+    """2 -> "2nd", 3 -> "3rd", 11 -> "11th"."""
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+class HarmonicReading:
+    """Demod(n, harmonic=k) during one measurement. Demodulator n is set up as it starts, like demodulator 0
+    (core/setup_mfli.py): the same input, oscillator 0 (set, not assumed: with 4 oscillators another could be
+    selected), the same filter, then enabled. Nothing else on the MFLI is sent: no output, and not the sigout's
+    enable or amplitude for this demodulator (on the MFLI those would add an excitation)."""
+
+    def __init__(self, mfli, mfli_config, number: int, harmonic: int):
+        if mfli_config.oscillator.frequency == 0:
+            raise ValueError(f"Demod({number}, harmonic={harmonic}) reads a harmonic of the lock-in frequency, but "
+                             f"this measurement is DC (0 Hz): there are none. Take it out of acquire=, or give the "
+                             f"lock-in a frequency.")
+        if number >= len(mfli.demods):
+            raise ValueError(f"Demod({number}, harmonic={harmonic}): this MFLI has {len(mfli.demods)} "
+                             f"demodulator{'s' if len(mfli.demods) != 1 else ''} (the MD option gives 4).")
+        self.number, self.harmonic = number, harmonic
+        self._demod, self._reference = mfli.demods[number], mfli.demods[0]
+        self._cfg = mfli_config
+        demod, d = self._demod, mfli_config.demod
+        demod.adcselect(f"{d.input_type}0")       # sigin0 or currin0, as demodulator 0
+        demod.oscselect(0)                        # the lock-in's oscillator
+        demod.harmonic(harmonic)
+        demod.order(d.filter_order)
+        demod.timeconstant(d.filter_time_constant)
+        demod.sinc(d.sinc)
+        demod.rate(d.rate)
+        demod.trigger("continuous")
+        demod.enable(True)
+        session = getattr(mfli, "session", None)
+        if session is not None:
+            session.sync()                        # (all of it applied before the first point)
+        unit, name, nth = ("V" if d.input_type == "sigin" else "A"), f"demod{number}", ordinal(harmonic)
+        self.X = Parameter(f"{name}_X", label=f"Demod {number} X (RMS, {nth} harmonic)", unit=unit)
+        self.Y = Parameter(f"{name}_Y", label=f"Demod {number} Y (RMS, {nth} harmonic)", unit=unit)
+        self.R = Parameter(f"{name}_R", label=f"Demod {number} R (RMS, {nth} harmonic)", unit=unit)
+        self.phase = Parameter(f"{name}_phase", label=f"Demod {number} phase atan2(Y, X), {nth} harmonic", unit="deg")
+        self.parameters = [self.X, self.Y, self.R, self.phase]
+
+    @property
+    def settle_s(self) -> float:
+        """The same wait as demodulator 0's, with the filter in force now."""
+        return MFLIReadout.settling_for(self._cfg)
+
+    def set_filter(self, setting: str, value: float) -> None:
+        """A lock-in time constant, order or settle axis: as MFLIReadout.set_filter, for this demodulator."""
+        if setting not in FILTER:
+            raise ValueError(f"lockin.{setting} isn't a setting of the demodulator's filter ({', '.join(FILTER)}).")
+        self._cfg = at_values(self._cfg, {setting: value}, f"lockin.{setting}")
+        if setting == "time_constant":
+            self._demod.timeconstant(self._cfg.demod.filter_time_constant)
+        elif setting == "order":
+            self._demod.order(self._cfg.demod.filter_order)
+
+    def read(self) -> list:
+        sample = self._demod.sample()
+        x, y = float(sample["x"][0]), float(sample["y"][0])
+        return [(self.X, x), (self.Y, y), (self.R, float(np.hypot(x, y))),
+                (self.phase, float(np.degrees(np.arctan2(y, x))))]
+
+    def metadata(self) -> dict:
+        """The harmonic, and the phase shifts (read, not set) the analysis needs to compare the harmonics' X and Y."""
+        name = f"demod{self.number}"
+        return {f"{name}_harmonic": int(self.harmonic), f"{name}_phaseshift": float(self._demod.phaseshift()),
+                "demod0_phaseshift": float(self._reference.phaseshift())}
 
     def end_metadata(self) -> dict:
         return {}
