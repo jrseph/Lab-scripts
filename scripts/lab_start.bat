@@ -5,8 +5,8 @@ rem it, Send to, Desktop). See docs/lab_pc_environment.md, "Lab start".
 rem
 rem Opens VS Code on this folder (its terminal is where python main.py runs), the control panel, plottr-inspectr (no
 rem database: open one from its File menu), InSpectra Gadget (if qcodes++ is in the environment), and Chrome with the
-rem DECS GUI and LabOne (the MFLI's own address, from config/station_config.yaml). Then it prints the lab's status
-rem (python lab_status.py) and waits for a key. It never connects an instrument, takes the run lock, starts decs_visa
+rem DECS GUI and LabOne (the MFLI's own address, from my_setup/station_config.yaml). Then it prints the lab's status
+rem (python tools/lab_status.py) and waits for a key. It never connects an instrument, takes the run lock, starts decs_visa
 rem or starts a run.
 rem
 rem     lab_start.bat --dry-run      only says what it would open (opens nothing, doesn't wait)
@@ -61,7 +61,7 @@ if errorlevel 1 (
 
 rem Chrome with the DECS GUI and LabOne (the default browser if Chrome isn't found)
 set "LABONE="
-for /f "usebackq delims=" %%U in (`python lab_status.py --labone-url`) do set "LABONE=%%U"
+for /f "usebackq delims=" %%U in (`python tools/lab_status.py --labone-url`) do set "LABONE=%%U"
 set "CHROME="
 for %%C in ("%ProgramFiles%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" "%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe") do (
     if not defined CHROME if exist "%%~C" set "CHROME=%%~C"
@@ -75,6 +75,6 @@ if defined CHROME (
 )
 
 echo.
-python lab_status.py
+python tools/lab_status.py
 echo.
 if /i not "%~1"=="--dry-run" pause

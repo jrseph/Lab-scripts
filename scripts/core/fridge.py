@@ -11,7 +11,7 @@ whole queue (asked again as soon as each reading comes: DECS gives a new one abo
     fridge.heater_off()                  #   (measurements/instrument_helpers/temperature.py) calls these
     fridge.close()                       # at the end (stops decs_visa if this code started it)
 
-The connection is the "proteox" entry of config/station_config.yaml (instruments/proteox.py). While it is
+The connection is the "proteox" entry of my_setup/station_config.yaml (instruments/proteox.py). While it is
 connected, decs_visa holds control of DECS, so the DECS GUI can't take control until the run ends.
 """
 

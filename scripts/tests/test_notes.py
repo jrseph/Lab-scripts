@@ -1,5 +1,5 @@
 """
-Notes added to a run after it was taken (core/notes.py, python note.py, the panel's "Add a note..."). No instruments
+Notes added to a run after it was taken (core/notes.py, python tools/note.py, the panel's "Add a note..."). No instruments
 needed; the window is built off-screen.
 
 Run from the scripts folder:      python tests/test_notes.py
@@ -8,7 +8,7 @@ Checked:
   - a note is appended to the run's metadata "notes_after_run", one line with the time; the notes written before the
     run ("notes") and the data are untouched; line breaks become " / "; an empty note, a wrong path (the database is
     never created), a missing run, or (from the panel) another run's name: refused, nothing added;
-  - python note.py: adds, and shows the notes before and after the run;
+  - python tools/note.py: adds, and shows the notes before and after the run;
   - the panel: the button needs a selected measurement with a run id, and the run's database; what it says;
   - a simulated queue running in another process: notes added to its first measurement (finished) and to the one
     running at the time, and the queue goes on and finishes normally.
@@ -95,7 +95,7 @@ def test_note_py():
     db, run_id = a_finished_run()
 
     def note(*args):
-        run = subprocess.run([sys.executable, "-X", "utf8", "note.py", *args], cwd=SCRIPTS, capture_output=True,
+        run = subprocess.run([sys.executable, "-X", "utf8", "tools/note.py", *args], cwd=SCRIPTS, capture_output=True,
                              text=True, encoding="utf-8", timeout=120)
         return run.returncode, run.stdout + run.stderr
     code, said = note(str(run_id), "the gate jumped", "--db", db)
@@ -148,7 +148,7 @@ def test_the_panels_note_button():
         window.run.feedback.text(), window.run.feedback.text()
     window, texts = window_with({**status, "database": None})        # (a status from before the database was in it)
     window.run.queue.selectRow(0)
-    assert not window.run.add_note.isEnabled() and "python note.py" in window.run.add_note.toolTip()
+    assert not window.run.add_note.isEnabled() and "python tools/note.py" in window.run.add_note.toolTip()
 
 
 QUEUE = """
@@ -192,7 +192,7 @@ def test_notes_while_a_queue_runs():
                 window.run.add_note.click()
                 noted["first"] = (queue[0]["run_id"], window.run.feedback.text())
                 running_id = queue[0]["run_id"] + 1                 # (the next run in this new database)
-                noted["second"] = (running_id,                      # the one running now: as note.py would
+                noted["second"] = (running_id,                      # the one running now: as tools/note.py would
                                    notes.add_note(data["database"], running_id, "noted while it ran"))
             if s.kind == "ended":
                 break

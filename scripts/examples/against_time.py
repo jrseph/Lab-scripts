@@ -7,7 +7,7 @@ known to be valid as written. Values: V_sd in volts AT THE DEVICE, V_g in volts 
 
 A time axis, Axis(control="time", every=..., duration=...): a point every `every` s, from 0 to `duration`.
 What is saved as `time` is when each point was really read. Temperature("T_mc") needs the fridge (Proteox)
-connected: docs/lab_pc_environment.md, then `python proteox_check.py`.
+connected: docs/lab_pc_environment.md, then `python tools/proteox_check.py`.
 """
 
 from core.utils import lin

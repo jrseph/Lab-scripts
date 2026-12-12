@@ -178,7 +178,7 @@ research, and the panel shows and runs them. Its rules:
    where each one is written, to open in an editor.
 2. **It mostly reads.** Its only controls: start (opening `python main.py` in a console of its own, as if typed
    there), stop (the same path as Ctrl+C), stop after this measurement, make safe, answering the engine's
-   questions, and a note added to a finished run (saved with its data, as `python note.py` does); each one
+   questions, and a note added to a finished run (saved with its data, as `python tools/note.py` does); each one
    logged, or (a note) kept with its time.
 3. **A separate program**: a Qt window with plain, native widgets (no animations, nothing decorative;
    explanations under hover). Closing it, or a crash in it, never affects a run.

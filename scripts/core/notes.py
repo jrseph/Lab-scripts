@@ -7,7 +7,7 @@ QCoDeS database, under NOTES_KEY. The notes written BEFORE a run are main.py's e
     read_notes(database_path, run_id)                              # -> RunNotes(name, before, after)
 
 One line per note, with the time it was added. Notes are only ever appended: a correction is a new note. They show
-in plottr-inspectr with the run's other metadata. Used by python note.py and the panel's "Add a note..." (Run tab).
+in plottr-inspectr with the run's other metadata. Used by python tools/note.py and the panel's "Add a note..." (Run tab).
 Nothing here talks to an instrument or takes the run lock; the database is never created here (a wrong path is
 refused), and a note is a few milliseconds' write, so a run writing to the same database just waits for it.
 """

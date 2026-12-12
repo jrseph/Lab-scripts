@@ -12,8 +12,8 @@ temperature, its setpoint and its heater power; and setting the setpoint or the 
     fridge.heater_off()                 # the heater's output off (power 0)
     fridge.close()                      # also stops decs_visa, if this code started it
 
-Usually made from the "proteox" entry in config/station_config.yaml; `python proteox_check.py` tries it out
-(read-only), and `python proteox_set_check.py` tries setting, by hand.
+Usually made from the "proteox" entry in my_setup/station_config.yaml; `python tools/proteox_check.py` tries it out
+(read-only), and `python tools/proteox_set_check.py` tries setting, by hand.
 Reading sends only *IDN?, get_... and SHUTDOWN. Only set() and heater_off() change anything on the fridge, and
 each is read back (the setpoint, or the power) to check it was taken. They check NOTHING about whether a value is
 sensible: the limits are the caller's (measurements/instrument_helpers/temperature.py, from device_limits).

@@ -98,7 +98,7 @@ device_limits = {
 }
 
 # The fridge (Proteox), through decs_visa (set it up first: docs/lab_pc_environment.md, then
-# python proteox_check.py). True: connected at the start if it can be (never required), and its mixing chamber
+# python tools/proteox_check.py). True: connected at the start if it can be (never required), and its mixing chamber
 # temperature goes in every run's metadata. While it is connected, decs_visa holds control of DECS, so the DECS
 # GUI can't take control until the queue ends. It is connected anyway if a measurement acquires Temperature(...),
 # or sets T_mc or P_mc.

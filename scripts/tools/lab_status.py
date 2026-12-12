@@ -1,15 +1,15 @@
 """
-lab_status.py - what to know before starting work at the lab PC, in a few lines (lab_start.bat prints it). It only
+tools/lab_status.py - what to know before starting work at the lab PC, in a few lines (lab_start.bat prints it). It only
 READS: no instrument is connected or asked anything, and the run lock is only looked at.
 
-    python lab_status.py                 the status
-    python lab_status.py --labone-url    only LabOne's address in a browser (the MFLI's own, from station_config.yaml)
+    python tools/lab_status.py                 the status
+    python tools/lab_status.py --labone-url    only LabOne's address in a browser (the MFLI's own, from station_config.yaml)
 
 It says: the environment (Python, qcodes); the code (its last commit, any uncommitted changes); whether a program is
 using the instruments, or the last run ended WITHOUT finishing (then check the outputs with make_safe.py before
 touching any cables); where the data goes (database_path: set? its folder there? in a synced folder? free space);
 the wiring last confirmed on this PC; the instruments' addresses. Lines starting with !! need a look.
-Run from this folder, in the measurement environment (qcodes-2026-12).
+Run from the scripts folder, in the measurement environment (qcodes-2026-12).
 """
 
 import argparse
@@ -19,15 +19,19 @@ import shutil
 import subprocess
 import sys
 
-SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder (core, my_setup, ...)
+
+SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the scripts folder
 MIN_FREE_GB = 20                   # less free space than this where the data goes: said so
 SYNCED = ("onedrive", "dropbox", "google drive", "icloud drive")      # folder names of syncing services
 
 
 def station_config() -> dict:
-    """config/station_config.yaml, as read (nothing is connected)."""
+    """my_setup/station_config.yaml, as read (nothing is connected); {} if it isn't there."""
     import yaml
-    from core.setup_station import STATION_CONFIG_PATH
+    from core.setup_station import STATION_CONFIG_PATH, missing_station_config
+    if missing_station_config():
+        return {}
     with open(STATION_CONFIG_PATH, encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
 
@@ -111,9 +115,11 @@ def wiring_line() -> str:
 
 
 def address_lines(config: dict) -> list[str]:
-    from core.setup_station import address_in
+    from core.setup_station import address_in, missing_station_config
+    if missing_station_config():
+        return [f"!! Addresses: {missing_station_config()}"]
     found = [(name, address_in(config, name)) for name in (config.get("instruments") or {})]
-    return ["Addresses (config/station_config.yaml): "
+    return ["Addresses (my_setup/station_config.yaml): "
             + ", ".join(f"{name} {where}" for name, where in found if where)]
 
 
@@ -126,7 +132,7 @@ def status_text(database_path: str, now: datetime.datetime) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python lab_status.py", description=__doc__.split("\n\n")[1])
+    parser = argparse.ArgumentParser(prog="python tools/lab_status.py", description=__doc__.split("\n\n")[1])
     parser.add_argument("--labone-url", action="store_true", help="only print LabOne's address in a browser")
     args = parser.parse_args(argv)
     if args.labone_url:

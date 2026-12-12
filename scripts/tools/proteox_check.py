@@ -1,9 +1,9 @@
 """
 Check the connection to the Proteox (through decs_visa), read-only: nothing here can change the fridge.
 
-    python proteox_check.py                 (from the scripts folder; options: --readings 10, --background 60, --keep)
+    python tools/proteox_check.py                 (from the scripts folder; options: --readings 10, --background 60, --keep)
 
-Uses the "proteox" entry in config/station_config.yaml (decs_visa's folder and Python, the port). Setting it up:
+Uses the "proteox" entry in my_setup/station_config.yaml (decs_visa's folder and Python, the port). Setting it up:
 docs/lab_pc_environment.md. What it does:
   0. Checks decs_visa's set-up (its folder, its Python, its .env), before starting anything.
   1. Connects: starts decs_visa if it isn't running, which takes control of the fridge in DECS (DECS must be in
@@ -14,13 +14,15 @@ docs/lab_pc_environment.md. What it does:
   4. Disconnects. If it started decs_visa, it stops it, so the DECS GUI can take control back (--keep: leave it
      running, e.g. to run this again straight away).
 Send back the summary at the end, and decs_visa's log (decs_visa.log in its folder) if anything failed.
-Setting the fridge is tried separately, by hand: python proteox_set_check.py.
+Setting the fridge is tried separately, by hand: python tools/proteox_set_check.py.
 """
 
 import argparse
 import logging
 import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder (core, my_setup, ...)
 import time
 
 import yaml
@@ -31,7 +33,7 @@ from core.setup_station import STATION_CONFIG_PATH
 from instruments.proteox import BackgroundReader, DecsVisaServer, FridgeUnavailable, Proteox
 
 
-@run_lock.exclusive("python proteox_check.py")
+@run_lock.exclusive("python tools/proteox_check.py")
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--readings", type=int, default=5, help="how many readings in step 2 (default 5)")
@@ -91,7 +93,7 @@ def main() -> int:
             logging.info(f"{name}: {found}")
             report.append(f"{name}: {found}")
         problem = fridge.set_problem()
-        report.append("setting: allowed (try it with python proteox_set_check.py)" if problem is None
+        report.append("setting: allowed (try it with python tools/proteox_set_check.py)" if problem is None
                       else f"setting: REFUSED: {problem}")
 
         # 3. In the background, as a measurement would

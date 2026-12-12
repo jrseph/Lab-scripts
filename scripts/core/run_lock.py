@@ -1,6 +1,6 @@
 """
-One program at a time uses the instruments: python main.py, make_safe.py, awg_check.py, proteox_check.py and
-proteox_set_check.py each hold this lock while they run, and refuse to start while another holds it (e.g.
+One program at a time uses the instruments: python main.py, make_safe.py, tools/awg_check.py, tools/proteox_check.py and
+tools/proteox_set_check.py each hold this lock while they run, and refuse to start while another holds it (e.g.
 make_safe.py during a queue, or a second queue).
 
     with held("python main.py", operator="Jo") as lock:   # RunInProgress if another program holds it

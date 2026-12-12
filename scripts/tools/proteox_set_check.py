@@ -1,12 +1,12 @@
 """
 Try SETTING the Proteox's mixing chamber, by hand, once: the first time on this fridge, with the DECS GUI in view.
 
-    python proteox_set_check.py --setpoint 0.05            (from the scripts folder: a setpoint of 50 mK)
-    python proteox_set_check.py --power 1e-6               (or a heater power, W)
+    python tools/proteox_set_check.py --setpoint 0.05            (from the scripts folder: a setpoint of 50 mK)
+    python tools/proteox_set_check.py --power 1e-6               (or a heater power, W)
     options: --watch 300 (s to watch T_mc afterwards; Ctrl+C stops watching early)
 
-Run `python proteox_check.py` first (read-only). What this does:
-  1. Connects (as proteox_check.py does) and shows T_mc, the setpoint and the heater power as they are now, and
+Run `python tools/proteox_check.py` first (read-only). What this does:
+  1. Connects (as tools/proteox_check.py does) and shows T_mc, the setpoint and the heater power as they are now, and
      whether setting is allowed (decs_visa's command list against the DECS version).
   2. Checks the value against device_limits in my_setup/device.py (and T_mc never above 1.5 K), then asks before sending it.
   3. Sends it, and reads it back.
@@ -19,6 +19,8 @@ import argparse
 import logging
 import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder (core, my_setup, ...)
 import time
 
 import yaml
@@ -30,7 +32,7 @@ from instruments.proteox import FridgeNotSet, FridgeUnavailable, Proteox
 from measurements.instrument_helpers.temperature import limit_problems
 
 
-@run_lock.exclusive("python proteox_set_check.py")
+@run_lock.exclusive("python tools/proteox_set_check.py")
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     which = parser.add_mutually_exclusive_group(required=True)

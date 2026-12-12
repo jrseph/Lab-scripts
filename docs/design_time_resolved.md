@@ -71,7 +71,7 @@ pulse = 4 s per point. The pre-flight check adds that up.
 ## The MFLI side: what needs measuring first
 
 The MFLI offers more than one way to record triggered traces, and which one suits depends on numbers I can't
-confirm from the documentation alone. So **step 1 is a bench script** (like `awg_check.py`): the AWG's marker
+confirm from the documentation alone. So **step 1 is a bench script** (like `tools/awg_check.py`): the AWG's marker
 into the MFLI's trigger input, a known signal into the aux input, and the script tries each way and reports.
 
 | Way | What it records | To find out |
@@ -152,7 +152,7 @@ hours, with no trigger. Simpler than the triggered traces above, so it can come 
   the aux inputs, the harmonics). To decide: whether to save every sample or block averages at a chosen rate.
 - **Data volume:** at 2000 Sa/s, 7.2 million rows an hour, roughly 0.5-1 GB an hour in SQLite: the pre-flight
   check gives the size (as planned for traces), and a lower `rate` or block averages keep it small.
-- **To find out first (a bench script, like awg_check.py):** the highest rate kept up with over Ethernet
+- **To find out first (a bench script, like tools/awg_check.py):** the highest rate kept up with over Ethernet
   without losing samples (gaps in the timestamps show a loss), how often poll() must be called, and the
   effect of the filter (the time constant should suit the rate).
 - VNA traces (2027) are a different thing again: one trace per point, the array acquisitions in roadmap.md.

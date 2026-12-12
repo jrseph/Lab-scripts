@@ -40,7 +40,7 @@ def sources() -> list[tuple[str, str]]:
     return [("real", state_folder()), ("simulated", FOLDER)]
 
 
-read_status = status_module.read_status          # (core/status.py: stop_after.py reads it too)
+read_status = status_module.read_status          # (core/status.py: tools/stop_after.py reads it too)
 
 
 @dataclass
@@ -195,9 +195,9 @@ def note_target(situation: Situation, row: Optional[int]) -> tuple[Optional[dict
     status = situation.status or {}
     queue = status.get("queue") or []
     if not queue:
-        return None, "No run to add a note to. (Any run: python note.py RUN_ID \"text\".)"
+        return None, "No run to add a note to. (Any run: python tools/note.py RUN_ID \"text\".)"
     if not status.get("database"):
-        return None, "This run's status doesn't say which database it used: use  python note.py RUN_ID \"text\"."
+        return None, "This run's status doesn't say which database it used: use  python tools/note.py RUN_ID \"text\"."
     if row is None or not 0 <= row < len(queue):
         return None, "Select a measurement in the queue below (one with a run id)."
     entry = queue[row]

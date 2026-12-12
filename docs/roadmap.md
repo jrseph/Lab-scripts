@@ -157,7 +157,7 @@ features in more detail; this page only lists them.
      if it stopped, progress, every control's last set and read value with its age, a pending question, the log),
      at most twice a second, never waiting for the panel. Console still the master.
   5. **The panel's controls:** ~~stop now, stop after this measurement~~ (done 2026-12-03: commands the run acts
-     on, as Ctrl+C, once; stop_after.py is the console's twin; safety.md); ~~make safe~~ (done 2026-12-03:
+     on, as Ctrl+C, once; tools/stop_after.py is the console's twin; safety.md); ~~make safe~~ (done 2026-12-03:
      make_safe.py --keep-open in a console of its own, only when the real instruments are free); ~~answering
      questions from the panel~~ (done 2026-12-03: read key by key in a real console, core/keyboard.py; type-ahead
      thrown away). Lab check: answering, Backspace and Ctrl+C at a question
@@ -167,7 +167,7 @@ features in more detail; this page only lists them.
      run; safety.md, "Starting from the panel"); ~~the confirmation screen from the panel~~ (done 2026-12-03: shown
      in full in the Run tab, Start the queue / q, for any run read key by key). Lab check: Start, then the
      confirmation screen answered from the panel, in the lab. ~~Notes appended to finished runs~~ (done
-     2026-12-03: metadata `notes_after_run`, a line with the time per note; python note.py and the Run tab's Add a
+     2026-12-03: metadata `notes_after_run`, a line with the time per note; python tools/note.py and the Run tab's Add a
      note...; the notes before a run stay main.py's `notes`).
   - Once the viewer/controller panel is finished: **a checklist to work through using it**, like the lab test
     plans (lab_test_plan_round3.md), on the laptop (simulated) and then in the lab. It also covers a systematic
@@ -194,6 +194,10 @@ features in more detail; this page only lists them.
 
 ## Housekeeping
 
+- ~~**The scripts folder sorted by use**~~ (done 2026-12-12; README.md, "Where things are"): the occasional tools
+  in `tools/` (`python tools/note.py` ...), and the instrument addresses in `my_setup/station_config.yaml`, so a
+  new copy of the code never replaces a PC's addresses. **On the lab PC, once:** copy its
+  `config/station_config.yaml` into `my_setup/` (a run says if it is missing).
 - ~~**Publishing on GitHub**~~ (done 2026-12-04, private: github.com/jrseph/Lab-scripts). Checked first, every file
   in every commit: no secrets ever (decs_visa's `.env` was never committed), no data or logs, no laptop paths. The
   history was rewritten so every commit carries the GitHub "noreply" address (this repository's own git setting

@@ -118,14 +118,14 @@ are typed as always, and the panel says to answer them in the console. With a qu
 `set LAB_SCRIPTS_PLAIN_INPUT=1`, then `python main.py` as usual. Every question is then typed as before (the panel
 shows them but can't answer them, and type-ahead is no longer thrown away); the log says so at the start.
 
-**Stop after this measurement** (the panel's button, or `python stop_after.py` from another console; `--cancel` to
+**Stop after this measurement** (the panel's button, or `python tools/stop_after.py` from another console; `--cancel` to
 go on after all) lets the running measurement finish normally, then skips the rest. Every request is logged by the
 run, including the ones it doesn't act on, and why (core/status.py).
 
 ## One program at a time
 
-Only one program uses the instruments at a time: `python main.py`, `make_safe.py`, `awg_check.py`,
-`proteox_check.py` and `proteox_set_check.py` each hold a lock while they run (since 2026-12-02;
+Only one program uses the instruments at a time: `python main.py`, `make_safe.py`, `tools/awg_check.py`,
+`tools/proteox_check.py` and `tools/proteox_set_check.py` each hold a lock while they run (since 2026-12-02;
 `core/run_lock.py`). Started while another holds it, a program refuses before connecting anything, and says
 which program holds it, since when and who (main.py's `operator`). So make_safe.py can't move the outputs under
 a running queue: stop the queue first (Ctrl+C in its window).

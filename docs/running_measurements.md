@@ -10,6 +10,7 @@ Four files, in `scripts/`, by how often they change. There are no start-up promp
 | `my_setup/lockin.py` | the lock-in's starting settings and named presets | optimising a measurement |
 | `my_setup/pulses.py` | the AWG's pulse shapes, by name | for pulsed experiments |
 | `my_setup/device.py` | where the data goes, the sample's names, the wiring (dividers, preamp, AWG lines, more outputs by name), ramp steps, device limits, the magnet, the fridge | changing device, re-cabling, a new cooldown |
+| `my_setup/station_config.yaml` | this PC's instrument addresses (and decs_visa's folder) | a new instrument, or an address changed |
 
 You run `python main.py`. It imports the settings from `my_setup/` by name (the list at its top), so every
 setting has exactly one place where it is written. What running it does is in `engine/run.py`, which holds no
@@ -238,7 +239,7 @@ the `run_main(...)` call at its end.
 ## The fridge (Proteox)
 
 The Proteox is reached through decs_visa (setting it up: [lab_pc_environment.md](lab_pc_environment.md); check
-it with `python proteox_check.py`, read-only, and try setting it once with `python proteox_set_check.py`).
+it with `python tools/proteox_check.py`, read-only, and try setting it once with `python tools/proteox_set_check.py`).
 
 - It is connected when the queue has a measurement that acquires `Temperature(...)` or sets the fridge (below).
   If it can't be connected then, you are asked at the start whether to go on without it (the temperature is then
@@ -294,7 +295,7 @@ Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1
 - **The time estimate** counts the stability waits only: reaching each temperature takes longer (cooling more
   than warming), and isn't known in advance.
 - Before the first use on the fridge: decs_visa must use its command list for this DECS version
-  (lab_pc_environment.md, step 5); `proteox_check.py` says whether setting is allowed.
+  (lab_pc_environment.md, step 5); `tools/proteox_check.py` says whether setting is allowed.
 
 ## Lock-in settings per measurement
 
@@ -422,7 +423,7 @@ For overnight runs, set the PC's power plan so it never sleeps, and make sure Wi
 updates.
 
 An instrument that comes back with a **different address** (the MFLI did, in round 3: it picks its own
-`169.254.x.x` address) can't be found again: `config/station_config.yaml` still has the old one. Fixed addresses
+`169.254.x.x` address) can't be found again: `my_setup/station_config.yaml` still has the old one. Fixed addresses
 on every instrument avoid this (planned).
 
 ## Viewing the data
@@ -434,9 +435,9 @@ key is a column of the `runs` table, so it can be used for filtering) or loaded 
 `dataset.metadata`.
 
 **Notes.** Before a run: `"notes"` in main.py's `extra_metadata` (saved with every measurement of the queue, as
-`notes`). After a run: `python note.py 12 "gate jumped near point 120"`, or the panel's **Add a note...** (Run tab,
+`notes`). After a run: `python tools/note.py 12 "gate jumped near point 120"`, or the panel's **Add a note...** (Run tab,
 the measurement selected in the queue), adds a line with the time to that run's `notes_after_run`, e.g.
-`2026-12-03 16:52  gate jumped near point 120`; `python note.py 12` shows both. Notes are only ever added, never
+`2026-12-03 16:52  gate jumped near point 120`; `python tools/note.py 12` shows both. Notes are only ever added, never
 changed (a correction is a new note), and they show in plottr-inspectr with the rest of the metadata.
 `--simulated` for the simulated lab's database, `--db PATH` for another one.
 
@@ -474,12 +475,12 @@ a new queue or setting, or to learn the code away from the fridge.
 |---|---|
 | `python main.py --check` | only check the queue, and show what would run (the confirmation screen, with whether the wiring matches the one confirmed on this PC): nothing is connected, no log is written, and it works while another program uses the instruments. Durations assume the gate and field start at 0 |
 | `python main.py --simulate` | the queue on simulated instruments (above) |
-| `python stop_after.py` | from another console: the running queue stops once its running measurement has ended (the rest skipped); `--cancel` to go on after all, `--simulated` for a simulated run. To stop now: Ctrl+C in the run's console. See [safety.md](safety.md) |
-| `python panel.py` | the control panel: a window beside your editor. Its **Plan** tab shows the check of the queue as written (the table of measurements, problems and warnings under hover, the full text below; its columns are the parts of each description: sweeps, holds, acquires, what plays during it (a pulse: hover for all of it), where it ends, points and duration, with each instrument's settings, e.g. the lock-in's, only when the queue uses that instrument), again every time you save main.py, a file in my_setup/, or any other file the check read (e.g. your wiring presets, a file your queue imports, the wiring record); while a run is going, a banner says it is NOT what is running. Its **Run** tab shows what a run is doing (each measurement's status and progress, the values last saved with when, the last message, a question waiting in the console), real or simulated, from the status the run publishes about twice a second; it also says when another program (e.g. make_safe.py) is using the instruments, or when the last run ended without finishing. Its **Log** tab follows that run's log as the console shows it (everything, with "Full detail"). Two buttons on the Run tab: **Stop now** (exactly as Ctrl+C in the run's console: the measurement returns everything to a safe state, then the queue stops; only while a measurement is running and no question waits) and **Stop after this measurement** (the queue stops once the running one has ended; press again to cancel); each is logged by the run, and the panel shows what the run did (or, if it doesn't answer within 3 s, says to press Ctrl+C in its console). A **question** waiting in the run's console can be answered there or in the panel (one button per answer; "are you sure?" for all but the safe one), the confirmation screen included: the Run tab shows it in full, with **Start the queue** and **q: quit** ([safety.md](safety.md)). **Add a note...** (Run tab) saves a note with the time in the selected finished measurement's metadata (`notes_after_run`, as `python note.py` does). A third button, **Make safe...**, opens `python make_safe.py` in a window of its own (only when no program is using the real instruments, e.g. after "the last run ended WITHOUT finishing"): that window shows the outputs and asks before moving anything, then waits for Enter. Two buttons on the Plan tab, **Start the queue (real instruments)...** (asked first) and **Start simulated**, open `python main.py` (or `--simulate`) in a console window of its own, exactly as if typed there: it checks the files again as they are then, connects, asks its start-up questions, and shows its confirmation screen (answer them in the Run tab, or in that window). That window is the run's console (Ctrl+C there stops it; don't close it while the run is going) and stays open afterwards. They can be used only when the last check found no problems and nothing was saved since, and while nothing else uses those instruments. Otherwise the panel changes nothing and connects nothing. (Pulses: to come) |
+| `python tools/stop_after.py` | from another console: the running queue stops once its running measurement has ended (the rest skipped); `--cancel` to go on after all, `--simulated` for a simulated run. To stop now: Ctrl+C in the run's console. See [safety.md](safety.md) |
+| `python panel.py` | the control panel: a window beside your editor. Its **Plan** tab shows the check of the queue as written (the table of measurements, problems and warnings under hover, the full text below; its columns are the parts of each description: sweeps, holds, acquires, what plays during it (a pulse: hover for all of it), where it ends, points and duration, with each instrument's settings, e.g. the lock-in's, only when the queue uses that instrument), again every time you save main.py, a file in my_setup/, or any other file the check read (e.g. your wiring presets, a file your queue imports, the wiring record); while a run is going, a banner says it is NOT what is running. Its **Run** tab shows what a run is doing (each measurement's status and progress, the values last saved with when, the last message, a question waiting in the console), real or simulated, from the status the run publishes about twice a second; it also says when another program (e.g. make_safe.py) is using the instruments, or when the last run ended without finishing. Its **Log** tab follows that run's log as the console shows it (everything, with "Full detail"). Two buttons on the Run tab: **Stop now** (exactly as Ctrl+C in the run's console: the measurement returns everything to a safe state, then the queue stops; only while a measurement is running and no question waits) and **Stop after this measurement** (the queue stops once the running one has ended; press again to cancel); each is logged by the run, and the panel shows what the run did (or, if it doesn't answer within 3 s, says to press Ctrl+C in its console). A **question** waiting in the run's console can be answered there or in the panel (one button per answer; "are you sure?" for all but the safe one), the confirmation screen included: the Run tab shows it in full, with **Start the queue** and **q: quit** ([safety.md](safety.md)). **Add a note...** (Run tab) saves a note with the time in the selected finished measurement's metadata (`notes_after_run`, as `python tools/note.py` does). A third button, **Make safe...**, opens `python make_safe.py` in a window of its own (only when no program is using the real instruments, e.g. after "the last run ended WITHOUT finishing"): that window shows the outputs and asks before moving anything, then waits for Enter. Two buttons on the Plan tab, **Start the queue (real instruments)...** (asked first) and **Start simulated**, open `python main.py` (or `--simulate`) in a console window of its own, exactly as if typed there: it checks the files again as they are then, connects, asks its start-up questions, and shows its confirmation screen (answer them in the Run tab, or in that window). That window is the run's console (Ctrl+C there stops it; don't close it while the run is going) and stays open afterwards. They can be used only when the last check found no problems and nothing was saved since, and while nothing else uses those instruments. Otherwise the panel changes nothing and connects nothing. (Pulses: to come) |
 | `lab_start.bat` | (the lab PC, from a desktop shortcut) opens VS Code, the panel, plottr-inspectr, InSpectra Gadget and the DECS GUI and LabOne in Chrome, then prints the lab's status. See [lab_pc_environment.md](lab_pc_environment.md), "Lab start" |
-| `python lab_status.py` | the lab's status, read only: the environment, uncommitted code, a program using the instruments or the last run ended without finishing, where the data goes, the wiring record, the addresses |
-| `python note.py 12 "text"` | add a note with the time to run 12's `notes_after_run` (in `database_path`), after it was taken; `python note.py 12` shows its notes. See "Viewing the data" above |
+| `python tools/lab_status.py` | the lab's status, read only: the environment, uncommitted code, a program using the instruments or the last run ended without finishing, where the data goes, the wiring record, the addresses |
+| `python tools/note.py 12 "text"` | add a note with the time to run 12's `notes_after_run` (in `database_path`), after it was taken; `python tools/note.py 12` shows its notes. See "Viewing the data" above |
 | `python make_safe.py` | every MFLI output safely to 0 V and the AWG outputs off (bias first, then the AWG, then the gates), e.g. before re-cabling. See [safety.md](safety.md) |
 | `python preview_pulse.py square` | see a pulse from my_setup/pulses.py before using it (offline). See [pulses.md](pulses.md) |
-| `python awg_check.py` | bench check of the AWG with a scope (levels and upload times); **not** on the fridge |
-| `python proteox_check.py` | check the connection to the Proteox (read-only): reads the mixing chamber temperature through decs_visa. Setting it up: [lab_pc_environment.md](lab_pc_environment.md) |
+| `python tools/awg_check.py` | bench check of the AWG with a scope (levels and upload times); **not** on the fridge |
+| `python tools/proteox_check.py` | check the connection to the Proteox (read-only): reads the mixing chamber temperature through decs_visa. Setting it up: [lab_pc_environment.md](lab_pc_environment.md) |

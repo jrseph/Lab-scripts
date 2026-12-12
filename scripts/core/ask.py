@@ -36,8 +36,8 @@ THE QUESTIONS (id: what it asks; options; the SAFE answer, used when nobody is t
     temperature_not_stable   the mixing chamber isn't stable at its setpoint within the timeout:
                              w wait another timeout / g go on anyway / a stop this measurement          safe: a
     make_safe_confirm        make_safe.py: make these outputs safe now? y / n                           safe: n
-    fridge_set_confirm       proteox_set_check.py: send this setting to the fridge? y / n               safe: n
-    fridge_set_leave         proteox_set_check.py, at the end: s setpoint as before / o heater off /
+    fridge_set_confirm       tools/proteox_set_check.py: send this setting to the fridge? y / n               safe: n
+    fridge_set_leave         tools/proteox_set_check.py, at the end: s setpoint as before / o heater off /
                              l leave as it is                                                           safe: l
     start_queue              the confirmation screen: Enter starts the queue / q quits                  safe: q
 """

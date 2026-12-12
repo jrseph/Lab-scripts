@@ -9,7 +9,7 @@ the named outputs in my_setup/device.py's more_outputs too). If the outputs' rol
 on this PC), the AWG goes last, so it is never switched while a bias might still be on.
 
 Step sizes come from the wiring last confirmed on this PC (see config/wiring_state.py); if there is
-no record, small cautious steps are used. The AWG is checked if config/station_config.yaml has one; if it
+no record, small cautious steps are used. The AWG is checked if my_setup/station_config.yaml has one; if it
 doesn't answer, you are told, and its outputs must be checked by hand.
 
 Run from this folder, in the Anaconda Prompt with the measurement environment (qcodes-2026-12) active:

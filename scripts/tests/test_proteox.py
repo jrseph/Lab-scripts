@@ -372,7 +372,7 @@ def test_a_real_decs_visa_that_stops_answering_is_killed_and_restarted():
 
 
 def test_the_station_entry_matches_the_class():
-    """config/station_config.yaml's "proteox" entry: the class, and only settings the class has."""
+    """my_setup/station_config.yaml's "proteox" entry: the class, and only settings the class has."""
     import inspect
     import yaml
     from core.setup_station import STATION_CONFIG_PATH
@@ -403,7 +403,7 @@ def test_a_folder_starting_with_tilde_is_the_users_own():
 def test_proteox_check_runs_and_keep_leaves_decs_visa_for_the_next_run():
     import contextlib
     import io
-    import proteox_check
+    from tools import proteox_check
     port = free_port()
     folder = decs_visa_folder(port)
     station = os.path.join(tempfile.mkdtemp(), "station.yaml")
@@ -413,7 +413,7 @@ def test_proteox_check_runs_and_keep_leaves_decs_visa_for_the_next_run():
     proteox_check.STATION_CONFIG_PATH = station
     shown = io.StringIO()
     for argv in (["--readings", "2", "--background", "1", "--keep"], ["--readings", "1", "--background", "1"]):
-        sys.argv = ["proteox_check.py", *argv]
+        sys.argv = ["tools/proteox_check.py", *argv]
         with contextlib.redirect_stdout(shown):
             assert proteox_check.main() == 0, shown.getvalue()
         if "--keep" in argv:

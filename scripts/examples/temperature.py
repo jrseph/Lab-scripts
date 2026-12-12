@@ -14,7 +14,7 @@ P_mc in W.
     The setpoint (T_mc_setpoint) or power (P_mc) is saved, and the measured T_mc at every point.
 
 Needs the fridge (Proteox) connected, and decs_visa set up for this DECS version: docs/lab_pc_environment.md,
-then `python proteox_check.py`, then (once) `python proteox_set_check.py`.
+then `python tools/proteox_check.py`, then (once) `python tools/proteox_set_check.py`.
 """
 
 from core.utils import lin

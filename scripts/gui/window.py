@@ -12,7 +12,7 @@ instrument (docs/design.md, "How this leads to a GUI").
           which run, and what to say: running, another program using the instruments, ended WITHOUT finishing,
           ended). Real and simulated runs. Its controls send the run commands it acts on (stop now, stop after this
           measurement, an answer to its question); Make safe... opens make_safe.py in a window of its own; Add a
-          note... saves a note with the selected measurement's data (core/notes.py, as python note.py does).
+          note... saves a note with the selected measurement's data (core/notes.py, as python tools/note.py does).
   Log     that run's log file, as the console shows it (or everything in it).
 
 Each check runs in a process of its own (gui/plan_check.py: main.py is only read, never run), so the window never
@@ -56,7 +56,7 @@ START_TIPS = {
 }
 NOTE_TIP = ("Adds a note to run {run_id} (the measurement selected below), saved with its data with the time it is "
             "added: its metadata 'notes_after_run', shown in plottr-inspectr. Notes are only ever added, never changed. "
-            "Any run:  python note.py RUN_ID \"text\".")
+            "Any run:  python tools/note.py RUN_ID \"text\".")
 START_REAL_QUESTION = ("Start the queue on the REAL instruments?\n\npython main.py opens in a window of its own. It "
                        "checks your files again as they are then, connects the instruments and asks its start-up "
                        "questions, then shows its confirmation screen (in the Run tab too): nothing moves before that "

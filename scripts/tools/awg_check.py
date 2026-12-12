@@ -1,7 +1,7 @@
 """
 Bench check of the AWG5204 with a scope: are the volts right, and how long do uploads take?
 
-    python awg_check.py                   (from the scripts folder; options: --channel 2, --big, --address ...)
+    python tools/awg_check.py                   (from the scripts folder; options: --channel 2, --big, --address ...)
 
 CONNECT THE AWG CHANNEL TO A SCOPE, NOT TO THE FRIDGE. Set the scope input to 50 ohm if you can.
 The levels printed are into 50 ohm; a 1 MOhm scope input shows TWICE as much.
@@ -22,6 +22,8 @@ import logging
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder (core, my_setup, ...)
+
 import numpy as np
 import yaml
 
@@ -32,9 +34,9 @@ FREQUENCY = 10e3     # Hz: 250,000 samples at 2.5 GSa/s
 
 
 def station_address():
-    """The AWG's address in config/station_config.yaml (the one main.py uses), or None if it has no "awg" entry."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config", "station_config.yaml")
-    with open(path, encoding="utf-8") as f:
+    """The AWG's address in my_setup/station_config.yaml (the one main.py uses), or None if it has no "awg" entry."""
+    from core.setup_station import STATION_CONFIG_PATH
+    with open(STATION_CONFIG_PATH, encoding="utf-8") as f:
         entry = (yaml.safe_load(f).get("instruments") or {}).get("awg") or {}
     return (entry.get("init") or {}).get("address")
 
@@ -58,17 +60,17 @@ def show(awg, channel, wave, marker, label, expect, amplitude=None):
     return f"{label}: expected {expect}; scope showed {reading or '(nothing typed)'}"
 
 
-@run_lock.exclusive("python awg_check.py")
+@run_lock.exclusive("python tools/awg_check.py")
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--address", default=None, help="default: the awg entry in config/station_config.yaml")
+    parser.add_argument("--address", default=None, help="default: the awg entry in my_setup/station_config.yaml")
     parser.add_argument("--channel", type=int, default=1, choices=[1, 2, 3, 4])
     parser.add_argument("--big", action="store_true", help="also time a 10-million-sample upload")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
     args.address = args.address or station_address()
     if not args.address:
-        print("No AWG address: config/station_config.yaml has no awg entry. Give one with --address.")
+        print("No AWG address: my_setup/station_config.yaml has no awg entry. Give one with --address.")
         return 1
 
     print(f"AWG check, channel {args.channel}. The AWG must be connected to a SCOPE, NOT to the fridge.")

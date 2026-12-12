@@ -19,7 +19,7 @@ own: instruments/proteox.py.)
 
 2. BETWEEN MEASUREMENTS (the queue, engine/queue.py, with a Reconnector):
      - before each measurement, each instrument it uses must answer a quick reading. One that is lost, or doesn't
-       answer, is closed and connected again from config/station_config.yaml, as at the start (the MFLI with a new
+       answer, is closed and connected again from my_setup/station_config.yaml, as at the start (the MFLI with a new
        data-server session: e.g. a LabOne session gone stale). If it still can't be reached, that measurement
        stops before anything moves;
      - after a measurement whose cleanup could NOT be done because an instrument was lost: that instrument is

@@ -1,18 +1,21 @@
 """
-stop_after.py - ask the queue running on this PC to stop once its running measurement has ended (the rest of the
+tools/stop_after.py - ask the queue running on this PC to stop once its running measurement has ended (the rest of the
 queue is skipped), from another console: the same as the panel's "Stop after this measurement" button.
 
-    python stop_after.py               ask
-    python stop_after.py --cancel      go on with the queue after all
-    python stop_after.py --simulated   the simulated run (python main.py --simulate) instead of the real one
+    python tools/stop_after.py               ask
+    python tools/stop_after.py --cancel      go on with the queue after all
+    python tools/stop_after.py --simulated   the simulated run (python main.py --simulate) instead of the real one
 
 To stop NOW (the running measurement returning everything to a safe state): Ctrl+C in the run's own console, or the
 panel's "Stop now". This takes no lock and moves nothing: it leaves a note the run acts on (core/status.py), and
-prints what the run did with it. Run from this folder, in the measurement environment (qcodes-2026-12).
+prints what the run did with it. Run from the scripts folder, in the measurement environment (qcodes-2026-12).
 """
 
 import argparse
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder (core, my_setup, ...)
 import threading
 import time
 
@@ -22,7 +25,7 @@ WAIT_S = 5.0          # how long to wait for the run to say what it did
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python stop_after.py", description=__doc__.split("\n\n")[1])
+    parser = argparse.ArgumentParser(prog="python tools/stop_after.py", description=__doc__.split("\n\n")[1])
     parser.add_argument("--cancel", action="store_true", help="go on with the queue after all")
     parser.add_argument("--simulated", action="store_true", help="the simulated run (python main.py --simulate)")
     args = parser.parse_args(argv)
@@ -45,7 +48,7 @@ def main(argv=None) -> int:
         print(f"The queue hasn't started yet (stage: {data.get('stage')}): to quit, type q in its console.")
         return 1
     command = "cancel_stop_after" if args.cancel else "stop_after"
-    ok, ident = status.send_command(folder, data, command, sender="stop_after.py")
+    ok, ident = status.send_command(folder, data, command, sender="tools/stop_after.py")
     if not ok:
         print(f"Not sent: {ident}. To stop it now: Ctrl+C in its console.")
         return 1

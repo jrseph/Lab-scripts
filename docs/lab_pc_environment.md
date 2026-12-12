@@ -13,7 +13,7 @@ work with every instrument today. (December 2026: the old one is `qcodes-2026`, 
 | Instrument | How the code reaches it | Needs on the PC |
 |---|---|---|
 | MFLI lock-in | Zurich Instruments' own connection (`zhinst`), to the MFLI's data server | `zhinst-core` matching the MFLI's LabOne version (below) |
-| AWG5204, Mercury iPS | VISA (`TCPIP0::...` addresses in `config/station_config.yaml`) | **NI-VISA** installed on the PC (or the `pyvisa-py` package instead) |
+| AWG5204, Mercury iPS | VISA (`TCPIP0::...` addresses in `my_setup/station_config.yaml`) | **NI-VISA** installed on the PC (or the `pyvisa-py` package instead) |
 | Proteox | decs_visa, a small server from Oxford Instruments on this PC, through a local socket | decs_visa's folder, and its two packages in the environment (below) |
 
 ## The packages
@@ -31,7 +31,7 @@ know about them:
 - **`pydantic` version 2** (the settings and descriptions use it; version 1 won't work).
 - **`autobahn` exactly 24.4.2, and `python-dotenv`**: what decs_visa's server needs (its own `requirements.txt`
   also lists `pyvisa` and `pyvisa-py`, but only for its example client). So decs_visa runs in the measurement
-  environment too, and `config/station_config.yaml` needs no `python` setting for it.
+  environment too, and `my_setup/station_config.yaml` needs no `python` setting for it.
 - **`PyVISA` 1.16**: qcodes 0.63 asks for a version below 1.17.
 - `pandas` is needed by the pre-flight check (its filter settling table), not only for analysis.
 - `scipy` and `PyVISA-sim` are only for the tests; `broadbean` only for `Samples.from_broadbean`.
@@ -73,13 +73,14 @@ wanted there. On the lab PC, in an Anaconda Prompt:
 2. `conda activate qcodes-2026-12`, then `conda-unpack`, once: it fixes the paths inside the environment.
    `pip show zhinst-core` should give the same version as in the old environment.
 3. The code into a NEW folder next to the old one (the old one stays as the fallback), and from its `scripts`
-   folder `python tests/run_all.py`, before changing any settings: some tests read `my_setup/`. Then the lab's
-   settings into `my_setup/` and `main.py`, and `config/station_config.yaml` compared with the old folder's
-   (`fc OLD\...\station_config.yaml NEW\...\station_config.yaml`): keep the lab's addresses.
+   folder `python tests/run_all.py`, before changing any settings: some tests read `my_setup/`. Then the old
+   folder's `main.py` and `my_setup/` (the lab's settings, queue and instrument addresses) copied over the new
+   ones. (Once, for code from before 2026-12-12: the addresses were in `config/station_config.yaml`; copy that
+   file into `my_setup/`. Until then a run, and `tools/lab_status.py`, say it is missing.)
 4. A first measurement on the dummy device (the first part of the lab checklist) before anything on a real device.
 5. For `qcodes-2026-12` (new versions of everything except the MFLI's packages and decs_visa's autobahn), also
    check each instrument once: the iPS connects and reads the field (if it doesn't: edit 2, below); the MFLI;
-   the AWG, with a pulsed measurement on the dummy device (PyVISA 1.16); `python proteox_check.py`; and
+   the AWG, with a pulsed measurement on the dummy device (PyVISA 1.16); `python tools/proteox_check.py`; and
    `plottr-inspectr` on the new data (see "plottr on the lab PC" below). Until all of that works, the old
    environment is the one to measure with.
 
@@ -158,10 +159,10 @@ port. `instruments/proteox.py` starts it when needed and stops it at the end. To
    | `WAMP_REALM` | `ucss` |
    | `WAMP_ROUTER_URL` | `ws://192.168.1.254:8080/ws`: the Proteox's address on its own network (its LAN), see "The network" below |
    | `BIND_SERVER_TO_INTERFACE` | `localhost` (only this PC can connect: keep it so) |
-   | `SERVER_PORT` | `33576` (the same as `port` in `config/station_config.yaml`) |
+   | `SERVER_PORT` | `33576` (the same as `port` in `my_setup/station_config.yaml`) |
 
    The file holds a password: keep it out of anything shared (the code's zip, emails).
-3. **`config/station_config.yaml`**: set `decs_visa_folder` in the `proteox` entry to that `src` folder (`~` at
+3. **`my_setup/station_config.yaml`**: set `decs_visa_folder` in the `proteox` entry to that `src` folder (`~` at
    its start stands for the user folder, so `'~\Documents\decs_visa\src'` works on any PC it is copied to).
 4. **DECS**: in **remote** mode, with no other user holding control (the DECS GUI's own controller included).
    Switching from local to remote needs the Admin_Controller login (the QCoDeS driver's notes).
@@ -177,11 +178,11 @@ port. `instruments/proteox.py` starts it when needed and stops it at the end. To
    ```
    Reading works with either; with the wrong one, the code refuses to set anything and says so. (After a DECS
    update to 1.7 or later, change it back.)
-6. **Check it**, from the `scripts` folder: `python proteox_check.py`. It is read-only: it starts decs_visa,
+6. **Check it**, from the `scripts` folder: `python tools/proteox_check.py`. It is read-only: it starts decs_visa,
    reads the mixing chamber temperature a few times (and its setpoint and heater power once) and in the
    background, stops decs_visa, and prints a summary, including whether setting is allowed. If it fails, the
    summary says why, and decs_visa's own log (`decs_visa.log` in its `src` folder) has the details.
-7. **Setting, once by hand**, with the DECS GUI in view: `python proteox_set_check.py --setpoint 0.05`. It shows
+7. **Setting, once by hand**, with the DECS GUI in view: `python tools/proteox_set_check.py --setpoint 0.05`. It shows
    the setpoint and heater as they are, asks before sending, reads back, shows T_mc for 5 minutes, then asks
    what to leave (the setpoint as before, the heater off, or as it is).
 8. **Then, in my_setup/device.py**, `read_fridge = True` puts the mixing chamber temperature in every run's
@@ -227,7 +228,7 @@ entry to that environment's `python.exe`.
 
 ## Static addresses
 
-The instruments' addresses are in `config/station_config.yaml`. The MFLI's changed on its own once (it uses an
+The instruments' addresses are in `my_setup/station_config.yaml`. The MFLI's changed on its own once (it uses an
 automatic 169.254.x.x address); fixed addresses for every instrument, on one private subnet of the lab PC's
 instrument network adapter, avoid that. Update the file when they change.
 
@@ -244,9 +245,9 @@ instrument network adapter, avoid that. Update the file when they change.
   there, and the one line in `Lib\site-packages\qcodespp_checkout.pth` (InSpectra Gadget, above) pointing at it;
   otherwise it says so and opens the rest.
 - **Chrome** with the DECS GUI (`http://192.168.1.254`; or `http://gui.decs.oi/` if the lab PC can look that name
-  up) and LabOne (the MFLI's own address, from `config/station_config.yaml`).
+  up) and LabOne (the MFLI's own address, from `my_setup/station_config.yaml`).
 
-Then it prints the lab's status (`python lab_status.py`, read only): the environment, uncommitted code changes,
+Then it prints the lab's status (`python tools/lab_status.py`, read only): the environment, uncommitted code changes,
 whether a program is using the instruments or **the last run ended without finishing** (check the outputs with
 `python make_safe.py` before touching any cables), whether `database_path` is set, not in a synced folder and has
 free space, the wiring last confirmed on this PC, and the instruments' addresses. Lines starting with `!!` need a

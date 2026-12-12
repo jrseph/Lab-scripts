@@ -23,7 +23,7 @@ instruments:
   # Proteox dilution fridge (oi.DECS): reads the mixing chamber temperature, and sets its setpoint or heater
   # power. Uses the PROJECT class instruments/proteox.py, through decs_visa: a small server from Oxford
   # Instruments that runs on THIS PC, and that this class starts when needed and stops at the end. Setting it
-  # up: docs/lab_pc_environment.md. Try it with:  python proteox_check.py  (read-only)
+  # up: docs/lab_pc_environment.md. Try it with:  python tools/proteox_check.py  (read-only)
   #   decs_visa_folder   the src folder of the decs_visa repository (with decs_visa.py and its .env); ~ is the
   #                      user folder of whoever runs the code (C:\Users\<you>), so the same line works on any PC
   #   port               decs_visa's SERVER_PORT (its .env); 33576 unless changed there

@@ -54,7 +54,7 @@ def status_path(folder: Optional[str] = None) -> str:
     return os.path.join(folder or state_folder(), STATUS_FILE)
 
 
-# ---------------------------------------------------------------- for those looking at a run (the panel, stop_after.py)
+# ---------------------------------------------------------------- for those looking at a run (the panel, tools/stop_after.py)
 
 def read_status(folder: str) -> Optional[dict]:
     """The status file in `folder` (None if there is none, or it can't be read right now: try again later)."""

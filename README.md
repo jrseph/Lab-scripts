@@ -14,8 +14,7 @@ instrument moves and returning the instruments to a safe state however a run end
    and the fridge), `lockin.py` (the lock-in's settings) and `pulses.py` (only if you use the AWG). Then write
    what to measure in the QUEUE in `scripts/main.py`. Everything is set in these files; there are no start-up
    prompts.
-2. In the conda environment (`qcodes-2026-12`; on the lab PC, `qcodes-2026` until the new one has run a real
-   measurement there), from the `scripts` folder:
+2. In the conda environment (`qcodes-2026-12`), from the `scripts` folder:
    `python main.py`
 3. Check the confirmation screen, then press Enter to start (or type `q` to quit).
 
@@ -23,7 +22,7 @@ To try a queue without any instrument: `python main.py --simulate` (simulated in
 own; [docs/running_measurements.md](docs/running_measurements.md)). To only check it: `python main.py --check`,
 or keep `python panel.py` open beside your editor: it checks the queue again every time you save.
 
-`scripts/config/station_config.yaml` holds each instrument's address; it should only need changing rarely.
+`scripts/my_setup/station_config.yaml` holds each instrument's address; it should only need changing rarely.
 Setting up an environment (on a new PC, or a new one on the lab PC): [docs/lab_pc_environment.md](docs/lab_pc_environment.md)
 and `requirements.txt`.
 
@@ -49,20 +48,29 @@ what they found is in [docs/hardware_notes.md](docs/hardware_notes.md), and what
 
 ## Where things are
 
+Run everything from the `scripts` folder. What you use, by how often:
+
 ```
 scripts/
+  --- every day
     main.py               what to measure: the queue (run this file)
-    panel.py              the control panel (a window: the queue checked on every save, what a run is doing, its log)
-    my_setup/             your settings: device.py (data, sample, wiring, limits, magnet, fridge),
-                          lockin.py, pulses.py
-    make_safe.py          every output safely to 0 V / off, e.g. before re-cabling
-    stop_after.py         the running queue stops after its running measurement (from another console)
-    preview_pulse.py      see a pulse before using it
-    awg_check.py          bench check of the AWG with a scope
-    proteox_check.py      check the connection to the Proteox (read-only)
-    proteox_set_check.py  try setting the mixing chamber once, by hand
+    my_setup/             your settings, kept when a new copy of the code arrives:
+                          device.py (data, sample, wiring, limits, magnet, fridge), lockin.py, pulses.py,
+                          station_config.yaml (this PC's instrument addresses: rarely changed)
     examples/             measurements to copy into the queue (all checked by the tests)
-    config/               the wiring model and presets, the settings, instrument addresses
+    panel.py              the control panel (a window: the queue checked on every save, what a run is doing, its log)
+    lab_start.bat         the lab PC's working set with one double-click (VS Code, the panel, the viewers, DECS, LabOne)
+    make_safe.py          every output safely to 0 V / off, e.g. before re-cabling
+    preview_pulse.py      see a pulse before using it
+  --- now and then:  python tools/<name>.py
+    tools/note.py              add a note to a run after it was taken (also in the panel)
+    tools/stop_after.py        stop the queue once its running measurement has ended, from another console (also in the panel)
+    tools/lab_status.py        what to know before starting work (lab_start.bat prints it)
+    tools/proteox_check.py     check the connection to the Proteox (read-only)
+    tools/proteox_set_check.py try setting the mixing chamber once, by hand
+    tools/awg_check.py         bench check of the AWG with a scope
+  --- the code itself (no need to open these to measure)
+    config/               the wiring model and presets, the settings
     core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up, the fridge
     engine/               the sweep engine, the controls and their safe order, what is acquired, the pre-flight
                           check, the confirmation screen, the queue

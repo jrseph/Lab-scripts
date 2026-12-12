@@ -109,10 +109,10 @@ def test_the_run_acts_on_a_command_once_only_if_it_is_for_it_and_says_what_it_di
 
 
 def test_stop_after_from_the_console():
-    """python stop_after.py: the same as the panel's button, from another console (nothing only in the panel)."""
+    """python tools/stop_after.py: the same as the panel's button, from another console (nothing only in the panel)."""
     import contextlib
     import io
-    import stop_after
+    from tools import stop_after
     folder = tempfile.mkdtemp()
     original = os.environ.get("LAB_SCRIPTS_STATE_DIR")
     os.environ["LAB_SCRIPTS_STATE_DIR"] = folder

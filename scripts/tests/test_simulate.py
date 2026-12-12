@@ -106,8 +106,8 @@ def test_every_module_that_waits_is_made_fast():
     waiting = set()
     for path in glob.glob(os.path.join(SCRIPTS, "**", "*.py"), recursive=True):
         relative = os.path.relpath(path, SCRIPTS)
-        if os.sep not in relative or relative.split(os.sep)[0] in ("tests", "simulated", "reference"):
-            continue                                       # the tools at the top, the tests, the simulation itself
+        if os.sep not in relative or relative.split(os.sep)[0] in ("tests", "simulated", "reference", "tools"):
+            continue                       # the scripts at the top and in tools/, the tests, the simulation itself
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
         if any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "sleep"

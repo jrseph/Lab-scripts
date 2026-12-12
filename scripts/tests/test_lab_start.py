@@ -1,10 +1,10 @@
 """
-The lab PC's start-up: lab_status.py (read only) and lab_start.bat (checked with --dry-run: it opens nothing).
+The lab PC's start-up: tools/lab_status.py (read only) and lab_start.bat (checked with --dry-run: it opens nothing).
 
 Run from the scripts folder:      python tests/test_lab_start.py
 
 Checked:
-  - lab_status.py says what needs a look (!!): database_path not set, its folder missing, in a synced folder; a program
+  - tools/lab_status.py says what needs a look (!!): database_path not set, its folder missing, in a synced folder; a program
     using the instruments; the last run ended without finishing (check the outputs with make_safe.py); and what is
     fine; LabOne's address from station_config.yaml; it connects nothing (the lock is only looked at);
   - lab_start.bat --dry-run: finds the environment, would open the panel, plottr-inspectr with no database, the
@@ -20,7 +20,7 @@ import tempfile
 import helpers  # noqa: F401  (sets up the import path, and a state folder of the tests' own)
 from helpers import SCRIPTS, run_tests
 
-import lab_status  # noqa: E402
+from tools import lab_status  # noqa: E402
 from core import run_lock  # noqa: E402
 from core.setup_station import address_in  # noqa: E402
 from core.status import STATUS_FILE, STATUS_VERSION  # noqa: E402
@@ -70,7 +70,7 @@ def test_labone_the_addresses_and_the_whole_status():
     assert address_in({"instruments": {}}, "x") == ""
     text = lab_status.status_text(os.path.join(tempfile.mkdtemp(), "data.db"), datetime.datetime(2026, 12, 4, 9, 0))
     assert text.startswith("LAB STATUS (2026-12-04 09:00), read only: nothing is connected"), text
-    for part in ("Environment: ", "Code: ", "Instruments: ", "Data: ", "Wiring", "Addresses (config/station_config"):
+    for part in ("Environment: ", "Code: ", "Instruments: ", "Data: ", "Wiring", "Addresses (my_setup/station_config"):
         assert part in text, (part, text)
 
 

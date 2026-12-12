@@ -1,20 +1,22 @@
 """
-note.py - add a note to a run after it was taken (or while it runs), saved with its data: the run's metadata
+tools/note.py - add a note to a run after it was taken (or while it runs), saved with its data: the run's metadata
 "notes_after_run", one line per note with the time it was added (core/notes.py). The same as the panel's
 "Add a note..." (Run tab). The notes written BEFORE a run stay in "notes" (main.py's extra_metadata).
 
-    python note.py 12 "gate jumped near point 120"      add a note to run 12 in database_path (my_setup/device.py)
-    python note.py 12                                   show run 12's notes (before and after the run)
-    python note.py 12 "..." --simulated                 a run in the simulated lab's database (python main.py --simulate)
-    python note.py 12 "..." --db D:\\data\\other.db       a run in another database
+    python tools/note.py 12 "gate jumped near point 120"      add a note to run 12 in database_path (my_setup/device.py)
+    python tools/note.py 12                                   show run 12's notes (before and after the run)
+    python tools/note.py 12 "..." --simulated                 a run in the simulated lab's database (python main.py --simulate)
+    python tools/note.py 12 "..." --db D:\\data\\other.db       a run in another database
 
 Notes are only ever added, never changed: a correction is a new note. This takes no lock and moves nothing. Run
-from this folder, in the measurement environment (qcodes-2026-12).
+from the scripts folder, in the measurement environment (qcodes-2026-12).
 """
 
 import argparse
 import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # the scripts folder (core, my_setup, ...)
 
 
 def database(args) -> str:
@@ -28,7 +30,7 @@ def database(args) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="python note.py", description=__doc__.split("\n\n")[1])
+    parser = argparse.ArgumentParser(prog="python tools/note.py", description=__doc__.split("\n\n")[1])
     parser.add_argument("run_id", type=int, help="the run's id (as in plottr-inspectr, or the panel's Run tab)")
     parser.add_argument("text", nargs="?", help="the note (in quotes); left out: show the run's notes")
     where = parser.add_mutually_exclusive_group()

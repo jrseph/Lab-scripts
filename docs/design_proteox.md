@@ -4,7 +4,7 @@ Status (2026-11-26): **the connection is built and tested** (`scripts/instrument
 simulated decs_visa: `tests/test_proteox.py`), and so are **the fridge in every run's metadata, the temperature
 as an acquisition** (sections 1 and 2 below; `scripts/core/fridge.py`, `scripts/engine/acquire.py`) and **the
 temperature as a control** (section 4; `scripts/measurements/instrument_helpers/temperature.py`,
-`tests/test_temperature_control.py`). Reading works on the fridge (`proteox_check.py`, 2026-11-26: DECS
+`tests/test_temperature_control.py`). Reading works on the fridge (`tools/proteox_check.py`, 2026-11-26: DECS
 0.5.1.1312, through the Proteox's LAN), and so does setting (round 3, 2026-11-30: part T of
 lab_test_plan_round3.md, kept locally; the read-back was made patient after it). Section 3 is still
 a plan.
@@ -84,7 +84,7 @@ At the start of each run, if the Proteox is connected, its latest mixing chamber
 entry in `station_config.yaml` is set), and goes on without it if not.
 
 Built: main.py connects it when `read_fridge = True` (or when a measurement acquires the temperature), once for
-the whole queue, with one background reader. `read_fridge` is off by default until `proteox_check.py` has worked
+the whole queue, with one background reader. `read_fridge` is off by default until `tools/proteox_check.py` has worked
 on the fridge: while connected, decs_visa holds control of DECS, so the GUI can't take it.
 
 ### 2. The temperature as an acquisition (built)
@@ -169,12 +169,12 @@ Sweep(name="gate_trace_vs_T",
 
 | Step | What | Status |
 |---|---|---|
-| 1 | The instrument class, read-only: connecting, supervising decs_visa, retries and reconnects, the background reader; `proteox_check.py`; tests against a simulated decs_visa | **done**, offline |
-| 2 | Set-up on the lab PC: decs_visa's folder and `.env`, DECS in remote mode; `python proteox_check.py` | **done** (2026-11-26) |
+| 1 | The instrument class, read-only: connecting, supervising decs_visa, retries and reconnects, the background reader; `tools/proteox_check.py`; tests against a simulated decs_visa | **done**, offline |
+| 2 | Set-up on the lab PC: decs_visa's folder and `.env`, DECS in remote mode; `python tools/proteox_check.py` | **done** (2026-11-26) |
 | 3 | The fridge in every run's metadata | **built**, offline; to try in the lab (round 3) |
 | 4 | The acquisition interface (design_acquisitions.md), then `Temperature` and the time axis | **built**, offline; to try in the lab (round 3) |
 | 5 | The temperature condition | after 4 |
-| 6 | `T_mc` and `P_mc` as controls, with decs_visa's command list for DECS 1.4 and below | **built**, offline; `proteox_set_check.py`, then round 3 part T |
+| 6 | `T_mc` and `P_mc` as controls, with decs_visa's command list for DECS 1.4 and below | **built**, offline; `tools/proteox_set_check.py`, then round 3 part T |
 | 7 | Docs, and a lab test plan for all of it | with each step |
 
 Steps 1 to 5 only read: nothing they do can change the fridge.
@@ -183,7 +183,7 @@ Steps 1 to 5 only read: nothing they do can change the fridge.
 
 1. ~~The DECS update comes before any control.~~ Setting is needed now, so it is built for DECS 0.5.1, with
    decs_visa's command list for 1.4 and below (DECS's diagnostics show those names on this fridge). Checked by
-   hand first (`proteox_set_check.py`).
+   hand first (`tools/proteox_set_check.py`).
 2. decs_visa runs on the lab PC, reaching DECS over the local Ethernet.
 3. The mixing chamber only, for now.
 4. Control from base to 1.5 K; the change of state for 1.5 to 30 K stays a manual step in the lab.

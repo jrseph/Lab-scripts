@@ -9,8 +9,8 @@ Checked:
   - across processes: while another process holds it, python main.py and make_safe.py refuse before connecting
     anything; when that process is killed (as when its window is closed), the lock is free again at once, and the
     next program is told the last one didn't end normally;
-  - every tool that uses the instruments holds it (make_safe.py, awg_check.py, proteox_check.py,
-    proteox_set_check.py), and main.py's operator is shown;
+  - every tool that uses the instruments holds it (make_safe.py, tools/awg_check.py, tools/proteox_check.py,
+    tools/proteox_set_check.py), and main.py's operator is shown;
   - a simulated run has a lock of its own: a real run doesn't block it.
 """
 
@@ -33,7 +33,7 @@ from core.run_lock import RunInProgress, held, holder  # noqa: E402
 from engine.run import run_main  # noqa: E402
 
 SETTINGS = {name: getattr(main, name) for name in inspect.signature(run_main).parameters if name != "command_line"}
-TOOLS = ("make_safe", "awg_check", "proteox_check", "proteox_set_check")
+TOOLS = ("make_safe", "tools.awg_check", "tools.proteox_check", "tools.proteox_set_check")
 
 
 def read_file() -> str:
