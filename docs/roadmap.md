@@ -1,32 +1,19 @@
 # Roadmap
 
-What is still to do, in one place (checked against the code on 2026-12-02). Tick or delete items as they are
+What is still to do, in one place (checked against the code on 2026-12-12). Tick or delete items as they are
 done; anything not on this page is either built or was dropped. The design documents explain the planned
 features in more detail; this page only lists them.
 
 ## Lab checks still to do
 
-- **The lab PC's settings into `my_setup/`** (once, not mid-run): copy the new code, move the lab PC's DATA,
-  WIRING and SETUP values into `my_setup/device.py`, its `lockin` and `lockin_presets` into `my_setup/lockin.py`,
-  its `pulses` into `my_setup/pulses.py`, then take the new `main.py` and paste its queue and `extra_metadata`
-  back in. A section left in the old `main.py` would silently override the one in `my_setup/`.
-  **Until then, on the lab PC, `python main.py --check` and `--simulate` are IGNORED by its old main.py: it starts
-  a REAL run** (you'd see READY TO START: type q). (A main.py copied between 2026-12-02's commits refuses instead.)
-  The panel's check is safe either way: it only reads main.py's settings (`gui/plan_check.py`).
-  **Also until then, the run lock doesn't protect anything on the lab PC:** its old main.py doesn't take the lock,
-  so make_safe.py is NOT refused during a queue started there, and the panel's banner doesn't show that run. Nor
-  does it publish its status, so the panel's Run and Log tabs stay empty for it. The panel's Start buttons refuse
-  it (it doesn't pass on what is typed after python main.py, so it would ignore --simulate).
-
-- **The new environment, `qcodes-2026-12`** (qcodes 0.63, plottr 0.18, matplotlib 3.11, pandas 3, numpy 2.5;
-  built and tested on the laptop 2026-12-03): pack it and take it with the code once the panel has been tried in
-  simulated measurements. On the lab PC, the checks in [lab_pc_environment.md](lab_pc_environment.md) ("Copying
-  it to the lab PC", step 5: each instrument once, the iPS above all); `qcodes-2026` stays until it has run a
-  real measurement.
-- **Lab start on the lab PC** (built 2026-12-04, [lab_pc_environment.md](lab_pc_environment.md)): a desktop shortcut
-  to `scripts/lab_start.bat` (once), VS Code's interpreter set to `qcodes-2026-12` (once); check it opens everything
-  (the DECS GUI at `http://192.168.1.254`, LabOne at the MFLI's address). InSpectra Gadget there needs a copy of
-  qcodes++ and its `.pth` line.
+- ~~**The lab PC's settings into `my_setup/`**~~ and ~~**the new environment, `qcodes-2026-12`**~~: done
+  2026-12-11 (the code and the environment copied as in [lab_pc_environment.md](lab_pc_environment.md), "Copying
+  it to the lab PC"; a long measurement running with the MFLI, the AWG and the Proteox). Still to see once:
+  the iPS connecting in the new environment (if it doesn't: edit 2 in lab_pc_environment.md). `qcodes-2026` stays
+  until that long run has finished well.
+- **Lab start on the lab PC** (built 2026-12-04, [lab_pc_environment.md](lab_pc_environment.md)): check it opens
+  everything (VS Code, the panel, plottr-inspectr, InSpectra Gadget, the DECS GUI at `http://192.168.1.254`, LabOne
+  at the MFLI's address).
 - **The safe order by kind** (stage 2 of [design_controls.md](design_controls.md), 2026-12-04): with the new code,
   a gate trace, an IV, a map, a field sweep and a temperature step (each short, on the dummy device), one of them
   stopped with Ctrl+C; compare each log's start and cleanup lines, and the data, with the same measurement on the
@@ -128,7 +115,9 @@ features in more detail; this page only lists them.
     on the Current Input by a second demodulator at the same time, so each point has both, and R = dV/dI;
   - the check, the Setup box and the metadata saying which it is (the preamp's gain, as for the current today).
 - **Time-resolved acquisition** (single-shot readout; covers MFLI DAQ streaming):
-  [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first.
+  [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first. Separately, and
+  simpler: **continuous streaming** of the demodulators (and aux inputs) with subscribe and `poll()`, for slow
+  drift and noise (same document, last section; a bench script first).
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md). First, **controls declared in one place**
   (agreed 2026-12-04: [design_controls.md](design_controls.md)): one declaration per control (its unit, limits, how
   it moves, where it is left, its safety class), read by the engine, the checks and make_safe.py. Stages 1 and 2

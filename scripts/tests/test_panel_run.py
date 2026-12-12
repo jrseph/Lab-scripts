@@ -68,6 +68,10 @@ def test_which_run_and_what_is_said():
     assert s.kind == "ended abnormally" and "WITHOUT finishing" in s.title and "make_safe.py" in s.detail
     s = run_view.judge(None, a_status(stage="ended", ended="2026-12-02 15:00:00", ended_how="Ctrl+C"), NOW)
     assert s.kind == "ended" and s.title.endswith("ended 2026-12-02 15:00:00 (Ctrl+C).")
+    finished = a_status(stage="ended", ended="2026-12-02 15:00:00", ended_how="Ctrl+C")
+    s = run_view.judge(RUNNING_LOCK, finished, NOW)      # its last status written, the lock not freed yet
+    assert s.kind == "ended" and s.status is finished, \
+        "the run's own lock, a moment before it is freed: ended (with its status, so a command's answer isn't lost)"
     assert run_view.judge(None, None, NOW).kind == "none"
     assert run_view.judge(None, a_status(version=STATUS_VERSION + 1), NOW).kind == "version"
     # a real run before a simulated one; otherwise the more recent

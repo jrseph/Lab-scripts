@@ -131,3 +131,28 @@ the pre-flight check would warn when the requested rate is far above what the pr
    The bench script would report it anyway.
 6. **Anything beyond Elzerman** you'd want the first version to handle (e.g. a continuous time trace with no
    trigger, for telegraph noise)? That is a small addition if planned now.
+   **Answered 2026-12-12: yes, continuous streaming**, for slow drift and noise: planned separately, below.
+
+## Continuous streaming (untriggered): a separate, simpler plan
+
+Added 2026-12-12; nothing built. For slow drift and noise: every demodulator sample, gap-free, for minutes to
+hours, with no trigger. Simpler than the triggered traces above, so it can come first.
+
+- **Today**, a time axis (`Axis(control="time", every=...)`) takes ONE sample per point (`demods[n].sample()`,
+  zhinst's getSample: the latest sample), timed by the PC: the samples in between are lost.
+- **Streaming:** subscribe to `/devN/demods/n/sample`; each `session.poll()` then returns every sample that has
+  arrived since the last call, at the demodulator's `rate` (2000 Sa/s in my_setup/lockin.py), each with the
+  MFLI's own timestamp. The aux inputs come in the same samples (`auxin0`, `auxin1`), so streaming them is the
+  same thing. Several demodulators at once (e.g. the harmonics) are subscribed together.
+- **Not the DAQ module:** it is for triggered, gridded records (the plan above); a continuous record needs
+  neither.
+- **How it might look:** a time axis that streams instead of sampling, e.g.
+  `Axis(control="time", duration=3600, stream=True)` (the rate from the lock-in's `rate`), with the usual
+  held controls, events (`At`) and acquisitions; one row per sample: time (from the timestamps), X, Y (and
+  the aux inputs, the harmonics). To decide: whether to save every sample or block averages at a chosen rate.
+- **Data volume:** at 2000 Sa/s, 7.2 million rows an hour, roughly 0.5-1 GB an hour in SQLite: the pre-flight
+  check gives the size (as planned for traces), and a lower `rate` or block averages keep it small.
+- **To find out first (a bench script, like awg_check.py):** the highest rate kept up with over Ethernet
+  without losing samples (gaps in the timestamps show a loss), how often poll() must be called, and the
+  effect of the filter (the time constant should suit the rate).
+- VNA traces (2027) are a different thing again: one trace per point, the array acquisitions in roadmap.md.

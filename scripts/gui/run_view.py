@@ -11,6 +11,9 @@ Which run: a status belongs to the program holding the lock only if its process 
   - the lock held by the run that wrote the status: it is running;
   - the lock held by another program (e.g. make_safe.py, which writes no status): that program is using the
     instruments, and no queue is shown as running;
+  - the lock still held by the run that wrote the status, but the status "ended": the run has just finished and is
+    freeing the lock: it is shown as ended (not as "another program", which lost the answer to a command sent just
+    before the end);
   - the lock free, and the status not "ended": that run ended WITHOUT finishing (a crash, its window closed): its
     last known state is shown, with a warning;
   - the lock free, the status "ended": the last run, as it ended.
@@ -60,14 +63,16 @@ def judge(holder: Optional[dict], status: Optional[dict], now_unix: float) -> Si
     if status is not None and status.get("version") != STATUS_VERSION:
         return Situation("version", "The run's status is from a different version of the code: restart the panel.")
     simulated = bool(status and status.get("simulated"))
+    ours = holder is not None and status is not None and str(status.get("process")) == str(holder.get("process"))
     if holder is not None and holder.get("state") == "running":
-        if status is not None and str(status.get("process")) == str(holder.get("process")) \
-                and status.get("stage") != "ended":
+        if ours and status.get("stage") != "ended":
             quiet = now_unix - status.get("updated_unix", now_unix)
             detail = f"Its status hasn't changed for {duration_text(quiet)} (busy? stopped?)." if quiet > STALE_S else ""
             return Situation("running", f"RUNNING: {_who(status)}", detail, status, simulated)
-        return Situation("other program", f"{_who(holder)} is using the instruments.",
-                         "It shows no status here (only python main.py does).", None, simulated)
+        if not ours:
+            return Situation("other program", f"{_who(holder)} is using the instruments.",
+                             "It shows no status here (only python main.py does).", None, simulated)
+        # (ours, and "ended": the run has finished and is about to free the lock: shown as ended, below)
     if status is None:
         return Situation("none", "No run on this PC yet.")
     if status.get("stage") != "ended":

@@ -5,8 +5,8 @@ measurements). The lab PC is offline, so the environment is built on a PC with i
 checked there, and copied.
 
 **Keep the lab PC's current environment** until the new one has run a real measurement: it is the one known to
-work with every instrument today. (December 2026: the current one is `qcodes-2026`, qcodes 0.52; the new one is
-`qcodes-2026-12`, qcodes 0.63, built on the laptop and not yet tried with the instruments.)
+work with every instrument today. (December 2026: the old one is `qcodes-2026`, qcodes 0.52; the new one,
+`qcodes-2026-12`, qcodes 0.63, was built on the laptop and has been in use on the lab PC since 2026-12-11.)
 
 ## What runs where
 
@@ -56,16 +56,26 @@ With `conda-pack`, which copies a whole environment as one file:
 
 ```
 conda install -n base -c conda-forge conda-pack           (once, on the PC with internet)
-conda pack -n qcodes-2026-12 -o qcodes-2026-12.zip --format zip
+conda pack -n qcodes-2026-12 -o E:\qcodes-2026-12.zip --format zip
 ```
 
-(About 15 minutes on the laptop, and a 1 GB zip.) On the lab PC:
+(About 15 minutes on the laptop, and under 1 GB.) Write the zip straight to the USB stick (`E:` here), or anywhere
+outside a synced folder such as OneDrive. Take the code folder too, and the qcodes++ folder if InSpectra Gadget is
+wanted there. On the lab PC, in an Anaconda Prompt:
 
-1. Unzip it into a new folder in Anaconda's `envs` folder, e.g.
-   `C:\Users\<lab user>\anaconda3\envs\qcodes-2026-12` (the folder name is the environment's name). Leave the
-   old environment's folder as it is.
-2. Run `Scripts\conda-unpack.exe` in that folder, once: it fixes the paths inside the environment.
-3. `conda activate qcodes-2026-12`, then from the `scripts` folder `python tests/run_all.py` again.
+1. `conda info --envs` shows where the environments are (the `envs` folder). Unzip into a new folder there,
+   named after the environment, and leave the old environment's folder as it is:
+   ```
+   mkdir <envs folder>\qcodes-2026-12
+   tar -xf E:\qcodes-2026-12.zip -C <envs folder>\qcodes-2026-12
+   ```
+   (`tar` comes with Windows; Explorer's Extract All works too, more slowly.)
+2. `conda activate qcodes-2026-12`, then `conda-unpack`, once: it fixes the paths inside the environment.
+   `pip show zhinst-core` should give the same version as in the old environment.
+3. The code into a NEW folder next to the old one (the old one stays as the fallback), and from its `scripts`
+   folder `python tests/run_all.py`, before changing any settings: some tests read `my_setup/`. Then the lab's
+   settings into `my_setup/` and `main.py`, and `config/station_config.yaml` compared with the old folder's
+   (`fc OLD\...\station_config.yaml NEW\...\station_config.yaml`): keep the lab's addresses.
 4. A first measurement on the dummy device (the first part of the lab checklist) before anything on a real device.
 5. For `qcodes-2026-12` (new versions of everything except the MFLI's packages and decs_visa's autobahn), also
    check each instrument once: the iPS connects and reads the field (if it doesn't: edit 2, below); the MFLI;
@@ -74,7 +84,11 @@ conda pack -n qcodes-2026-12 -o qcodes-2026-12.zip --format zip
    environment is the one to measure with.
 
 The edits to the iPS driver travel with the packed environment, since they are files inside it. So do
-`gadget.bat` and its `.pth` file (InSpectra Gadget, below): on the lab PC they do nothing.
+`gadget.bat` and its `.pth` file (InSpectra Gadget, below). On the lab PC the `.pth` file's one line still names
+the laptop's qcodes++ folder, so Gadget isn't found until it is changed: copy the qcodes++ folder there (e.g.
+`C:\Users\<lab user>\dev\qcodespp`), then, with the environment active,
+`notepad %CONDA_PREFIX%\Lib\site-packages\qcodespp_checkout.pth`, and put that folder's path as its line.
+`python -c "import qcodespp; print(qcodespp.__file__)"` checks it.
 
 ## The Mercury iPS driver: local edits
 
