@@ -93,7 +93,7 @@ details and the circuit: [pulses.md](pulses.md), "Which pad to bond a pulsed gat
   settings, Ctrl+C and the safety rules.
 - `aux_dc_add`: the DC added from Aux In 1 **is** cut when the sigout is switched off. With add, the sigout BNC
   reached about 12 V on a multimeter; the code keeps a conservative 10 V limit on DC + AC (`SIGOUT_ADD_LIMIT`
-  in `scripts/measurements/instrument_helpers/mfli.py`).
+  in `scripts/instruments/mfli.py`).
 - The AWG: levels right (peak-to-peak within 1 %; offsets of a few mV), output path DCHB, uploads well under
   1 s for up to a million samples over Ethernet.
 - Round 2 (lab_test_plan_round2.md, kept locally, not in the repository):

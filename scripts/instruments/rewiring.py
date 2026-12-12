@@ -27,7 +27,7 @@ from config.wiring import Wiring, connector, step_settings
 from config.wiring_state import load_record, output_kinds, output_roles, same_cabling, save_record
 from core import ask
 from core.safety import UserAbort, ctrl_c_guard
-from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, _aux_is_manual, ramp_DC_offset_mfli,
+from instruments.mfli import (BIAS_ZERO_TOL, _aux_is_manual, ramp_DC_offset_mfli,
                                                   take_manual_control)
 
 OUTPUTS = ("sigout", "aux0", "aux1", "aux2", "aux3")

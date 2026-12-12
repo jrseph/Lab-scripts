@@ -79,7 +79,7 @@ park, then back up to its end value (decision 13).)
   `end_steps()`. Each user of the order (`run_sweep`, the queue's cleanup after a lost connection, the pre-flight's
   estimate) says how each of ITS controls gets to its first value and is left; the module puts them in order. How
   an instrument actually moves (a ramp in steps, the magnet's ramp and HOLD) stays in its own code
-  (`measurements/instrument_helpers/`).
+  (`instruments/`).
 - **Which outputs exist comes from the setup, as now:** the wiring in `my_setup/device.py` (each role to an MFLI
   output, with its divider), the magnet, the fridge, the AWG's lines. A new output (a second bias, a side gate, a
   Keithley channel) is declared there too, under a name you choose, so the queue's names stay yours.

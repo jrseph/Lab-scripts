@@ -8,7 +8,7 @@ whole queue (asked again as soon as each reading comes: DECS gives a new one abo
     fridge.status()                      # one line for the confirmation screen
     fridge.set_problem()                 # why setting would be refused (None: it can be set)
     fridge.set("T_mc", 0.1)              # the setpoint (or "P_mc", W); read back. Only the temperature control
-    fridge.heater_off()                  #   (measurements/instrument_helpers/temperature.py) calls these
+    fridge.heater_off()                  #   (instruments/temperature.py) calls these
     fridge.close()                       # at the end (stops decs_visa if this code started it)
 
 The connection is the "proteox" entry of my_setup/station_config.yaml (instruments/proteox.py). While it is

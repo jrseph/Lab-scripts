@@ -65,8 +65,6 @@ features in more detail; this page only lists them.
   in AWG mode, the code sends `OUTPut<n>:PATH DCHB` (from the AWG5200 manual; reading the path is checked,
   setting it hasn't been seen yet). Optional check: set a channel to AC Direct on the front panel, run a
   pulsed measurement, and see "output path set to DC High BW" in the log.
-- **The magnet's Z rating:** `RATED_FIELD_Z = 8 T` in `config/mips_config.py` is from memory; confirm it against
-  the datasheet.
 
 ## Code
 
@@ -116,8 +114,11 @@ features in more detail; this page only lists them.
   - the check, the Setup box and the metadata saying which it is (the preamp's gain, as for the current today).
 - **Time-resolved acquisition** (single-shot readout; covers MFLI DAQ streaming):
   [design_time_resolved.md](design_time_resolved.md). Its open questions need answering first. Separately, and
-  simpler: **continuous streaming** of the demodulators (and aux inputs) with subscribe and `poll()`, for slow
-  drift and noise (same document, last section; a bench script first).
+  simpler, and first: **continuous streaming** with subscribe and `poll()` (same document, last section), from two
+  sources: the demodulators (`demods/n/sample`, at their `rate`) and the aux inputs directly
+  (`auxins/0/sample`, both inputs, 15 MSa/s / 2^averaging), for drift, noise, telegraph noise, a charge sensor;
+  as one long stream or a short stream at every point. Step 1: the bench script `tools/stream_check.py`
+  (losses, the highest rate kept up with, the real format of a sample).
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md). First, **controls declared in one place**
   (agreed 2026-12-04: [design_controls.md](design_controls.md)): one declaration per control (its unit, limits, how
   it moves, where it is left, its safety class), read by the engine, the checks and make_safe.py. Stages 1 and 2
@@ -210,11 +211,8 @@ features in more detail; this page only lists them.
   replace them with a project class in `instruments/`, as was done for the AWG, so a new environment works as
   installed. Not a priority: the edits are small, and easily made by hand.
 - **decs_visa's command list edit** (lab_pc_environment.md, step 5): undo it if DECS is updated to 1.7 or later.
-- **Move `measurements/instrument_helpers/`** to a clearer place (it holds the MFLI outputs and readout, the
-  magnet and the fridge control, used by the engine).
+- ~~**`measurements/instrument_helpers/` moved**~~ into `instruments/` (done 2026-12-12).
 - **Optional:** make the code an installable package (`pip install -e .`).
 - **Undecided:**
-  - the step size `make_safe.py` uses for an output whose role it doesn't know (1 mV today: slow);
   - whether `field_at_start` should be recorded when a run doesn't use the magnet (today only when the iPS is
     connected);
-  - whether to warn when `database_path` is in a synced folder such as OneDrive (SQLite and syncing don't mix).

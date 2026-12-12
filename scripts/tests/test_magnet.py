@@ -1,5 +1,5 @@
 """
-The magnet helpers (instrument_helpers/mips.py): ramping the field, its limits, and the switch-heater
+The magnet helpers (instruments/mips.py): ramping the field, its limits, and the switch-heater
 check, against a simulated iPS on a simulated clock (ramps take no real time). No instruments needed.
 
 Run from the scripts folder:      python tests/test_magnet.py
@@ -18,8 +18,8 @@ import helpers  # noqa: F401  (sets up the import path)
 from helpers import keyboard, refused, run_tests
 
 from config.mips_config import MiPSConfig  # noqa: E402
-import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
-from measurements.instrument_helpers.mips import check_switch_heater, make_field_parameter, ramp_field_z  # noqa: E402
+import instruments.mips as mips_mod  # noqa: E402
+from instruments.mips import check_switch_heater, make_field_parameter, ramp_field_z  # noqa: E402
 
 
 class Clock:

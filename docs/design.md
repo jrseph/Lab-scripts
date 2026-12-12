@@ -233,14 +233,12 @@ The overnight **queue** comes from the same choices: it is a list of description
 scripts/main.py        the queue; scripts/my_setup/: the settings (device.py, lockin.py, pulses.py)
 scripts/engine/        controls, acquisitions, descriptions, the engine, the user interface layer, run.py
                        (what python main.py does: no values)
-scripts/instruments/   project drivers: the AWG5204, the Proteox
+scripts/instruments/   each instrument: project drivers (the AWG5204, the Proteox), and how the engine uses
+                       them: the MFLI outputs and readout, the re-cabling check, the magnet, the fridge's
+                       temperature control (in measurements/instrument_helpers/ until 2026-12-12)
 scripts/pulses/        pulse shapes, the line and its compensation, what the AWG plays, playing it, the preview
 scripts/simulated/     simulated instruments, for the tests and python main.py --simulate (simulated/lab.py)
 scripts/tests/         tests that need no instruments (run with plain Python)
-scripts/measurements/  instrument_helpers/: the MFLI outputs and readout, the magnet, the fridge's temperature
-                       control, the re-cabling check (the
-                       original scripts that were here were removed on 2026-11-23, once the engine had been
-                       checked on hardware; tests/recordings/ keeps what they did, for the comparison test)
 ```
 
 ## Build order

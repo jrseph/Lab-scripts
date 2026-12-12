@@ -28,7 +28,7 @@ from core import ask, run_lock
 from core.safety import ctrl_c_guard
 from core.setup_station import initialise_station
 from instruments.awg5204 import outputs_on, switch_outputs_off
-from measurements.instrument_helpers.rewiring import (OUTPUTS, describe_output, is_safe, make_outputs_safe,
+from instruments.rewiring import (OUTPUTS, describe_output, is_safe, make_outputs_safe,
                                                       order_outputs, ramp_plan, read_outputs)
 
 # Used only if there is no wiring record on this PC: steps in V AT THE OUTPUT

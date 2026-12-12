@@ -37,8 +37,8 @@ import engine.sweep as eng  # noqa: E402
 from engine.preflight import format_preflight, preflight, preflight_queue  # noqa: E402
 from engine.queue import run_queue  # noqa: E402
 from engine.sweep import Axis, Sweep  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
-import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
+import instruments.mips as mips_mod  # noqa: E402
 from simulated.mfli import FakeMFLI  # noqa: E402
 from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
 

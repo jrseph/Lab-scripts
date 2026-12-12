@@ -36,7 +36,7 @@ from engine.check import check_data, check_queue  # noqa: E402
 from engine.preflight import preflight  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
 from simulated.mfli import R_DEVICE, FakeMFLI, check_rules  # noqa: E402
 from test_estimates import SETTINGS  # noqa: E402  (my_setup/'s settings, fixed: the standard wiring, 1000:1)
 

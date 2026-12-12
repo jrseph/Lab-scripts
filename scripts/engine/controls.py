@@ -34,7 +34,7 @@ from typing import Optional
 
 from config.settings import SWEEPABLE, is_lockin_setting, lockin_setting_of
 from config.wiring import ROLES
-from measurements.instrument_helpers.temperature import COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE
+from instruments.temperature import COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE
 from pulses.settings import column_of, is_pulse_setting, setting_of, unit_of
 
 TIME = "time"
@@ -49,7 +49,7 @@ class Control:
     unit: str
     short: str                 # in dataset names, e.g. "B" for field_z
     column: str                # in the metadata (V_g_min, V_g_end...), e.g. "T_mc_setpoint": T_mc is the measured
-                               # temperature. (In the data the field's column is "Field": instrument_helpers/mips.py)
+                               # temperature. (In the data the field's column is "Field": instruments/mips.py)
     kind: str                  # its safety class: one of KINDS (see the module docstring)
     instrument: Optional[str] = None     # what must be connected to set it (None: nothing, e.g. time)
     outer_only: bool = False   # as an axis, only the outer of two or the only one (each step is slow)
@@ -82,7 +82,7 @@ CONTROLS = {control.name: control for control in (
       for name, words in (("T_mc", "mixing chamber temperature"), ("P_mc", "mixing chamber heater power"))),
 )}
 
-FRIDGE_CONTROLS = tuple(FRIDGE)          # T_mc, P_mc: only one of them in a measurement (instrument_helpers/temperature.py)
+FRIDGE_CONTROLS = tuple(FRIDGE)          # T_mc, P_mc: only one of them in a measurement (instruments/temperature.py)
 UNRESOLVED = "not yet looked up in the wiring"     # the kind of a name from the wiring before the wiring is known
 
 

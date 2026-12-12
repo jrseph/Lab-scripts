@@ -43,8 +43,8 @@ from simulated.mips import FakeGRPZ, FakeMiPS
 FOLDER = os.environ.get("LAB_SCRIPTS_SIMULATED_DIR") or os.path.join(tempfile.gettempdir(), "lab_scripts_fridge_simulated")
 
 # The modules whose waits are skipped in a fast simulation (each has `import time` and waits with time.sleep)
-FAST_MODULES = ("engine.sweep", "measurements.instrument_helpers.mfli", "measurements.instrument_helpers.mips",
-                "measurements.instrument_helpers.temperature", "instruments.awg5204", "core.reconnect")
+FAST_MODULES = ("engine.sweep", "instruments.mfli", "instruments.mips",
+                "instruments.temperature", "instruments.awg5204", "core.reconnect")
 
 
 # ---------------------------------------------------------------- the clock

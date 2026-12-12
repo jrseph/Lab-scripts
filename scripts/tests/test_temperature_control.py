@@ -1,6 +1,6 @@
 """
 Setting the fridge's mixing chamber: T_mc (a setpoint) and P_mc (a heater power) as controls in a measurement
-(engine/sweep.py, measurements/instrument_helpers/temperature.py), and setting it through decs_visa
+(engine/sweep.py, instruments/temperature.py), and setting it through decs_visa
 (instruments/proteox.py, against the simulated decs_visa of fake_decs_visa.py). No instruments needed.
 
 Run from the scripts folder:      python tests/test_temperature_control.py
@@ -43,12 +43,12 @@ from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
 from fake_decs_visa import FakeServer  # noqa: E402
 from simulated.mfli import FakeMFLI  # noqa: E402
 from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
-import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
+import instruments.mips as mips_mod  # noqa: E402
 from instruments.proteox import (COMMAND_LIST_NEW, COMMAND_LIST_OLD, DecsVisaServer, FridgeNotSet,  # noqa: E402
                                  Proteox, command_list_for)
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
-import measurements.instrument_helpers.temperature as temp_mod  # noqa: E402
-from measurements.instrument_helpers.temperature import limit_problems, resolve_settle  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
+import instruments.temperature as temp_mod  # noqa: E402
+from instruments.temperature import limit_problems, resolve_settle  # noqa: E402
 
 no_waiting(eng, mfli_mod, temp_mod)
 mips_mod.time = clock               # the magnet's ramps on a clock of their own

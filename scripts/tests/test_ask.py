@@ -27,9 +27,9 @@ from core import ask  # noqa: E402
 from core.safety import UserAbort  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
-from measurements.instrument_helpers.mips import check_switch_heater  # noqa: E402
-from measurements.instrument_helpers.rewiring import check_wiring  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
+from instruments.mips import check_switch_heater  # noqa: E402
+from instruments.rewiring import check_wiring  # noqa: E402
 from simulated.mfli import FakeMFLI  # noqa: E402
 
 no_waiting(eng, mfli_mod)

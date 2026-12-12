@@ -1,5 +1,5 @@
 """
-Re-cabling: the wiring check at start-up (instrument_helpers/rewiring.py), make_safe.py, and handing the
+Re-cabling: the wiring check at start-up (instruments/rewiring.py), make_safe.py, and handing the
 auxouts over to manual mode at set-up (take_manual_control, the 'add' setting). Simulated lock-in, scripted
 keyboard answers, and a temporary folder for the per-PC wiring record. No instruments needed.
 
@@ -28,9 +28,9 @@ from config.wiring import resolve_wiring  # noqa: E402
 import config.wiring_state as ws  # noqa: E402
 from core.safety import UserAbort  # noqa: E402
 import core.setup_mfli as setup_mod  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
-from measurements.instrument_helpers.mfli import take_manual_control  # noqa: E402
-from measurements.instrument_helpers.rewiring import check_wiring  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
+from instruments.mfli import take_manual_control  # noqa: E402
+from instruments.rewiring import check_wiring  # noqa: E402
 import make_safe  # noqa: E402
 from simulated.awg import FakeAWG  # noqa: E402
 from simulated.mfli import FakeMFLI  # noqa: E402

@@ -3,7 +3,7 @@
 Status (2026-11-26): **the connection is built and tested** (`scripts/instruments/proteox.py`, checked against a
 simulated decs_visa: `tests/test_proteox.py`), and so are **the fridge in every run's metadata, the temperature
 as an acquisition** (sections 1 and 2 below; `scripts/core/fridge.py`, `scripts/engine/acquire.py`) and **the
-temperature as a control** (section 4; `scripts/measurements/instrument_helpers/temperature.py`,
+temperature as a control** (section 4; `scripts/instruments/temperature.py`,
 `tests/test_temperature_control.py`). Reading works on the fridge (`tools/proteox_check.py`, 2026-11-26: DECS
 0.5.1.1312, through the Proteox's LAN), and so does setting (round 3, 2026-11-30: part T of
 lab_test_plan_round3.md, kept locally; the read-back was made patient after it). Section 3 is still
@@ -124,7 +124,7 @@ Sweep(..., condition={"T_mc": within_percent(10)})     # within 10 % of that
 ### 4. Temperature as a control (built, 2026-11-26)
 
 `T_mc`, in kelvin: the mixing chamber setpoint, which DECS holds with its heater (its own PID loop). `P_mc`, in
-W: a fixed heater power instead. As built (the details: `instrument_helpers/temperature.py`, and
+W: a fixed heater power instead. As built (the details: `instruments/temperature.py`, and
 running_measurements.md, "Setting the fridge"):
 
 ```python

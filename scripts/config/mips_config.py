@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 # Hard ceilings from the magnet's rating. The configurable max_field_* limits below can be set
 # LOWER than these, but never higher. Only change these if the hardware changes.
-# TODO: confirm the Z rating against the magnet datasheet (believed to be +/- 8 T).
+# The Z rating, +/- 8 T: confirmed (2026-12-12).
 RATED_FIELD_X = 0.0   # T, no X coil
 RATED_FIELD_Y = 0.0   # T, no Y coil
 RATED_FIELD_Z = 8.0   # T

@@ -16,7 +16,7 @@ Usually made from the "proteox" entry in my_setup/station_config.yaml; `python t
 (read-only), and `python tools/proteox_set_check.py` tries setting, by hand.
 Reading sends only *IDN?, get_... and SHUTDOWN. Only set() and heater_off() change anything on the fridge, and
 each is read back (the setpoint, or the power) to check it was taken. They check NOTHING about whether a value is
-sensible: the limits are the caller's (measurements/instrument_helpers/temperature.py, from device_limits).
+sensible: the limits are the caller's (instruments/temperature.py, from device_limits).
 
 WHICH COMMANDS: decs_visa has a list of DECS's commands for each DECS version (its command_dictionary.py), and
 uses the one its command_parser.py imports. Reading the mixing chamber is the same in every list; setting is

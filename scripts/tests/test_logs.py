@@ -116,7 +116,7 @@ def test_a_measurement_on_the_console():
     from config.wiring import resolve_wiring
     from core.utils import lin
     import engine.sweep as eng
-    import measurements.instrument_helpers.mfli as mfli_mod
+    import instruments.mfli as mfli_mod
     from engine.sweep import Axis, Sweep, run_sweep
     from simulated.mfli import FakeMFLI
     no_waiting(eng, mfli_mod)

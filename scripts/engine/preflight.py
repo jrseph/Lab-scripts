@@ -61,10 +61,10 @@ from engine.controls import CONTROLS, TIME
 from engine import safe_order
 from engine.safe_order import Leaving, Starting, end_steps
 from engine.sweep import Sweep, wiring_name_problems
-from measurements.instrument_helpers.mfli import MFLIReadout, check_gate_targets
-from measurements.instrument_helpers.mips import make_field_parameter
-from measurements.instrument_helpers.outputs import MFLIOutputs
-from measurements.instrument_helpers.temperature import CHECK_EVERY_S, OFF, limit_problems, resolve_settle
+from instruments.mfli import MFLIReadout, check_gate_targets
+from instruments.mips import make_field_parameter
+from instruments.outputs import MFLIOutputs
+from instruments.temperature import CHECK_EVERY_S, OFF, limit_problems, resolve_settle
 from pulses.for_awg import AwgPlan, plan_pulse
 from pulses.settings import is_pulse_setting, setting_of
 from pulses.swept import SweptPulse, plan_swept_pulse

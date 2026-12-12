@@ -75,10 +75,9 @@ scripts/
     engine/               the sweep engine, the controls and their safe order, what is acquired, the pre-flight
                           check, the confirmation screen, the queue
     gui/                  the control panel's window (Qt) and what it shows
-    measurements/
-      instrument_helpers/   the MFLI outputs and readout, the magnet, the fridge's temperature control, the
-                            re-cabling check (used by the engine)
-    instruments/          project drivers (the AWG5204, the Proteox)
+    instruments/          each instrument: project drivers (the AWG5204, the Proteox), and how the engine uses
+                          them (the MFLI outputs and readout, the re-cabling check, the magnet, the fridge's
+                          temperature control)
     pulses/               AWG pulses: shapes, the line and its compensation, playing them, the preview
     reference/            reference tables (MFLI filter settling, SR570 bandwidth)
     simulated/            simulated instruments, for the tests and python main.py --simulate

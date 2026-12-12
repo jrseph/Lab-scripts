@@ -54,7 +54,7 @@ from qcodes.parameters import Parameter
 
 from config.settings import FILTER, at_values
 from instruments.proteox import READINGS
-from measurements.instrument_helpers.mfli import MFLIReadout
+from instruments.mfli import MFLIReadout
 
 TEMPERATURES = ("T_mc",)      # the temperatures the background reader reads (core/fridge.py)
 DEMODULATORS = 4              # the MFLI's (with the MD option): 0 is the lock-in's own; 1 to 3 for harmonics
@@ -105,7 +105,7 @@ class Demod(BaseModel):
 
 
 class DemodReading:
-    """Demod() during one measurement: instrument_helpers/mfli.py's MFLIReadout, unchanged."""
+    """Demod() during one measurement: instruments/mfli.py's MFLIReadout, unchanged."""
 
     def __init__(self, readout: MFLIReadout):
         self.readout = readout

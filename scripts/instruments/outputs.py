@@ -36,7 +36,7 @@ import numpy as np
 
 from config.mfli_config import MFLIConfig
 from config.wiring import Wiring, connector, limits_of, step_settings
-from measurements.instrument_helpers.mfli import (BIAS_ZERO_TOL, BiasRange, GateParameter, make_device_bias_parameter,
+from instruments.mfli import (BIAS_ZERO_TOL, BiasRange, GateParameter, make_device_bias_parameter,
                                                   make_aux_bias_parameter, make_gate_parameter,
                                                   check_gate_before_start, check_gate_targets, bias_output_on,
                                                   bias_output_off, require_bias_zero)

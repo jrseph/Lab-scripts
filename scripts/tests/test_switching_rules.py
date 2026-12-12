@@ -29,9 +29,9 @@ from config.wiring import resolve_wiring  # noqa: E402
 from core.utils import lin  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
-import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
-from measurements.instrument_helpers.outputs import MFLIOutputs  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
+import instruments.mips as mips_mod  # noqa: E402
+from instruments.outputs import MFLIOutputs  # noqa: E402
 from simulated.mfli import FakeMFLI, R_DEVICE  # noqa: E402
 from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
 

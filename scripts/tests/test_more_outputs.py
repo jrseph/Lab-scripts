@@ -34,7 +34,7 @@ import engine.sweep as eng  # noqa: E402
 from engine.preflight import preflight  # noqa: E402
 from engine.run import gates_now  # noqa: E402
 from engine.sweep import At, Axis, Sweep, run_sweep  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
 from simulated.mfli import FakeMFLI, check_rules  # noqa: E402
 
 no_waiting(eng, mfli_mod)

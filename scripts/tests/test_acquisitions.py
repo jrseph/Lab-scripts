@@ -38,7 +38,7 @@ import engine.sweep as eng  # noqa: E402
 from engine.preflight import format_preflight, preflight  # noqa: E402
 from engine.sweep import At, Axis, Sweep, acquire_in_every, run_sweep  # noqa: E402
 from instruments.proteox import BackgroundReader  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
 from simulated.mfli import FakeMFLI, check_rules  # noqa: E402
 
 no_waiting(eng, mfli_mod)

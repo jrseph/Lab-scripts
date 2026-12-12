@@ -1,7 +1,7 @@
 import logging
 from config.user_config import UserConfig
 from config.wiring import connector
-from measurements.instrument_helpers.mfli import BIAS_ZERO_TOL, take_manual_control
+from instruments.mfli import BIAS_ZERO_TOL, take_manual_control
 
 
 def _reads_on(node) -> bool:
@@ -103,7 +103,7 @@ def apply_lockin_config(station, config: UserConfig, wiring) -> None:
     # -------- Sigout settings --------
     logging.debug("Applying signal output settings")
     # The master switch and DC offset are NOT changed here: the measurements switch the output on/off
-    # (bias_output_on / bias_output_off in measurements/instrument_helpers/mfli.py). If the output is
+    # (bias_output_on / bias_output_off in instruments/mfli.py). If the output is
     # already live, carry on from where it is, but say so: the settings below are applied to a live output.
     if sigout.on():
         logging.warning(f"Bias output is already ON (DC offset {sigout.offset():.6g} V at the sigout). "

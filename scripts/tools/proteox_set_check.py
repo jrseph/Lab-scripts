@@ -29,7 +29,7 @@ from core import ask, run_lock
 from core.logs import setup_logging
 from core.setup_station import STATION_CONFIG_PATH
 from instruments.proteox import FridgeNotSet, FridgeUnavailable, Proteox
-from measurements.instrument_helpers.temperature import limit_problems
+from instruments.temperature import limit_problems
 
 
 @run_lock.exclusive("python tools/proteox_set_check.py")

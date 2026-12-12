@@ -195,7 +195,7 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
     exp = load_or_create_experiment(experiment_name=experiment_name, sample_name=sample_name)
 
     if "mfli" in instruments:
-        from measurements.instrument_helpers.rewiring import check_wiring
+        from instruments.rewiring import check_wiring
         try:
             check_wiring(station.mfli, active_wiring, voltage_steps)
         except (UserAbort, KeyboardInterrupt) as e:
@@ -234,9 +234,9 @@ def _run(*, lab, lock, from_panel=False, database_path, show_debug, keep_logs_da
     if "mips" in instruments:
         from core.setup_mips import apply_mips_config
         apply_mips_config(station, UserConfig(mips=magnet))
-        # OPTIONAL HEATER CHECK (read-only, best effort; see check_switch_heater in instrument_helpers/mips.py).
+        # OPTIONAL HEATER CHECK (read-only, best effort; see check_switch_heater in instruments/mips.py).
         # To remove it, delete this comment and the next five lines.
-        from measurements.instrument_helpers.mips import check_switch_heater
+        from instruments.mips import check_switch_heater
         if not check_switch_heater(station.mips.GRPZ):
             logging.info("Stopped: nothing has been changed.")
             status.outcome("quit at the switch heater check: nothing was run")

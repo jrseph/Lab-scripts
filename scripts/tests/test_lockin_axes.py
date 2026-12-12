@@ -36,9 +36,9 @@ from core.utils import lin  # noqa: E402
 from engine.check import check_queue  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
-from measurements.instrument_helpers.mfli import MFLIReadout  # noqa: E402
-from measurements.instrument_helpers.outputs import MFLIOutputs  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
+from instruments.mfli import MFLIReadout  # noqa: E402
+from instruments.outputs import MFLIOutputs  # noqa: E402
 from simulated.mfli import R_DEVICE, FakeMFLI, check_rules  # noqa: E402
 from test_estimates import SETTINGS  # noqa: E402  (my_setup/'s settings, fixed: the standard wiring, 1000:1, 10 V range)
 
@@ -71,7 +71,7 @@ def run(sweep, checked=None):
 
 class EngineWaits(NoSleep):
     """engine/sweep.py's own waits, each recorded: the settling before each point, and a time axis's waits for each
-    point's time. (The voltage ramps wait in instrument_helpers/: not recorded.)"""
+    point's time. (The voltage ramps wait in instruments/: not recorded.)"""
     waits: list = []
 
     @staticmethod

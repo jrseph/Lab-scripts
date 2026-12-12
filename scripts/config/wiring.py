@@ -33,7 +33,7 @@ ROLES = ("V_sd", "V_ac", "V_g")          # the wiring's three roles (config/wiri
 KINDS = ("bias", "gate")                 # what an output in more_outputs is: as V_sd and V_g are
 STEP_KEYS = {"bias": ("bias_increment", "bias_pause"), "gate": ("gate_increment", "gate_pause")}   # voltage_steps
 LIMIT_KEYS = ("V_sd", "V_g", "T_mc", "P_mc")   # device_limits, besides the outputs in more_outputs (V_sd's, V_g's:
-                                         # instrument_helpers/outputs.py; T_mc's, P_mc's: instrument_helpers/temperature.py)
+                                         # instruments/outputs.py; T_mc's, P_mc's: instruments/temperature.py)
 BIAS_LIMITS = (-0.5, 0.5)                # V AT THE DEVICE: a bias's limits when device_limits doesn't give its own
 AUXOUT_RANGE = (-10.0, 10.0)             # V, the hardware range of the MFLI's auxouts (a gate's limits without its own)
 _ON_THE_PANEL = {"sigout": "Signal Output", "aux0": "Aux Out 1", "aux1": "Aux Out 2", "aux2": "Aux Out 3",
@@ -367,7 +367,7 @@ def check_output_settings(wiring: Wiring, voltage_steps: dict | None, device_lim
         if suffix == "_pause" and not value >= 0:
             raise ValueError(f"voltage_steps['{key}'] must be 0 or more (s), got {value!r}.")
     for key, value in (device_limits or {}).items():
-        if key in ("T_mc", "P_mc"):          # (checked where they are used: instrument_helpers/temperature.py)
+        if key in ("T_mc", "P_mc"):          # (checked where they are used: instruments/temperature.py)
             continue
         if key not in ("V_sd", "V_g") and key not in wiring.more_outputs:
             if isinstance(key, str) and key.startswith("V_"):

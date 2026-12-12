@@ -135,24 +135,45 @@ the pre-flight check would warn when the requested rate is far above what the pr
 
 ## Continuous streaming (untriggered): a separate, simpler plan
 
-Added 2026-12-12; nothing built. For slow drift and noise: every demodulator sample, gap-free, for minutes to
-hours, with no trigger. Simpler than the triggered traces above, so it can come first.
+Added 2026-12-12; nothing built. For slow drift and noise, telegraph noise, a charge sensor's current: every
+sample, gap-free, for seconds to hours, with no trigger. Simpler than the triggered traces above, so it can come
+first.
 
-- **Today**, a time axis (`Axis(control="time", every=...)`) takes ONE sample per point (`demods[n].sample()`,
-  zhinst's getSample: the latest sample), timed by the PC: the samples in between are lost.
-- **Streaming:** subscribe to `/devN/demods/n/sample`; each `session.poll()` then returns every sample that has
-  arrived since the last call, at the demodulator's `rate` (2000 Sa/s in my_setup/lockin.py), each with the
-  MFLI's own timestamp. The aux inputs come in the same samples (`auxin0`, `auxin1`), so streaming them is the
-  same thing. Several demodulators at once (e.g. the harmonics) are subscribed together.
-- **Not the DAQ module:** it is for triggered, gridded records (the plan above); a continuous record needs
-  neither.
-- **How it might look:** a time axis that streams instead of sampling, e.g.
-  `Axis(control="time", duration=3600, stream=True)` (the rate from the lock-in's `rate`), with the usual
-  held controls, events (`At`) and acquisitions; one row per sample: time (from the timestamps), X, Y (and
-  the aux inputs, the harmonics). To decide: whether to save every sample or block averages at a chosen rate.
-- **Data volume:** at 2000 Sa/s, 7.2 million rows an hour, roughly 0.5-1 GB an hour in SQLite: the pre-flight
-  check gives the size (as planned for traces), and a lower `rate` or block averages keep it small.
-- **To find out first (a bench script, like tools/awg_check.py):** the highest rate kept up with over Ethernet
-  without losing samples (gaps in the timestamps show a loss), how often poll() must be called, and the
-  effect of the filter (the time constant should suit the rate).
-- VNA traces (2027) are a different thing again: one trace per point, the array acquisitions in roadmap.md.
+**Today**, a time axis (`Axis(control="time", every=...)`) takes ONE sample per point (`demods[n].sample()`,
+zhinst's getSample: the latest sample), timed by the PC: the samples in between are lost.
+
+**How streaming works** (zhinst's own description of `poll()`): subscribe to a streaming node; from then on
+every new sample is kept on the PC side, and each `poll()` returns all of them "since either subscribing to the
+node or the last poll (assuming no buffer overflow has occurred on the Data Server)". So polling every second
+or two loses nothing as long as the buffer doesn't overflow; `poll()`'s DETECT flag (with THROW: an exception)
+reports a loss, and gaps in the timestamps show one. Each sample carries the MFLI's timestamp, in ticks of its
+clock (`/devN/clockbase`, 60 MHz). The fast sampling is done in the MFLI; the PC only collects batches.
+
+**Two sources**, read the same way:
+
+| Source | Node | Rate | Contents |
+|---|---|---|---|
+| a demodulator | `/devN/demods/n/sample` | the demodulator's `rate` (2000 Sa/s in my_setup/lockin.py) | X, Y (and the aux inputs at that rate, the oscillator frequency, ...); several demodulators (e.g. the harmonics) subscribed together |
+| the aux inputs, directly | `/devN/auxins/0/sample` | the aux ADC's 15 MSa/s / 2^`averaging` (`/devN/auxins/0/averaging`, 0 to 16: 15 MSa/s to ~229 Sa/s), each value the average of those 2^n | both inputs, as `ch0` and `ch1` (one node and one averaging setting for both; the names are in zhinst's library, to confirm on the MFLI: the bench script prints a sample) |
+
+**Two shapes of measurement**, one mechanism:
+- a whole measurement as **one long stream** (e.g. `Axis(control="time", duration=3600, stream=...)`), with the
+  usual held controls and events (`At`): drift, noise, telegraph noise, a record while a heater steps;
+- a **short stream at every point** of a sweep (e.g. 10 s of the charge sensor at each gate value): a trace per
+  point, stored like the VNA's traces will be (array acquisitions, roadmap.md).
+
+To decide when it is designed in full: the description's names; saving every sample or block averages (a
+reduced rate chosen per measurement); which fields to keep (e.g. only `ch0`).
+
+**Data volume:** one row per sample. 2000 Sa/s is 7.2 million rows an hour (roughly 0.5-1 GB in SQLite); the aux
+inputs at full rate, 15 million samples a SECOND. So the rate (or block averages) is chosen per measurement, and
+the pre-flight check gives the size and refuses nothing (as planned for traces): a slow rate for a long record,
+a fast one for seconds.
+
+**First, a bench script** (`tools/stream_check.py`, like tools/awg_check.py; it only reads, nothing moves): for each
+source, at a few rates and polling intervals, the samples received against those expected, any loss (DETECT,
+and the timestamps), how long each poll() takes; the highest rate kept up with over the network; the fields of
+a sample as returned (the nested dict), to write the code against the real format.
+
+VNA traces (2027) are another kind of acquisition again: one trace per point, the array acquisitions in
+roadmap.md.

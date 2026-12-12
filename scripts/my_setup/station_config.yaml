@@ -46,7 +46,7 @@ instruments:
   #    temperatures. Updating qcodes, or a new conda environment, REPLACES that file and removes the edits:
   #    the iPS then fails to connect. What the edits are and how to re-apply them: docs/lab_pc_environment.md.
   # Field limits are NOT set here: they come from config/mips_config.py (hard ceiling 8 T) and are
-  # enforced by measurements/instrument_helpers/mips.py.
+  # enforced by instruments/mips.py.
   # ---------------------------------------------------------------------------------------------
   mips:
     type: qcodes.instrument_drivers.oxford.OxfordMercuryiPS

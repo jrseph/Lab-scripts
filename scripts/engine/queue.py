@@ -50,8 +50,8 @@ from core.utils import duration_text
 from engine.safe_order import Leaving, end_steps, mfli_leaving
 from engine.sweep import run_sweep
 from instruments.awg5204 import switch_outputs_off
-from measurements.instrument_helpers.mips import hold_field
-from measurements.instrument_helpers.outputs import MFLIOutputs
+from instruments.mips import hold_field
+from instruments.outputs import MFLIOutputs
 
 
 @dataclass

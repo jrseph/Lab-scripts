@@ -38,9 +38,9 @@ import engine.queue as queue_mod  # noqa: E402
 import engine.safe_order as safe_order  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
-import measurements.instrument_helpers.mfli as mfli_mod  # noqa: E402
-import measurements.instrument_helpers.mips as mips_mod  # noqa: E402
-import measurements.instrument_helpers.temperature as temp_mod  # noqa: E402
+import instruments.mfli as mfli_mod  # noqa: E402
+import instruments.mips as mips_mod  # noqa: E402
+import instruments.temperature as temp_mod  # noqa: E402
 from pulses.shapes import TwoLevel  # noqa: E402
 from simulated.awg import FakeAWG  # noqa: E402
 from simulated.mfli import FakeMFLI  # noqa: E402

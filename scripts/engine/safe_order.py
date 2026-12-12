@@ -105,7 +105,7 @@ def _after(checks: list, move: Callable) -> Callable:
 
 
 def mfli_leaving(outputs, end_gate_value: Optional[float], named: Optional[dict] = None) -> list:
-    """The MFLI's bias and gate (instrument_helpers/outputs.py's MFLIOutputs). end_gate_value None: the gate is left
+    """The MFLI's bias and gate (instruments/outputs.py's MFLIOutputs). end_gate_value None: the gate is left
     where it is. named: the outputs in more_outputs the measurement uses, in the wiring's order -> a gate's end value
     (a bias's: None; it goes to 0 V, and an auxout has no switch). Each gate waits for every bias to be at 0 V."""
     named = named or {}

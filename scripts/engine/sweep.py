@@ -33,7 +33,7 @@ CONTROLS (the things a description can sweep or hold), so far:
                         point (time constant x settle + 5 ms; x4 before a line's first point) follows the values in
                         force, in the run and in the estimate. The order doesn't change the wait.
                         (docs/design_controls.md, stage 3)
-Which outputs V_sd and V_g are comes from the wiring in my_setup/device.py (see instrument_helpers/outputs.py).
+Which outputs V_sd and V_g are comes from the wiring in my_setup/device.py (see instruments/outputs.py).
 
 WHAT IS ACQUIRED at each point: acquire=[...] (engine/acquire.py). Left out: [Demod()], the lock-in's
 demodulator (I or dI/dV, X, Y, R, phase), as always. E.g. acquire=[Demod(), Temperature("T_mc")] adds the
@@ -96,7 +96,7 @@ THE MAGNET. "field_z" held, or as the outer axis (or the only one):
     pause        seconds to wait after every field step (e.g. for the fridge to recover from the heating)
     first_wait   extra seconds to wait after the ramp to the FIRST field value, before anything else moves
     - The field comes FIRST: ramped to its first (or held) value before anything else moves, the fridge included.
-    - Every field step goes through instrument_helpers/mips.py: limit check, ramp, wait for the iPS to
+    - Every field step goes through instruments/mips.py: limit check, ramp, wait for the iPS to
       report HOLD, field check. The field read back at each step is saved as "Field_measured" (a held field:
       field_z_measured in the metadata).
     - With T_mc held, the engine waits for the mixing chamber to be stable again after every field step (a
@@ -106,7 +106,7 @@ THE MAGNET. "field_z" held, or as the outer axis (or the only one):
       with Ctrl+C.
 
 THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own PID loop) or a fixed heater power
-("P_mc", W), held or as the outer axis (or the only one); the details are in instrument_helpers/temperature.py:
+("P_mc", W), held or as the outer axis (or the only one); the details are in instruments/temperature.py:
 
     Sweep(name="iv_at_100mK", axes=[Axis(control="V_sd", values=lin(-1e-3, 1e-3, 201))],
           hold={"V_g": 0.5, "T_mc": 0.1}, end={"V_g": 0.5, "T_mc": "off"})
@@ -191,10 +191,10 @@ from core.safety import run_cleanup, ctrl_c_guard, mark_moving
 from engine.acquire import Acquisition, Demod, DemodReading, HarmonicReading, Temperature
 from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, is_wiring_name, names_with
 from engine.safe_order import Leaving, Starting, end_steps, mfli_leaving, start
-from measurements.instrument_helpers.mips import make_field_parameter, hold_field
-from measurements.instrument_helpers.temperature import (COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE,
+from instruments.mips import make_field_parameter, hold_field
+from instruments.temperature import (COLUMNS as FRIDGE_COLUMNS, CONTROLS as FRIDGE,
                                                          OFF, TemperatureControl, limit_problems, resolve_settle)
-from measurements.instrument_helpers.outputs import MFLIOutputs
+from instruments.outputs import MFLIOutputs
 from pulses.for_awg import plan_pulse
 from pulses.player import PulsePlayer
 from pulses.settings import column_of, is_pulse_setting, setting_of, unit_of
@@ -203,7 +203,7 @@ from pulses.swept import plan_swept_pulse
 # The controls a description can use, and what each is (its kind, names, unit, where it may be written):
 # engine/controls.py
 
-# The metadata that gives a lock-in setting as one value (instrument_helpers/mfli.py's MFLIReadout and outputs.py's
+# The metadata that gives a lock-in setting as one value (instruments/mfli.py's MFLIReadout and outputs.py's
 # MFLIOutputs): left out when that setting is swept, rather than recording only one of its values. (The wait per
 # point, settling_time_s, follows the time constant and settle, not the order.)
 ONE_VALUE_METADATA = {"amplitude": ("oscillator_amplitude_device", "oscillator_amplitude_output"),
@@ -635,7 +635,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
     meas = Measurement(exp=exp, station=station, name=sweep.dataset_name())
     controls = {}
 
-    # --- The magnet (z only, via the iPS's GRPZ supply; see instrument_helpers/mips.py) ---
+    # --- The magnet (z only, via the iPS's GRPZ supply; see instruments/mips.py) ---
     grpz = field_measured = None
     field_read = {}                                           # a held field, as read back once there (metadata)
     if uses_field:

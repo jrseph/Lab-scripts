@@ -1,6 +1,6 @@
 """
 A simulated Mercury iPS (GRPZ supply only) on a simulated clock (no instrument needed), for the tests; python
-main.py --simulate uses it too (simulated/lab.py). Patch measurements.instrument_helpers.mips.time with `clock`, so
+main.py --simulate uses it too (simulated/lab.py). Patch instruments.mips.time with `clock`, so
 magnet ramps take no real time (or give FakeGRPZ a clock of its own: anything with .t, the time in s).
 """
 import signal
