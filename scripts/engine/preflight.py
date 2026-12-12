@@ -70,6 +70,8 @@ from pulses.settings import is_pulse_setting, setting_of
 from pulses.swept import SweptPulse, plan_swept_pulse
 
 FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
+ROW_LIMIT_BYTES = 1_000_000_000   # SQLite refuses a row over this; QCoDeS saves each point as one row (every array
+BYTES_PER_SAMPLE = 8              #   of the point in it: checked 2026-12-12), 8 bytes per sample of each array
 FRIDGE_READ_EVERY_S = 5.0   # how often a new fridge reading comes: DECS answers about every 5 s, sometimes up to
                             # ~11 s (lab, 2026-11-30: 60 replies, 95 % within 11 s). The reader asks again at once.
 
@@ -108,6 +110,7 @@ class Preflight:
     pulse: AwgPlan | None = None                  # what the AWG plays, if the measurement has a pulse (the first
                                                   # value, if its settings are swept)
     swept: SweptPulse | None = None               # every value, if the measurement sweeps the pulse's settings
+    data_bytes: int = 0                           # the traces' size, if it saves traces (engine/acquire.py's Trace)
 
     @property
     def ok(self) -> bool:
@@ -146,6 +149,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
     report.ends_at.update({name: sweep.end.get(name, start.get(name, 0.0))      # (a bias in more_outputs: at 0 V)
                            for name, out in wiring.more_outputs.items() if out.kind == "gate"})
     report.points = math.prod(len(axis.points()) for axis in sweep.axes)     # (a one-off reading: 1)
+    report.problems += _trace_problems(sweep, config, report)
     report.warnings += _time_warnings(sweep, config)
     fridge_settle = None
     if sweep.fridge_control() is not None:
@@ -160,6 +164,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
         report.problems += _magnet_problems(sweep, config) if uses_field else []
         if not report.problems:
             report.seconds = _estimate(sweep, None, wiring, config, 0.0, start, fridge_settle=fridge_settle)
+            _add_trace_time(sweep, config, report)
         return report
 
     if config.mfli is None:
@@ -227,7 +232,34 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
 
     report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse, report.swept,
                                fridge_settle=fridge_settle)
+    _add_trace_time(sweep, config, report)
     return report
+
+
+def _trace_problems(sweep: Sweep, config: UserConfig, report: Preflight) -> list[str]:
+    """The traces' size (report.data_bytes), and a PROBLEM if one point's traces are more than SQLite takes in one
+    row: it would refuse the row only at the END of the point, losing it (and the trace waits in memory till then)."""
+    traces = [(a, a.trace(config)) for a in sweep.acquisitions()]
+    traces = [(a, t) for a, t in traces if t is not None]
+    if not traces:
+        return []
+    row = sum(t.samples * t.arrays * BYTES_PER_SAMPLE for _, t in traces)
+    report.data_bytes = row * report.points
+    if row <= ROW_LIMIT_BYTES:
+        return []
+    share = ROW_LIMIT_BYTES / row
+    longest = "; ".join(f"{a.describe()}: at most {duration_text(t.samples / t.rate * share)} "
+                        f"at {t.rate:,.0f} Sa/s" for a, t in traces)
+    return [f"Each point's traces would be {row / 1e9:.2f} GB, but QCoDeS saves a point as one SQLite row of at most "
+            f"{ROW_LIMIT_BYTES / 1e9:g} GB (refused at the END of the point: the trace would be lost). Shorter ({longest}), "
+            f"a lower rate, or fewer inputs."]
+
+
+def _add_trace_time(sweep: Sweep, config: UserConfig, report: Preflight) -> None:
+    """Each acquisition's own time at every point (e.g. a stream's duration), if any."""
+    per_point = sum(a.seconds_per_point(config) for a in sweep.acquisitions())
+    if per_point > 0 and report.seconds:
+        report.seconds["traces"] = per_point * report.points
 
 
 def _named_output_problems(sweep: Sweep, outputs: MFLIOutputs) -> list[str]:
@@ -657,6 +689,13 @@ def preflight_queue(sweeps: list[Sweep], *, wiring: Wiring, config: UserConfig |
     return reports
 
 
+def _size_text(size: int) -> str:
+    for unit, scale in (("GB", 1e9), ("MB", 1e6), ("kB", 1e3)):
+        if size >= scale:
+            return f"{size / scale:.3g} {unit}"
+    return f"{size} B"
+
+
 def format_preflight(reports: list[Preflight]) -> str:
     """The pre-flight report as text, for the console (the engine itself never prints)."""
     n = len(reports)
@@ -669,12 +708,15 @@ def format_preflight(reports: list[Preflight]) -> str:
             parts = [f"{name} {duration_text(seconds)}" for name, seconds in (
                          ("settling", s["settling"]), ("voltage ramps", s["voltage ramps"]),
                          ("magnet", s["magnet ramps"] + s["magnet pauses"]), ("waiting", s.get("waiting", 0.0)),
-                         ("AWG", s.get("AWG", 0.0)), ("fridge stable", s.get("fridge", 0.0)))
+                         ("AWG", s.get("AWG", 0.0)), ("fridge stable", s.get("fridge", 0.0)),
+                         ("traces", s.get("traces", 0.0)))
                      if seconds >= 0.5]
             detail = f"  ({', '.join(parts)})" if parts else ""
         duration = (f"about {duration_text(report.total_seconds)}" if report.seconds
                     else "duration not estimated (see below)")
         lines.append(f"     {report.points} point{'s' if report.points != 1 else ''}, {duration}{detail}")
+        if report.data_bytes:
+            lines.append(f"     data: about {_size_text(report.data_bytes)} (a trace at every point)")
         acquisitions = report.sweep.acquisitions()
         if acquisitions != [Demod()]:
             lines.append(f"     acquires: {', '.join(a.describe() for a in acquisitions)}"

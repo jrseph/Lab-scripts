@@ -175,7 +175,7 @@ from typing import Optional
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from qcodes.parameters import Parameter
+from qcodes.parameters import Parameter, ParameterWithSetpoints
 from qcodes.dataset import Measurement
 from tqdm import tqdm
 
@@ -819,7 +819,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
         meas.register_parameter(parameter)
     for reading in readings:
         for parameter in reading.parameters:
-            meas.register_parameter(parameter, setpoints=stored)
+            # A trace (engine/acquire.py): one array per point, with its own time axis (registered with it)
+            meas.register_parameter(parameter, setpoints=stored,
+                                    **({"paramtype": "array"} if isinstance(parameter, ParameterWithSetpoints) else {}))
     if field_measured is not None:
         meas.register_parameter(field_measured, setpoints=(controls["field_z"],))
     if shift_column is not None:
@@ -835,7 +837,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
         per_point = [parameter for reading in readings for parameter in reading.parameters]
         per_point += [shift_column] if shift_column is not None else []
         per_point += list(event_columns.values())
-        shapes = {parameter.register_name: shape for parameter in per_point}
+        shapes = {parameter.register_name: shape + _trace_shape(parameter) for parameter in per_point}
         if field_measured is not None:
             shapes[field_measured.register_name] = (len(field_axis.points()),)
         meas.set_shapes(shapes)
@@ -1215,6 +1217,13 @@ def _wait_for(origin: float, planned: float, every: float, clock: dict) -> float
     if elapsed - planned > LATE_FRACTION * every:
         clock["late"] += 1
     return elapsed
+
+
+def _trace_shape(parameter) -> tuple:
+    """A trace's own shape, after the axes' (e.g. (samples,)); () for one value per point."""
+    if isinstance(parameter, ParameterWithSetpoints):
+        return tuple(int(n) for n in parameter.vals.shape)
+    return ()
 
 
 def _end_metadata(readings: list, time_axis: Axis | None, clock: dict, dropouts: list) -> dict:

@@ -47,11 +47,17 @@ For the engine (engine/sweep.py), each acquisition has:
         parameters                  the columns it saves
         read()                      its values at this point, as (parameter, value) pairs
         metadata(), end_metadata()  once at the start, and once at the end
+    trace(config)               for an acquisition that saves a trace (an array) at every point: its Trace (samples,
+                                arrays per point, rate), for the pre-flight check's size and limit; None otherwise
+    seconds_per_point(config)   its own time at each point (e.g. a stream's duration), for the pre-flight estimate
+A trace is saved as a QCoDeS ParameterWithSetpoints in `parameters` (its own time axis as its setpoint, the SAME
+array at every point, so the data grids), one array per point; read() gives it and its time axis as two pairs.
 A new acquisition (e.g. an aux input, a VNA trace) is one more class like these; the engine doesn't change.
 """
 
 import logging
 import math
+from dataclasses import dataclass
 from typing import Annotated, ClassVar, Literal, Optional, Union
 
 import numpy as np
@@ -70,6 +76,14 @@ MAX_HARMONIC = 1023           # the largest the MFLI's demodulators take
 # ======================================================================
 #     The lock-in's demodulator
 # ======================================================================
+
+@dataclass(frozen=True)
+class Trace:
+    """What an acquisition saves at every point, if it saves a trace: for the pre-flight check."""
+    samples: int          # in each trace
+    arrays: int           # arrays saved per point, its time axis included (e.g. X, Y and the time: 3)
+    rate: float           # samples per second (for the longest duration allowed)
+
 
 class Demod(BaseModel):
     """A demodulator of the MFLI (see the module docstring). Demod(): demodulator 0, as every measurement has always
@@ -100,6 +114,12 @@ class Demod(BaseModel):
             raise ValueError(f"Demod({self.number}, harmonic={self.harmonic}): the harmonic is a whole number from 1 "
                              f"to {MAX_HARMONIC}.")
         return self
+
+    def trace(self, config=None) -> Optional[Trace]:
+        return None                       # (one value per column at each point)
+
+    def seconds_per_point(self, config=None) -> float:
+        return 0.0
 
     def describe(self) -> str:
         return "Demod()" if self.number == 0 else f"Demod({self.number}, harmonic={self.harmonic})"
@@ -228,6 +248,12 @@ class Temperature(BaseModel):
         if reading not in TEMPERATURES:
             raise ValueError(f"Temperature({reading!r}): the fridge readings are: {', '.join(TEMPERATURES)}.")
         return reading
+
+    def trace(self, config=None) -> Optional[Trace]:
+        return None                       # (one value per column at each point)
+
+    def seconds_per_point(self, config=None) -> float:
+        return 0.0
 
     def describe(self) -> str:
         return f"Temperature({self.reading})"

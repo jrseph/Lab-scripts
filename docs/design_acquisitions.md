@@ -94,7 +94,11 @@ its demodulator sample is taken at the same moment as today.
 
 Built, more simply: each acquisition has `instruments`, `describe()` and `start(...)`, which returns its reading
 object for that measurement, with `settle_s`, `parameters`, `read()`, `metadata()` and `end_metadata()` (e.g.
-`T_mc_missing`). The checks stay in the pre-flight check (`engine/preflight.py`), as for the controls. `arm()` and
+`T_mc_missing`). Since 2026-12-12 also `trace(config)` and `seconds_per_point(config)`, for an acquisition that
+saves a trace (an array) at every point: the pre-flight check gives the data size and the time, and refuses a
+point too big for one SQLite row (design_time_resolved.md, "The longest trace"); the engine saves each trace as one
+array per point (QCoDeS `ParameterWithSetpoints`, its time axis the same at every point, so the data grids). The
+checks stay in the pre-flight check (`engine/preflight.py`), as for the controls. `arm()` and
 `finish()` come with `TimeTraces`, the first acquisition that needs them.
 
 **Rules that keep it safe:**

@@ -20,6 +20,7 @@ Checked:
 """
 
 import math
+from contextlib import contextmanager
 import time as real_time
 
 import numpy as np
@@ -27,13 +28,15 @@ import numpy as np
 import helpers  # noqa: F401  (sets up the import path)
 from helpers import LIMITS, NoSleep, fixed_config, keyboard, no_waiting, refused, run_tests, saved_data, temporary_experiment
 
+from qcodes.parameters import Parameter, ParameterWithSetpoints  # noqa: E402
 from qcodes.station import Station  # noqa: E402
+from qcodes.validators import Arrays  # noqa: E402
 from qcodes.dataset import load_by_id  # noqa: E402
 
 from config.wiring import resolve_wiring  # noqa: E402
 from core.fridge import Fridge, connect_fridge  # noqa: E402
 from core.utils import lin  # noqa: E402
-from engine.acquire import Demod, Temperature  # noqa: E402
+from engine.acquire import Demod, Temperature, Trace  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.preflight import format_preflight, preflight  # noqa: E402
 from engine.sweep import At, Axis, Sweep, acquire_in_every, run_sweep  # noqa: E402
@@ -371,6 +374,107 @@ def test_preflight_warnings_and_the_printed_report():
     text = format_preflight([estimate(joule), estimate(heating)])
     assert "acquires: Demod(), Temperature(T_mc)\n" in text and "events: at 3 s V_sd = 0.002 V" in text
     assert "acquires: Temperature(T_mc) (the MFLI isn't used" in text and "waiting 1 min 00 s" in text, text
+
+
+# ---------------------------------------------------------------- a trace at every point (the engine's arrays)
+
+class FakeTrace:
+    """Stands in for a trace acquisition (a stream, to come): n samples at every point, the third one lost (NaN)."""
+    instruments = ()
+
+    def __init__(self, n=5, rate=10.0, arrays=2):
+        self.n, self.rate, self.arrays = n, rate, arrays
+
+    def describe(self):
+        return "FakeTrace()"
+
+    def trace(self, config=None):
+        return Trace(self.n, self.arrays, self.rate)
+
+    def seconds_per_point(self, config=None):
+        return self.n / self.rate
+
+    def start(self, **kwargs):
+        return _FakeTraceReading(self.n, self.rate)
+
+
+class _FakeTraceReading:
+    settle_s = 0.0
+
+    def __init__(self, n, rate):
+        self.times = np.arange(n) / rate                  # the SAME time axis at every point
+        self.t = Parameter("fake_t", label="Time in the trace", unit="s", get_cmd=lambda: self.times,
+                           vals=Arrays(shape=(n,)))
+        self.trace = ParameterWithSetpoints("fake", unit="V", setpoints=(self.t,), vals=Arrays(shape=(n,)))
+        self.parameters = [self.trace]
+        self.points = 0
+
+    def read(self):
+        self.points += 1
+        values = np.arange(len(self.times)) + 10.0 * self.points
+        values[2] = np.nan
+        return [(self.trace, values), (self.t, self.times)]
+
+    def metadata(self):
+        return {}
+
+    def end_metadata(self):
+        return {}
+
+
+@contextmanager
+def acquiring(*extra):
+    """Every Sweep also acquires `extra` (an acquisition the Acquisition type doesn't know yet)."""
+    original = Sweep.acquisitions
+    Sweep.acquisitions = lambda self: [*original(self), *extra]
+    try:
+        yield
+    finally:
+        Sweep.acquisitions = original
+
+
+def test_a_trace_at_every_point_grids_with_the_axes():
+    sweep = Sweep(name="traces", axes=[Axis(control="V_g", values=[0.1, 0.2]), Axis(control="V_sd", values=[0.0, 1e-3, 2e-3])],
+                  end={"V_g": 0.1})
+    with acquiring(FakeTrace()):
+        outcome, _, ds, _ = simulate(sweep)
+    assert outcome == "completed", outcome
+    grid = ds.to_xarray_dataset()["fake"]
+    assert grid.dims == ("V_g", "V_sd", "fake_t") and grid.shape == (2, 3, 5), (grid.dims, grid.shape)
+    assert list(grid["fake_t"].values) == [0.0, 0.1, 0.2, 0.3, 0.4]
+    last = grid.sel(V_g=0.2, V_sd=2e-3).values
+    assert math.isnan(last[2]) and list(last[[0, 1, 3, 4]]) == [60.0, 61.0, 63.0, 64.0], last
+    assert "dIdV" in saved_data(ds), "the demodulator as well, one value per point"
+    assert ds.get_parameter_data()["fake"]["fake"].shape == (2, 3, 5), "stored as arrays: one row per point"
+
+
+def test_a_trace_with_no_axes_is_one_long_trace():
+    sweep = Sweep(name="one_trace", axes=[], hold=HELD, end={"V_g": 0.3})
+    with acquiring(FakeTrace(n=7)):
+        outcome, _, ds, _ = simulate(sweep)
+    assert outcome == "completed", outcome
+    data = ds.get_parameter_data()["fake"]
+    assert np.shape(data["fake"]) == (1, 7) and list(data["fake_t"][0]) == [i / 10 for i in range(7)], data
+
+
+def test_the_preflight_gives_the_traces_size_and_time_and_refuses_one_too_big():
+    sweep = Sweep(name="traces", axes=[Axis(control="V_g", values=[0.1, 0.2]), Axis(control="V_sd", values=[0.0, 1e-3, 2e-3])],
+                  end={"V_g": 0.1})
+    with acquiring(FakeTrace()):
+        report = estimate(sweep)
+        text = format_preflight([report])
+    assert report.data_bytes == 6 * 5 * 2 * 8 and report.seconds["traces"] == 6 * 0.5, (report.data_bytes, report.seconds)
+    assert "data: about 480 B (a trace at every point)" in text and "traces 3 s" in text, text
+    with acquiring(FakeTrace(n=70_000_000, rate=1e4)):             # 70 M samples x 2 arrays x 8 B: 1.12 GB a point
+        big = preflight(sweep, wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
+    assert not big.ok and "1.12 GB" in big.problems[0] and "FakeTrace(): at most 1 h 44 min at 10,000 Sa/s" in big.problems[0], big.problems
+    plain = estimate(Sweep(name="iv", axes=[Axis(control="V_sd", values=[0.0, 1e-3])], hold={"V_g": 0.3}, end={"V_g": 0.3}))
+    assert plain.data_bytes == 0 and "traces" not in plain.seconds and "data:" not in format_preflight([plain])
+
+
+def test_the_panel_is_given_a_summary_of_a_trace():
+    from core.status import _plain
+    assert _plain(np.zeros(1_000_000)) == "a trace of 1,000,000 values" and _plain(np.float64(2.5)) == 2.5
 
 
 # ---------------------------------------------------------------- the fridge for a run

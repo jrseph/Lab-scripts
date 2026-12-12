@@ -105,6 +105,8 @@ def _plain(value):
     """A value as plain JSON: numpy numbers as Python ones, NaN and infinities as None (no reading)."""
     if value is None or isinstance(value, (bool, str)):
         return value
+    if getattr(value, "ndim", 0) > 0:       # a trace (numpy array): never the whole of it (maybe millions of values)
+        return f"a trace of {value.size:,} values"
     try:
         number = float(value)
     except (TypeError, ValueError):

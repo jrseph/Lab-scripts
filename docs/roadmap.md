@@ -73,11 +73,14 @@ features in more detail; this page only lists them.
     and reads QCoDeS's private `_address`;
   - the switch-heater check on the older iPS driver calls its private `_param_getter`;
   - `instruments/awg5204.py` presents the AWG5204 to the driver as a 5208 (`as_5208`).
-- **A flaky test** (seen 2026-12-12): `test_proteox.py`'s `test_reconnections_are_limited_then_unavailable_until_allowed_again`
-  failed twice (4 decs_visa starts counted, not 5), each time in qcodes-2026-12 while both environments' suites ran
-  at once; it passes alone (15 runs, also six at once), and the whole suite passes alone. Probably the simulated
-  decs_visa's restart on the same port meeting another test's port. To look at; meanwhile, if it fails, run the
-  suite again alone.
+- **Two flaky tests** (seen 2026-12-12), each failing only in qcodes-2026-12 while both environments' suites ran at
+  once, and passing alone (the whole suite too):
+  - `test_proteox.py`'s `test_reconnections_are_limited_then_unavailable_until_allowed_again` (twice: 4 decs_visa
+    starts counted, not 5; 15 runs alone passed, also six at once). Probably the simulated decs_visa's restart on
+    the same port meeting another test's port;
+  - `test_panel_controls.py`'s `test_stop_after_from_the_console` (once: "The queue hasn't started yet"; 6 runs
+    alone passed). Probably a wait too short under load.
+  To look at; meanwhile, if one fails, run the suite again alone.
 
 ## New features
 
@@ -126,7 +129,8 @@ features in more detail; this page only lists them.
   simpler, and first: **continuous streaming** with subscribe and `poll()` (same document, last section), from two
   sources: the demodulators (`demods/n/sample`, at their `rate`) and the aux inputs directly
   (`auxins/0/sample`, both inputs, 15 MSa/s / 2^averaging), for drift, noise, telegraph noise, a charge sensor;
-  as one long stream or a short stream at every point. Step 1: the bench script `tools/stream_check.py`
+  as one long stream or a short stream at every point: a `Stream(...)` acquisition, one array per point
+  (decided 2026-12-12). Step 1: the bench script `tools/stream_check.py`
   (losses, the highest rate kept up with, the real format of a sample): written 2026-12-12, to run in the lab.
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md). First, **controls declared in one place**
   (agreed 2026-12-04: [design_controls.md](design_controls.md)): one declaration per control (its unit, limits, how

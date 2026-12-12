@@ -157,16 +157,55 @@ clock (`/devN/clockbase`, 60 MHz). The fast sampling is done in the MFLI; the PC
 | the aux inputs, directly | `/devN/auxins/0/sample` | the aux ADC's 15 MSa/s / 2^`averaging` (`/devN/auxins/0/averaging`, 0 to 16: 15 MSa/s to ~229 Sa/s), each value the average of those 2^n | both inputs, as `ch0` and `ch1` (one node and one averaging setting for both; the names are in zhinst's library, to confirm on the MFLI: the bench script prints a sample) |
 
 **Two shapes of measurement**, one mechanism:
-- a whole measurement as **one long stream** (e.g. `Axis(control="time", duration=3600, stream=...)`), with the
-  usual held controls and events (`At`): drift, noise, telegraph noise, a record while a heater steps;
-- a **short stream at every point** of a sweep (e.g. 10 s of the charge sensor at each gate value): a trace per
-  point, stored like the VNA's traces will be (array acquisitions, roadmap.md).
+- a whole measurement as **one long stream**: drift, noise, telegraph noise;
+- a **short stream at every point** of a sweep (e.g. 10 s of the charge sensor at each bias and temperature): a
+  trace per point.
 
-To decide when it is designed in full: the description's names; saving every sample or block averages (a
-reduced rate chosen per measurement); which fields to keep (e.g. only `ch0`).
+**Decided (2026-12-12):**
+- **An acquisition, `Stream(...)`,** in `acquire=[...]` like `Demod()` and `Temperature(...)`: a trace at every
+  point of any sweep, e.g. `acquire=[Stream("auxin", averaging=6, duration=10)]` with axes of bias and temperature.
+  A long record is a sweep with no axes and one long stream. (So no events, `At`, during a stream for now; a
+  stream-fed time axis, which would allow them, can come later.)
+- **One array per point:** each trace saved with its own time axis as one QCoDeS `ParameterWithSetpoints` (compact
+  and fast for millions of samples; plottr shows it). The engine's first array acquisition: the VNA's traces
+  (array acquisitions, roadmap.md) will be stored the same way.
+- **Every sample, at the MFLI's rate:** the rate is chosen with the demodulator's `rate` or the aux inputs'
+  `averaging`; no averaging in the code for now (block averages can be added later).
+- **A loss is recorded and the measurement goes on:** a warning, the number lost in the metadata, and the gap
+  visible in the timestamps (as a missing fridge reading is).
 
-**Data volume:** one row per sample. 2000 Sa/s is 7.2 million rows an hour (roughly 0.5-1 GB in SQLite); the aux
-inputs at full rate, 15 million samples a SECOND. So the rate (or block averages) is chosen per measurement, and
+- **Written as** `Stream("demod0", duration=10)` (demodulator 0 at its rate from the lock-in settings; `rate=` to
+  change it; `duration` always required) and `Stream("auxin", inputs=[0], averaging=6, duration=10)` (the aux inputs directly: `inputs` says
+  which to save, [0], [1] or [0, 1], and `averaging`, 0 to 16: both required, with no default; Aux In 1 is 0, as the code counts the outputs from 0). Both
+  inputs come from one node with one `averaging`, so they share a rate; leaving one out halves the data stored
+  (probably not what crosses the network: the bench script will show). The pre-flight check warns when the
+  wiring uses an input (e.g. `aux_dc_add` adds aux0 through Aux In 1: input 0 would record that bias).
+- **Saved:** a demodulator's X and Y only, as read (RMS, V on sigin or A on currin, as `Demod()`'s X and Y): R,
+  phase and I or dI/dV are computed from them afterwards, as each extra array shortens the longest trace (below);
+  a normal `Demod()` still saves all five at every point. Each chosen aux input (`auxin0`, `auxin1`). Every trace the same length (duration x rate samples), a lost sample saved as NaN in its
+  place, so traces stay aligned and the dataset grids. Time within a trace: `<name>_t`, the SAME array at every
+  point (0, 1/rate, 2/rate, ... from the rate in force), as QCoDeS grids the data only then (checked: (T_mc, V_g,
+  auxin0_t) as 3D in both environments; with each trace's own times it refuses). The MFLI's timestamps only place
+  each sample in its slot (NaN where none came) and give each point's absolute start (a unix time, one value),
+  for drift.
+
+To check on Monday (the bench script): the fields of a sample as returned, then the code is fitted to them.
+
+**Built in three steps:** (1) the engine's first array acquisition (a trace per point, `ParameterWithSetpoints`,
+the pre-flight check giving the size): built 2026-12-12, tested with a stand-in acquisition; (2) `Stream(...)` against the simulated MFLI (subscribe, `poll()`, trim to
+length, NaN for losses); (3) the real poll format, from the bench script.
+
+**Data volume:** 2000 Sa/s is 7.2 million samples an hour; the aux inputs at full rate, 15 million samples a
+SECOND.
+
+**The longest trace** (checked 2026-12-12, both environments): QCoDeS saves each point as one SQLite row, 8 bytes
+per sample per array, and SQLite refuses a row over 1 GB (its limit is per ROW: the trace, its time axis, stored
+again at every point, and any other array share it). So a trace holds at most 1 GB / (8 B x the arrays per
+point) samples: one aux input (2 arrays) about 62 million, e.g. 4.4 min at averaging 6, 1.2 h at averaging 10;
+a demodulator's X and Y (3 arrays) about 42 million, 5.8 h at 2000 Sa/s. Over the limit, the row would be refused
+only at the END of the point, losing the whole trace (held in memory until then). **Decided: the pre-flight
+check refuses a trace over the limit** (a PROBLEM, saying the longest duration at that rate); below it, it gives
+the size. Longer records later: one long stream split into consecutive traces. So the rate (or block averages) is chosen per measurement, and
 the pre-flight check gives the size and refuses nothing (as planned for traces): a slow rate for a long record,
 a fast one for seconds.
 
