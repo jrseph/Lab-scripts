@@ -483,4 +483,5 @@ a new queue or setting, or to learn the code away from the fridge.
 | `python make_safe.py` | every MFLI output safely to 0 V and the AWG outputs off (bias first, then the AWG, then the gates), e.g. before re-cabling. See [safety.md](safety.md) |
 | `python preview_pulse.py square` | see a pulse from my_setup/pulses.py before using it (offline). See [pulses.md](pulses.md) |
 | `python tools/awg_check.py` | bench check of the AWG with a scope (levels and upload times); **not** on the fridge |
+| `python tools/stream_check.py` | bench check of streaming from the MFLI (demodulator 0 and the aux inputs, a few rates and polling intervals): samples lost, rates kept up with, the format of a sample. No outputs are touched: it changes demodulator 0's rate and enable and the aux input averaging, and puts them back. Close LabOne's plotting and scope tabs first. About 4 minutes; `--help` for the options |
 | `python tools/proteox_check.py` | check the connection to the Proteox (read-only): reads the mixing chamber temperature through decs_visa. Setting it up: [lab_pc_environment.md](lab_pc_environment.md) |

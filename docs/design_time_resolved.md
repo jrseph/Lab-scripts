@@ -170,7 +170,7 @@ inputs at full rate, 15 million samples a SECOND. So the rate (or block averages
 the pre-flight check gives the size and refuses nothing (as planned for traces): a slow rate for a long record,
 a fast one for seconds.
 
-**First, a bench script** (`tools/stream_check.py`, like tools/awg_check.py; it only reads, nothing moves): for each
+**First, a bench script** (`tools/stream_check.py`, written 2026-12-12, to run in the lab; it only reads, nothing moves): for each
 source, at a few rates and polling intervals, the samples received against those expected, any loss (DETECT,
 and the timestamps), how long each poll() takes; the highest rate kept up with over the network; the fields of
 a sample as returned (the nested dict), to write the code against the real format.

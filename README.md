@@ -69,6 +69,7 @@ scripts/
     tools/proteox_check.py     check the connection to the Proteox (read-only)
     tools/proteox_set_check.py try setting the mixing chamber once, by hand
     tools/awg_check.py         bench check of the AWG with a scope
+    tools/stream_check.py      bench check of streaming from the MFLI (no outputs touched; before streaming is built)
   --- the code itself (no need to open these to measure)
     config/               the wiring model and presets, the settings
     core/                 safety (Ctrl+C, cleanup), questions, logging, metadata, instrument set-up, the fridge
