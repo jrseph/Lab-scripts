@@ -55,10 +55,16 @@ class FakeFridge:
 
     def __init__(self, values=()):
         self.values = list(values)
+        self.also = []                                   # each read_also(...) asked, in order
 
     def fresh(self, name):
+        if name != "T_mc":
+            return 0.8, NoSleep.time() - self.AGE
         value = self.values.pop(0) if self.values else 0.0123
         return None if value is None else (value, NoSleep.time() - self.AGE)
+
+    def read_also(self, names):
+        self.also.append(list(names))
 
     def metadata(self):
         return {"fridge_T_mc_start": 0.0123, "decs_version": "0.9"}
@@ -372,6 +378,7 @@ def test_preflight_warnings_and_the_printed_report():
 class _Reader:
     def __init__(self, found):
         self.found, self.stopped = found, False
+        self.names, self.stale_after = ["T_mc"], 30.0
     def fresh(self, name):
         return self.found
     def stop(self, timeout=None):
@@ -383,6 +390,38 @@ class _Proteox:
     closed = False
     def close(self):
         self.closed = True
+
+
+def test_the_other_stages_are_read_only_during_a_measurement_that_acquires_them():
+    sweep = Sweep(name="stages", axes=[Axis(control="time", every=1.0, duration=2)], hold=HELD, end={"V_g": 0.3},
+                  acquire=[Demod(), Temperature("T_mc"), Temperature("T_still")])
+    fridge = FakeFridge()
+    outcome, _, ds, _ = simulate(sweep, fridge=fridge)
+    assert outcome == "completed", outcome
+    assert column(ds, "T_still") == [0.8, 0.8, 0.8] and column(ds, "T_mc") == [0.0123] * 3
+    assert fridge.also == [["T_still"], []], f"read during the measurement, then T_mc alone again: {fridge.also}"
+    assert ds.metadata["acquire"] == "Demod(), Temperature(T_mc), Temperature(T_still)"
+    warned = " ".join(estimate(sweep).warnings)
+    assert "each of its 2 fridge readings anew only about every 10 s (sometimes 20 s)" in warned, warned
+    plain = FakeFridge()
+    simulate(Sweep(name="mc", axes=[Axis(control="time", every=1.0, duration=1)], hold=HELD, end={"V_g": 0.3},
+                   acquire=[Demod(), Temperature("T_mc")]), fridge=plain)
+    assert plain.also == [], "T_mc alone: the reader isn't changed"
+    refused(lambda: Temperature("T_sorb"), "the fridge readings are: T_mc, T_still, T_cp, T_pt2, T_pt1")
+
+
+def test_read_also_switches_the_reader_and_waits_for_the_first_readings():
+    fridge = Fridge(_Proteox(), _Reader((0.8, real_time.time())))
+    fridge.read_also(["T_still", "T_cp", "T_mc", "T_still"])
+    assert fridge.reader.names == ["T_mc", "T_still", "T_cp"] and fridge.reader.stale_after == 50.0
+    fridge.read_also([])
+    assert fridge.reader.names == ["T_mc"] and fridge.reader.stale_after == 30.0
+    refused(lambda: fridge.read_also(["T_sorb"]), "Unknown fridge reading(s) T_sorb")
+    never = Fridge(_Proteox(), _Reader(None))
+    began = real_time.monotonic()
+    never.read_also(["T_pt1"], wait_s=0.3)
+    assert 0.3 <= real_time.monotonic() - began < 2.0, "waits for the first reading, then goes on without it"
+    assert never.reader.names == ["T_mc", "T_pt1"]
 
 
 def test_the_fridge_for_a_run():

@@ -123,6 +123,7 @@ Each measurement reads, at every point, what is in its `acquire` list (written i
 | `Demod()` | `I` (DC) or `dIdV` (lock-in), `demod_X`, `demod_Y`, `demod_R`, `demod_phase`, from one sample | MFLI |
 | `Demod(1, harmonic=2)` | demodulator 1 (or 2, 3) at 2 (any whole number) times the lock-in frequency, raw: `demod1_X`, `demod1_Y`, `demod1_R`, `demod1_phase` (RMS, V on sigin or A on currin; no dI/dV) | MFLI |
 | `Temperature("T_mc")` | `T_mc` (K): the mixing chamber, as last read in the background (DECS gives a new reading about every 5 s, sometimes ~10 s); on a time axis also `T_mc_time` | Proteox |
+| `Temperature("T_still")` | the other stages the same way: `"T_still"`, `"T_cp"` (cold plate), `"T_pt2"`, `"T_pt1"` (the PT2 and PT1 plates). Read in the background only during a measurement that acquires them, in turn with `T_mc` (about 5 s each, so with n readings each is new about every n x 5 s); the measurement first waits for one reading of each (about 5 s each). Their commands are to confirm with `python tools/proteox_check.py` | Proteox |
 
 Leaving `acquire` out means `[Demod()]`: exactly what every measurement has always saved. So
 `acquire=[Demod(), Temperature("T_mc")]` adds the fridge's temperature to a lock-in measurement, and

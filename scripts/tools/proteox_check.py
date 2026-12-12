@@ -10,6 +10,8 @@ docs/lab_pc_environment.md. What it does:
      remote mode, with no other user holding control), and reads *IDN? (the DECS version).
   2. Reads the mixing chamber temperature a few times, one second apart; then its setpoint and heater power
      once each, and says whether setting would be allowed (decs_visa's command list against the DECS version).
+     Then each other stage once (still, cold plate, PT2, PT1: for Temperature("T_still") etc.), with how long
+     each reply took. Check them against the DECS GUI.
   3. Reads it in the background for 10 s (--background), as a measurement would: one reading a second.
   4. Disconnects. If it started decs_visa, it stops it, so the DECS GUI can take control back (--keep: leave it
      running, e.g. to run this again straight away).
@@ -30,7 +32,7 @@ import yaml
 from core import run_lock
 from core.logs import setup_logging
 from core.setup_station import STATION_CONFIG_PATH
-from instruments.proteox import BackgroundReader, DecsVisaServer, FridgeUnavailable, Proteox
+from instruments.proteox import READINGS, BackgroundReader, DecsVisaServer, FridgeUnavailable, Proteox
 
 
 @run_lock.exclusive("python tools/proteox_check.py")
@@ -92,6 +94,15 @@ def main() -> int:
                 found = f"failed ({e})"
             logging.info(f"{name}: {found}")
             report.append(f"{name}: {found}")
+        for name in ("T_still", "T_cp", "T_pt2", "T_pt1"):
+            asked = time.monotonic()
+            try:
+                found = f"{fridge.read(name, attempts=1):.4g} K"
+            except FridgeUnavailable as e:
+                found = f"failed ({e})"
+            found += f" (the reply took {time.monotonic() - asked:.1f} s)"
+            logging.info(f"{name}: {found}")
+            report.append(f"{name} ({READINGS[name].label.lower()}): {found}")
         problem = fridge.set_problem()
         report.append("setting: allowed (try it with python tools/proteox_set_check.py)" if problem is None
                       else f"setting: REFUSED: {problem}")

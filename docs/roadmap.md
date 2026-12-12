@@ -73,6 +73,11 @@ features in more detail; this page only lists them.
     and reads QCoDeS's private `_address`;
   - the switch-heater check on the older iPS driver calls its private `_param_getter`;
   - `instruments/awg5204.py` presents the AWG5204 to the driver as a 5208 (`as_5208`).
+- **A flaky test** (seen 2026-12-12): `test_proteox.py`'s `test_reconnections_are_limited_then_unavailable_until_allowed_again`
+  failed twice (4 decs_visa starts counted, not 5), each time in qcodes-2026-12 while both environments' suites ran
+  at once; it passes alone (15 runs, also six at once), and the whole suite passes alone. Probably the simulated
+  decs_visa's restart on the same port meeting another test's port. To look at; meanwhile, if it fails, run the
+  suite again alone.
 
 ## New features
 
@@ -83,10 +88,14 @@ features in more detail; this page only lists them.
   and the pulse tube's own PT1/PT2 sensors, the magnet, the sorb; the still heater power (also settable);
   the ³He flow, pressures P1 to P6 and the OVC; and it can write to DECS's event log (`PUBLISH`). DECS answers
   about one reading per 5 s, which limits how much can be read during a run. Ideas, roughly in order:
-  1. **More readings, and a fridge snapshot at the start AND end of every run** (`read_fridge` as a list of
-     channels): the start-to-end change shows how much the whole fridge warmed during a measurement.
-  2. **Any fridge reading as an acquisition** (generalising `Temperature("T_mc")`), each value saved with its
-     read time (with several channels, each updates only every N x 5 s).
+  1. **The fridge's stage temperatures as acquisitions:** built 2026-12-12 (`Temperature("T_still")`, `"T_cp"`,
+     `"T_pt2"`, `"T_pt1"`), read in the background only during the measurements that ask for them. To do in the
+     lab: `python tools/proteox_check.py`, which reads and times each one once (the decs_visa commands are from
+     its command list, untried here; and DR2/DR1 are taken to be the PT2/PT1 plates: check against the DECS GUI).
+     The OVC pressure and P1 to P6 later, when wanted.
+  2. *(Dropped 2026-12-12: extra fridge readings in every run's metadata, at its start and end. DECS takes about
+     5 s per reading, so about 30 s at each end of every run. Every run keeps `fridge_T_mc_start`, which costs
+     nothing: it is the background reader's latest.)*
   3. **A fridge log for the whole queue:** one dataset on a time axis with the chosen channels AND our own events
      (measurement start/end, bias on/off, gate, field and temperature steps, pulse on/off), so device control and
      fridge heating line up without any work afterwards. Optionally the same events in DECS's event log.

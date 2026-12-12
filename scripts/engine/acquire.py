@@ -17,8 +17,14 @@ Leaving `acquire` out means [Demod()]: the lock-in's demodulator, exactly as bef
                           instruments/proteox.py; DECS gives a new reading about every 5 s, sometimes ~10 s): a point
                           never waits for the fridge. With a time axis, also T_mc_time: when that reading was taken,
                           in s on the time axis's clock (so time - T_mc_time is the reading's age, usually under 10 s).
+    Temperature("T_still")  the other stages the same way: "T_still", "T_cp" (cold plate), "T_pt2", "T_pt1" (the PT2
+                          and PT1 plates). The background reader reads them only during a measurement that acquires
+                          them, in turn with T_mc: DECS takes about 5 s per reading, so with n readings each one (T_mc
+                          too) is new about every n x 5 s. The measurement waits for the first reading of each before
+                          it starts (about 5 s each).
 
     acquire=[Demod(), Temperature("T_mc")]      both, at every point
+    acquire=[Demod(), Temperature("T_mc"), Temperature("T_still")]
     acquire=[Demod(), Demod(1, harmonic=2), Demod(2, harmonic=3), Demod(3, harmonic=4)]
                                                 dI/dV, and the 2nd, 3rd and 4th harmonics
     acquire_always = [Temperature("T_mc")]      (main.py) added to what every measurement acquires
@@ -29,7 +35,7 @@ Two rules keep this safe:
     sigout's per-demodulator enables or amplitudes, so it adds no excitation.)
   - What a failed reading does is the acquisition's own rule:
       Demod: an error stops the measurement (its cleanup runs, as always);
-      Temperature: no reading in the last 30 s (or no fridge connected) saves NaN for that point (plottr leaves a
+      Temperature: no reading in the last 30 s (+10 s per other reading; or no fridge connected) saves NaN for that point (plottr leaves a
       gap); the number of such points goes in the metadata (T_mc_missing), and the measurement goes on.
 
 For the engine (engine/sweep.py), each acquisition has:
@@ -56,7 +62,7 @@ from config.settings import FILTER, at_values
 from instruments.proteox import READINGS
 from instruments.mfli import MFLIReadout
 
-TEMPERATURES = ("T_mc",)      # the temperatures the background reader reads (core/fridge.py)
+TEMPERATURES = ("T_mc", "T_still", "T_cp", "T_pt2", "T_pt1")     # the fridge's stages (instruments/proteox.py)
 DEMODULATORS = 4              # the MFLI's (with the MD option): 0 is the lock-in's own; 1 to 3 for harmonics
 MAX_HARMONIC = 1023           # the largest the MFLI's demodulators take
 
@@ -205,7 +211,7 @@ class HarmonicReading:
 
 class Temperature(BaseModel):
     """A fridge temperature, from the background reader (see the module docstring). Temperature("T_mc"): the
-    mixing chamber (the only one so far)."""
+    mixing chamber; "T_still", "T_cp", "T_pt2", "T_pt1": the other stages."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     kind: Literal["temperature"] = "temperature"
     reading: str = "T_mc"

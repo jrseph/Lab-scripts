@@ -44,7 +44,7 @@ FOLDER = os.environ.get("LAB_SCRIPTS_SIMULATED_DIR") or os.path.join(tempfile.ge
 
 # The modules whose waits are skipped in a fast simulation (each has `import time` and waits with time.sleep)
 FAST_MODULES = ("engine.sweep", "instruments.mfli", "instruments.mips",
-                "instruments.temperature", "instruments.awg5204", "core.reconnect")
+                "instruments.temperature", "instruments.awg5204", "core.reconnect", "core.fridge")
 
 
 # ---------------------------------------------------------------- the clock
@@ -217,13 +217,18 @@ class SimulatedFridge:
         now = self.clock.time()
         self._from, self._to, self._since = self._at(now), float(target), now
 
+    OTHERS = {"T_still": 0.8, "T_cp": 0.1, "T_pt2": 3.5, "T_pt1": 45.0}    # K: the other stages, fixed
+
     def fresh(self, name: str):
         """(K, unix time) of the latest reading, as core/fridge.py's."""
-        if name != "T_mc":
-            return None
         now = self.clock.time()
         read_at = self._start + math.floor((now - self._start) / self.READ_EVERY_S) * self.READ_EVERY_S
+        if name != "T_mc":
+            return (self.OTHERS[name], read_at) if name in self.OTHERS else None
         return self._at(read_at), read_at
+
+    def read_also(self, names) -> None:
+        """As core/fridge.py's (the other stages are always there)."""
 
     def metadata(self) -> dict:
         return {"fridge_T_mc_start": self.fresh("T_mc")[0], "decs_version": "simulated"}

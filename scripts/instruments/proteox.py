@@ -59,8 +59,7 @@ WHO STOPS decs_visa
 
 ADDING READINGS
   Each is one line in READINGS below. decs_visa also offers, with these commands (its command_dictionary.py):
-  the still get_STILL_T, cold plate get_CP_T, PT2 plate get_DR2_T, PT1 plate get_DR1_T (K); the pressures
-  get_P1_P to get_P6_P and get_OVC_P (Pa: set positive=False for these).
+  the pressures get_P1_P to get_P6_P and get_OVC_P (Pa: set positive=False for these).
 """
 
 import atexit
@@ -103,6 +102,11 @@ READINGS = {
     "T_mc": Reading("get_MC_T", "K", "Mixing chamber temperature"),
     "T_mc_setpoint": Reading("get_MC_T_SP", "K", "Mixing chamber setpoint", positive=False),
     "P_mc": Reading("get_MC_H", "W", "Mixing chamber heater power", positive=False),
+    # The other stages (from decs_visa's command list; to confirm on this fridge: python tools/proteox_check.py)
+    "T_still": Reading("get_STILL_T", "K", "Still temperature"),
+    "T_cp": Reading("get_CP_T", "K", "Cold plate temperature"),
+    "T_pt2": Reading("get_DR2_T", "K", "PT2 plate temperature"),
+    "T_pt1": Reading("get_DR1_T", "K", "PT1 plate temperature"),
 }
 
 

@@ -765,6 +765,11 @@ def run_sweep(station, exp, sweep: Sweep, *,
     readings = [acquisition.start(station=station, config=config, wiring=wiring, fridge=fridge, timing=timing)
                 for acquisition in sweep.acquisitions()]
     demod = next((reading for reading in readings if isinstance(reading, DemodReading)), None)   # demodulator 0
+    # Fridge readings besides T_mc (e.g. Temperature("T_still")): the background reader reads them during this
+    # measurement only (back to T_mc alone at the end)
+    fridge_also = [a.reading for a in sweep.acquisitions() if isinstance(a, Temperature) and a.reading != "T_mc"]
+    if fridge is not None and fridge_also:
+        fridge.read_also(fridge_also)
     harmonics = [reading for reading in readings if isinstance(reading, HarmonicReading)]       # 1 to 3
 
     def settling_time() -> float:
@@ -1159,6 +1164,11 @@ def run_sweep(station, exp, sweep: Sweep, *,
                              f"measured. {state}.")
             else:
                 logging.info(f"Stopped before any data was taken. {state}.")
+        if fridge is not None and fridge_also:
+            try:
+                fridge.read_also([])
+            except Exception as e:
+                logging.warning(f"The fridge's background reader couldn't go back to T_mc alone ({type(e).__name__}: {e})")
         # What is only known at the end (e.g. fridge readings missing, the time axis's start): after the cleanup
         end_metadata = _end_metadata(readings, time_axis, clock, DROPOUTS[dropouts_before:])
         if temperature is not None:

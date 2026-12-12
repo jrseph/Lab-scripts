@@ -4,6 +4,7 @@ whole queue (asked again as soon as each reading comes: DECS gives a new one abo
 
     fridge = connect_fridge(station)     # a Fridge, or None if it can't be connected (logged; never an error)
     fridge.fresh("T_mc")                 # (K, unix time) of the latest reading, or None if none in the last 30 s
+    fridge.read_also(["T_still"])        # also read these in the background (in turn with T_mc), until read_also([])
     fridge.metadata()                    # added to every run's metadata: fridge_T_mc_start, decs_version
     fridge.status()                      # one line for the confirmation screen
     fridge.set_problem()                 # why setting would be refused (None: it can be set)
@@ -16,9 +17,13 @@ connected, decs_visa holds control of DECS, so the DECS GUI can't take control u
 """
 
 import logging
+import time
 from typing import Optional
 
-from instruments.proteox import BackgroundReader
+from instruments.proteox import READINGS, BackgroundReader
+
+STALE_S = 30.0                  # a reading older than this is no reading...
+STALE_PER_READING_S = 10.0      # ...plus this for each reading read besides T_mc (each takes about 5 s, up to ~11 s)
 
 
 class Fridge:
@@ -27,6 +32,27 @@ class Fridge:
 
     def fresh(self, name: str) -> Optional[tuple[float, float]]:
         return self.reader.fresh(name)
+
+    def read_also(self, names, wait_s: float = 60.0) -> None:
+        """The background reader reads these too (in turn with T_mc), e.g. during a measurement that acquires them;
+        read_also([]) goes back to T_mc alone. Waits (up to wait_s) for the first reading of each new one."""
+        names = [name for name in dict.fromkeys(names) if name != "T_mc"]
+        unknown = [name for name in names if name not in READINGS]
+        if unknown:
+            raise ValueError(f"Unknown fridge reading(s) {', '.join(unknown)}: the readings are {', '.join(READINGS)}.")
+        new = [name for name in names if name not in self.reader.names]
+        self.reader.stale_after = STALE_S + STALE_PER_READING_S * len(names)
+        self.reader.names = ["T_mc", *names]
+        if not new:
+            return
+        logging.info(f"Fridge: reading {', '.join(new)} too, during this measurement (about 5 s each, in turn with "
+                     f"T_mc); waiting for the first reading{'s' if len(new) > 1 else ''}...")
+        deadline = time.monotonic() + wait_s
+        while any(self.fresh(name) is None for name in new) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        missing = [name for name in new if self.fresh(name) is None]
+        if missing:
+            logging.warning(f"Fridge: no {', '.join(missing)} reading after {wait_s:g} s: going on (NaN until one comes).")
 
     def metadata(self) -> dict:
         """The fridge at the start of a run (attempted, never required: a missing reading is left out)."""

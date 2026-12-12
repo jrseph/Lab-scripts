@@ -279,10 +279,14 @@ def _time_warnings(sweep: Sweep, config: UserConfig) -> list[str]:
                             f"smooth trace; for independent points, make `every` at least {shown:g} s."}
     if config.mfli is not None and any(isinstance(a, Demod) for a in acquisitions):
         warnings += _at_every_value(sweep, config.mfli, ("time_constant", "settle"), faster_than_settling)
-    if any(isinstance(a, Temperature) for a in acquisitions) and every < FRIDGE_READ_EVERY_S:
-        warnings.append(f"Time axis: a point every {axis.every:g} s, but DECS gives a new fridge reading only about "
-                        f"every {FRIDGE_READ_EVERY_S:g} s (sometimes 10 s): several points in a row will have the "
-                        f"same temperature.")
+    fridge_readings = {"T_mc"} | {a.reading for a in acquisitions if isinstance(a, Temperature)}
+    fridge_every = FRIDGE_READ_EVERY_S * len(fridge_readings)     # (read in turn: about 5 s each)
+    if any(isinstance(a, Temperature) for a in acquisitions) and every < fridge_every:
+        each = (f"each of its {len(fridge_readings)} fridge readings anew" if len(fridge_readings) > 1 else
+                "a new fridge reading")
+        warnings.append(f"Time axis: a point every {axis.every:g} s, but DECS gives {each} only about "
+                        f"every {fridge_every:g} s (sometimes {2 * fridge_every:g} s): several points in a row will "
+                        f"have the same temperature.")
     return warnings
 
 

@@ -60,6 +60,7 @@ The lock-in's settings stay where they are (`lockin`, the presets, `lockin=` per
 |---|---|---|---|
 | `Demod()` | `I` or `dIdV`, `demod_X`, `demod_Y`, `demod_R`, `demod_phase` (today's columns) | MFLI | first: the default, identical to today |
 | `Temperature("T_mc")` | `T_mc` (K), and `T_mc_time` (s): when that reading was taken, from the start of the measurement | Proteox | with the Proteox (read in the background: a new reading about every 5 s, DECS's pace) |
+| `Temperature("T_still")`, `"T_cp"`, `"T_pt2"`, `"T_pt1"` | the other stages, as `T_mc` | Proteox | built 2026-12-12: read in the background only during a measurement that acquires them, in turn with `T_mc` |
 | `TimeTraces(...)` | a trace per shot, against its own time axis | MFLI | [design_time_resolved.md](design_time_resolved.md) |
 | `Demod(1, harmonic=2)` | `demod1_X`, `demod1_Y`, `demod1_R`, `demod1_phase`: demodulator 1 (2, 3) at a harmonic, raw | MFLI | built 2026-12-10 (build step 6) |
 | later: `AuxIn(1)`, a VNA trace, a Keithley | | | each a new class; the engine doesn't change |
@@ -67,7 +68,7 @@ The lock-in's settings stay where they are (`lockin`, the presets, `lockin=` per
 Each is a small pydantic model (like `Sweep` and the pulse shapes), so it is checked as soon as it is written,
 saved in the metadata, and a GUI can make a form from it later.
 
-Built: `Demod()`, `Demod(n, harmonic=k)` (n = 1 to 3) and `Temperature("T_mc")`. `T_mc_time` is on the time
+Built: `Demod()`, `Demod(n, harmonic=k)` (n = 1 to 3) and `Temperature(...)` for each stage. `T_mc_time` is on the time
 axis's clock (the same zero as the `time` column), so `time - T_mc_time` is the reading's age.
 
 ## The interface
