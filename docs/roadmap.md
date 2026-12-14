@@ -9,10 +9,8 @@ ready for on-chip EPR and reflectometry later.
 
 ## Lab checks still to do
 
-- **Streaming:** `python tools/stream_check.py` (close LabOne's plot and scope tabs first; no run going). It prints
-  the losses, the highest rate kept up with and the real format of a sample: send the summary back.
-- **The fridge's stage temperatures:** `python tools/proteox_check.py` reads and times `T_still`, `T_cp`, `T_pt2`,
-  `T_pt1` once. Check them against the DECS GUI (DR2/DR1 are taken to be the PT2/PT1 plates).
+- **Streaming on the MFLI** (fitted 2026-12-14): a short `examples/streams.py` measurement of each kind, e.g.
+  `noise_vs_bias` and `demod_record` with shorter durations: no loss in the log, and both open in plottr.
 - **Addresses:** copy the lab PC's `config/station_config.yaml` into `my_setup/` (a run says if it is missing).
 - **The new environment** (`qcodes-2026-12`, on the lab PC since 2026-12-11): see the iPS connect once (if it
   doesn't: edit 2 in [lab_pc_environment.md](lab_pc_environment.md)). `qcodes-2026` stays until then.
@@ -56,9 +54,7 @@ ready for on-chip EPR and reflectometry later.
 
 ## Next
 
-1. **Streaming, step 3:** fit `instruments/mfli_stream.py` to what `stream_check.py` prints: `AUX_FIELDS` and
-   where a loss is flagged (both marked as assumptions in the code).
-2. **A VNA acquisition** (EPR, reflectometry): e.g. S21 or S11 against frequency, one trace per point, on top of the
+1. **A VNA acquisition** (EPR, reflectometry): e.g. S21 or S11 against frequency, one trace per point, on top of the
    arrays the engine already has. First: the VNA model and its QCoDeS driver. Then a short design note (its
    controls: power, IF bandwidth, span; what is saved; its safety class) before any code.
 

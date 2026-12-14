@@ -135,7 +135,7 @@ the pre-flight check would warn when the requested rate is far above what the pr
 
 ## Continuous streaming (untriggered): a separate, simpler plan
 
-Added 2026-12-12; nothing built. For slow drift and noise, telegraph noise, a charge sensor's current: every
+Added 2026-12-12; built 2026-12-12 to 14 and fitted to the MFLI (below). For slow drift and noise, telegraph noise, a charge sensor's current: every
 sample, gap-free, for seconds to hours, with no trigger. Simpler than the triggered traces above, so it can come
 first.
 
@@ -154,7 +154,7 @@ clock (`/devN/clockbase`, 60 MHz). The fast sampling is done in the MFLI; the PC
 | Source | Node | Rate | Contents |
 |---|---|---|---|
 | a demodulator | `/devN/demods/n/sample` | the demodulator's `rate` (2000 Sa/s in my_setup/lockin.py) | X, Y (and the aux inputs at that rate, the oscillator frequency, ...); several demodulators (e.g. the harmonics) subscribed together |
-| the aux inputs, directly | `/devN/auxins/0/sample` | the aux ADC's 15 MSa/s / 2^`averaging` (`/devN/auxins/0/averaging`, 0 to 16: 15 MSa/s to ~229 Sa/s), each value the average of those 2^n | both inputs, as `ch0` and `ch1` (one node and one averaging setting for both; the names are in zhinst's library, to confirm on the MFLI: the bench script prints a sample) |
+| the aux inputs, directly | `/devN/auxins/0/sample` | 937.5 kSa/s / 2^`averaging` (`/devN/auxins/0/averaging`, 0 to 16), at most 234,375 Sa/s (averaging 0 to 2): measured, NOT the aux ADC's quoted 15 MSa/s | both inputs in every sample, as `auxin0` and `auxin1` (one node and one averaging setting for both) |
 
 **Two shapes of measurement**, one mechanism:
 - a whole measurement as **one long stream**: drift, noise, telegraph noise;
@@ -178,7 +178,7 @@ clock (`/devN/clockbase`, 60 MHz). The fast sampling is done in the MFLI; the PC
   change it; `duration` always required) and `Stream("auxin", inputs=[0], averaging=6, duration=10)` (the aux inputs directly: `inputs` says
   which to save, [0], [1] or [0, 1], and `averaging`, 0 to 16: both required, with no default; Aux In 1 is 0, as the code counts the outputs from 0). Both
   inputs come from one node with one `averaging`, so they share a rate; leaving one out halves the data stored
-  (probably not what crosses the network: the bench script will show). The pre-flight check warns when the
+  (both still cross the network: every sample carries both). The pre-flight check warns when the
   wiring uses an input (e.g. `aux_dc_add` adds aux0 through Aux In 1: input 0 would record that bias).
 - **Saved:** a demodulator's X and Y only, as read (RMS, V on sigin or A on currin, as `Demod()`'s X and Y): R,
   phase and I or dI/dV are computed from them afterwards, as each extra field adds a full trace to the data (it
@@ -190,22 +190,33 @@ clock (`/devN/clockbase`, 60 MHz). The fast sampling is done in the MFLI; the PC
   each sample in its slot (NaN where none came) and give each point's absolute start (a unix time, one value),
   for drift.
 
-To check on Monday (the bench script): the fields of a sample as returned, then the code is fitted to them.
+**Checked on the MFLI** (2026-12-14, dev4324, `python tools/stream_check.py`, 15 s per case):
+- a sample is a dict of arrays: `timestamp`, the fields (a demodulator's `x`, `y`, `frequency`, `phase`, `auxin0`,
+  `auxin1`, ...; the aux inputs' `auxin0`, `auxin1`) and a dict `time` whose `dataloss` and `blockloss` flag a
+  loss;
+- the demodulator's rate is rounded by the MFLI (1000, 10^4, 10^5 Sa/s asked: 837, 13,393, 107,143 given; the code
+  reads it back);
+- the aux inputs' rate, from the timestamps: 117,188, 14,648 and 916 Sa/s at averaging 3, 6 and 10
+  (937.5 kSa/s / 2^n), and 234,375 Sa/s at averaging 0, the most it streams (`aux_rate()` in
+  instruments/mfli_stream.py; a stream stops if its timestamps disagree);
+- nothing lost when polling every 0.5 s (as the code does), up to 107 kSa/s from the demodulator and 234 kSa/s
+  from the aux inputs; one loss (5 s of samples) at 107 kSa/s polled every 2 s.
 
 **Built in three steps:** (1) the engine's first array acquisition (a trace per point, `ParameterWithSetpoints`,
 the pre-flight check giving the size): built 2026-12-12, tested with a stand-in acquisition; (2) `Stream(...)` against the simulated MFLI (subscribe, `poll()`, trim to
 length, NaN for losses): built 2026-12-12 (engine/acquire.py, instruments/mfli_stream.py, the simulated data server
-in simulated/mfli.py; examples/streams.py); (3) the real poll format, from the bench script.
+in simulated/mfli.py; examples/streams.py); (3) fitted to the real format and rates: done 2026-12-14.
 
-**Data volume:** 2000 Sa/s is 7.2 million samples an hour; the aux inputs at full rate, 15 million samples a
-SECOND.
+**Data volume:** 2000 Sa/s is 7.2 million samples an hour; the aux inputs at their top rate, 234,375 samples a
+second (840 million an hour).
 
 **The longest trace** (checked 2026-12-14, both environments): QCoDeS saves each trace in an SQLite row of its own
 (one row per field, e.g. `auxin0` and `auxin1` apart, each with its own copy of the time axis), 8 bytes per
 sample, and SQLite refuses a row over 1 GB. So each field's trace holds at most 1 GB / (2 x 8 B), about 62
-million samples, however many fields: e.g. 4.4 min at averaging 6, 1.2 h at averaging 10, 8.7 h for a
-demodulator at 2000 Sa/s. (Corrected: on 2026-12-12 this said one row per point, all fields sharing it, and gave
-shorter limits.) Each point stores fields x 2 x samples x 8 B. Over the limit, the row would be refused only at
+million samples, however many fields: e.g. 4 min 27 s for the aux inputs at their top rate (averaging 0 to 2),
+71 min at averaging 6, 19 h at averaging 10, 8.7 h for a demodulator at 2000 Sa/s. (Corrected twice: on
+2026-12-12 this said one row per point, all fields sharing it; and it took the aux inputs' rate to be 15 MSa/s /
+2^averaging, until measured on 2026-12-14.) Each point stores fields x 2 x samples x 8 B. Over the limit, the row would be refused only at
 the END of the point, losing the trace (held in memory until then). **Decided: the pre-flight check refuses a
 trace over the limit** (a PROBLEM, saying the longest duration at that rate); below it, it gives the size. A
 measurement with traces doesn't keep the whole dataset in memory as well (QCoDeS's in_memory_cache, off).
@@ -213,10 +224,9 @@ Longer records later: one long stream split into consecutive traces. So the rate
 the pre-flight check gives the size and refuses nothing (as planned for traces): a slow rate for a long record,
 a fast one for seconds.
 
-**First, a bench script** (`tools/stream_check.py`, written 2026-12-12, to run in the lab; it only reads, nothing moves): for each
+**The bench script** (`tools/stream_check.py`, written 2026-12-12, run 2026-12-14: results above; it only reads, nothing moves): for each
 source, at a few rates and polling intervals, the samples received against those expected, any loss (DETECT,
 and the timestamps), how long each poll() takes; the highest rate kept up with over the network; the fields of
 a sample as returned (the nested dict), to write the code against the real format.
 
-VNA traces (2027) are another kind of acquisition again: one trace per point, the array acquisitions in
-roadmap.md.
+VNA traces are another acquisition on the same arrays: one trace per point (roadmap.md, "Next").
