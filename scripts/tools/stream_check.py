@@ -7,7 +7,8 @@ rates, and what does a sample look like? (docs/design_time_resolved.md, "Continu
 
 Two sources, each at a few rates, each polled at a few intervals (a sleep, then one poll for what has arrived):
   - demodulator 0:  /devN/demods/0/sample, at its rate (--demod-rates, Sa/s; the MFLI rounds them);
-  - the aux inputs: /devN/auxins/0/sample, at 15 MSa/s / 2^averaging (--averaging, 0 to 16).
+  - the aux inputs: /devN/auxins/0/sample, at 937.5 kSa/s / 2^averaging, at most 234,375 Sa/s (--averaging, 0 to
+    16; measured 2026-12-14, aux_rate() in instruments/mfli_stream.py).
 For each: the rate measured from the MFLI's timestamps, the samples received, the samples LOST (gaps in the
 timestamps), what poll() itself said about a loss, and how long each poll() took. First, a sample of each source
 printed in full (its fields), to write the real code against.
@@ -31,8 +32,8 @@ import numpy as np
 import yaml
 
 from core import run_lock
+from instruments.mfli_stream import aux_rate
 
-AUX_ADC_RATE = 15e6          # Sa/s: the aux inputs' ADC; averaging n gives AUX_ADC_RATE / 2**n
 DETECT = 0x0008              # poll() flag: detect data-loss holes (zhinst.core's poll docstring)
 MAX_PER_POLL = 10e6          # samples: a longer interval at a high rate would need GBs in one poll
 
@@ -251,7 +252,7 @@ def main(argv=None) -> int:
         for n in args.averaging:
             daq.setInt(f"/{dev}/auxins/0/averaging", n)
             daq.sync()
-            nominal = AUX_ADC_RATE / 2 ** n
+            nominal = aux_rate(n)
             for interval in args.poll:
                 interval = min(interval, MAX_PER_POLL / nominal)
                 print(f"\nAux inputs at averaging {n} ({nominal:,.0f} Sa/s expected), a poll every {interval:g} s, "

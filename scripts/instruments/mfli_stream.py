@@ -19,10 +19,9 @@ It only READS: nothing is output. It sets the aux inputs' averaging (auxin), or 
 (rate=), for this measurement: the next measurement's lock-in settings set the rate again.
 
 THE FORMAT of a polled sample (poll(..., flat=True)[path]): a dict of arrays, one value per sample, with
-"timestamp" (in ticks of /devN/clockbase). The fields read: DEMOD_FIELDS, AUX_FIELDS below. Two ASSUMPTIONS, to
-check with python tools/stream_check.py on the MFLI (it prints a sample of each, and finds a loss flag anywhere in
-it): AUX_FIELDS (the names are in zhinst's library), and the loss flag as a top-level "dataloss" (zhinst may put
-it in a nested dict).
+"timestamp" (in ticks of /devN/clockbase), the fields read (DEMOD_FIELDS, AUX_FIELDS below), and a dict "time"
+whose "dataloss" and "blockloss" say if the data server lost samples (LOSS_FLAGS). Seen on dev4324 with
+python tools/stream_check.py (2026-12-14).
 """
 
 import logging
@@ -31,12 +30,27 @@ from dataclasses import dataclass
 
 import numpy as np
 
-AUX_ADC_RATE = 15e6            # Sa/s: the aux inputs' ADC; averaging n gives AUX_ADC_RATE / 2**n
+AUX_BASE_RATE = 937_500.0      # Sa/s: the aux inputs' stream at averaging 0, before the cap (aux_rate)
+AUX_MAX_RATE = 234_375.0       # Sa/s: the most the MFLI streams the aux inputs at
 POLL_EVERY_S = 0.5             # s between polls (the MFLI keeps every sample meanwhile)
 EXTRA_WAIT_S = 10.0            # s after the duration to wait for the last samples
-DETECT = 0x0008                # poll() flag: detect data loss (its "dataloss" field)
+DETECT = 0x0008                # poll() flag: detect data loss (the sample's time.dataloss)
 DEMOD_FIELDS = {"X": "x", "Y": "y"}           # what is saved (as read: RMS) -> the sample's field
-AUX_FIELDS = {0: "ch0", 1: "ch1"}             # Aux In 1 and 2 -> the sample's field (ASSUMED: see above)
+AUX_FIELDS = {0: "auxin0", 1: "auxin1"}       # Aux In 1 and 2 -> the sample's field
+LOSS_FLAGS = ("dataloss", "blockloss")        # in the sample's "time" dict: non-zero if samples were lost
+
+
+def _loss_flagged(chunk) -> bool:
+    """Whether the data server says it lost samples in this chunk (its time.dataloss or time.blockloss)."""
+    flags = chunk.get("time") or {}
+    return any(np.any(np.asarray(flags.get(name, 0)) != 0) for name in LOSS_FLAGS)
+
+
+def aux_rate(averaging: int) -> float:
+    """Sa/s of /devN/auxins/0/sample at this averaging: 937.5 kSa/s / 2^averaging, at most 234,375 Sa/s. Measured on
+    dev4324 with python tools/stream_check.py (2026-12-14, averaging 0, 3, 6 and 10): the stream is slower than the
+    aux ADC's quoted 15 MSa/s. (take() stops if the timestamps disagree.)"""
+    return min(AUX_BASE_RATE / 2 ** int(averaging), AUX_MAX_RATE)
 
 
 @dataclass
@@ -62,7 +76,7 @@ class MFLIStream:
         elif source == "auxin":
             self.daq.setInt(f"/{dev}/auxins/0/averaging", int(averaging))
             self.daq.sync()
-            self.rate = AUX_ADC_RATE / 2 ** int(averaging)
+            self.rate = aux_rate(averaging)
             self.path = f"/{dev}/auxins/0/sample"
             self.fields = {f"auxin{i}": AUX_FIELDS[i] for i in inputs}
         else:
@@ -90,6 +104,7 @@ class MFLIStream:
                     stamps = np.asarray(chunk["timestamp"], dtype=np.int64)
                     if stamps.size == 0:
                         continue
+                    self._check_step(stamps)
                     if first is None:
                         first = int(stamps[0])
                     slots = np.rint((stamps - first) / self.step).astype(np.int64)
@@ -97,7 +112,7 @@ class MFLIStream:
                     for name, field in self.fields.items():
                         traces[name][slots[keep]] = np.asarray(chunk[field], dtype=float)[keep]
                     filled[slots[keep]] = True
-                    if np.any(np.asarray(chunk.get("dataloss", 0)) != 0):
+                    if _loss_flagged(chunk):
                         flagged = True
                     done = done or bool(slots[-1] >= self.samples - 1)
         finally:
@@ -107,3 +122,14 @@ class MFLIStream:
             logging.warning(f"Stream {self.path}: {lost:,} of {self.samples:,} samples lost in this trace (saved as NaN)"
                             + (" (the MFLI's data server reported a loss)" if flagged else ""))
         return Taken(traces, start_unix, lost, flagged)
+
+    def _check_step(self, stamps) -> None:
+        """Stops if the samples don't come at the rate expected: their slots (and the time axis) would be wrong."""
+        if stamps.size < 2:
+            return
+        step = float(np.median(np.diff(stamps)))      # (a loss within the chunk doesn't move the median)
+        if abs(step - self.step) > 0.01 * self.step:
+            raise RuntimeError(f"Stream {self.path}: the MFLI's samples come every {step:,.0f} clock ticks "
+                               f"({self.clockbase / step:,.0f} Sa/s), not every {self.step:,.0f} ({self.rate:,.0f} Sa/s) "
+                               f"as expected, so the trace would be wrong: stopped. (The aux inputs' rate: aux_rate() "
+                               f"in instruments/mfli_stream.py.)")

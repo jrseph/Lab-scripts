@@ -157,9 +157,9 @@ class FakeDataServer:
     """The MFLI's data server, for streaming (instruments/mfli_stream.py): the nodes it gets and sets, and
     subscribe / poll / unsubscribe. poll() gives every sample since subscribing or the last poll, at the rate in
     force, on the clock instruments/mfli_stream.py waits on (so instant in the tests and in simulated runs), in the
-    format that module expects. Demodulator 0: its sample now (x, y). The aux inputs: ch0 = Aux In 1 (an auxout
-    added through it, as FakeDemod's auxin0 reads), ch1 = 0. lose = (first, count): those samples of each
-    subscription never come (a test's loss), and the chunk says so ("dataloss")."""
+    format that module expects. Demodulator 0: its sample now (x, y). The aux inputs: auxin0 = Aux In 1 (an
+    auxout added through it, as FakeDemod's auxin0 reads), auxin1 = 0. lose = (first, count): those samples of
+    each subscription never come (a test's loss), and the chunk says so (time.dataloss, as the MFLI does)."""
     CLOCKBASE = 60e6
 
     def __init__(self, mfli):
@@ -182,7 +182,8 @@ class FakeDataServer:
         return float(rate)
 
     def _rate(self, path: str) -> float:
-        return self._demod_rate() if "/demods/" in path else 15e6 / 2 ** self.averaging
+        from instruments.mfli_stream import aux_rate
+        return self._demod_rate() if "/demods/" in path else aux_rate(self.averaging)
 
     def getDouble(self, path):
         if path.endswith("/clockbase"):
@@ -223,14 +224,14 @@ class FakeDataServer:
                 lost = (index >= self.lose[0]) & (index < self.lose[0] + self.lose[1])
             index = index[~lost]
             stamps = (int(since * self.CLOCKBASE) + np.rint(index * self.CLOCKBASE / rate)).astype(np.uint64)
-            chunk = {"timestamp": stamps, "dataloss": np.full(index.size, bool(lost.any()))}
+            chunk = {"timestamp": stamps, "time": {"dataloss": int(lost.any()), "blockloss": 0}}
             if "/demods/" in path:
                 sample = self.mfli.demods[0].sample()
                 chunk.update(x=np.full(index.size, float(sample["x"][0])), y=np.full(index.size, float(sample["y"][0])))
             else:
                 route = self.mfli.route
                 aux_in_1 = self.mfli.auxouts[route[1]].value() if route[0] == "aux_add" else 0.0
-                chunk.update(ch0=np.full(index.size, float(aux_in_1)), ch1=np.zeros(index.size))
+                chunk.update(auxin0=np.full(index.size, float(aux_in_1)), auxin1=np.zeros(index.size))
             data[path] = chunk
         return data
 

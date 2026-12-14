@@ -68,7 +68,7 @@ from qcodes.validators import Arrays
 from config.settings import FILTER, at_values
 from instruments.proteox import READINGS
 from instruments.mfli import MFLIReadout
-from instruments.mfli_stream import AUX_ADC_RATE, MFLIStream
+from instruments.mfli_stream import MFLIStream, aux_rate
 
 TEMPERATURES = ("T_mc", "T_still", "T_cp", "T_pt2", "T_pt1")     # the fridge's stages (instruments/proteox.py)
 DEMODULATORS = 4              # the MFLI's (with the MD option): 0 is the lock-in's own; 1 to 3 for harmonics
@@ -307,7 +307,7 @@ class Stream(BaseModel):
     source: Literal["demod0", "auxin"]
     duration: float                       # s of each trace
     rate: Optional[float] = None          # demod0: Sa/s (left out: the lock-in settings' rate)
-    averaging: Optional[int] = None       # auxin: 0 to 16 (15 MSa/s / 2^averaging); required
+    averaging: Optional[int] = None       # auxin: 0 to 16 (937.5 kSa/s / 2^averaging, at most 234 kSa/s); required
     inputs: Optional[tuple[int, ...]] = None    # auxin: which to save, 0 (Aux In 1) and/or 1 (Aux In 2); required
     instruments: ClassVar[tuple] = ("mfli",)
 
@@ -331,10 +331,12 @@ class Stream(BaseModel):
                 raise ValueError(f"{here}: the rate must be more than 0 Sa/s.")
             return self
         if self.rate is not None:
-            raise ValueError(f"{here}: the aux inputs' rate is set by averaging (15 MSa/s / 2^averaging), not rate=.")
+            raise ValueError(f"{here}: the aux inputs' rate is set by averaging (937.5 kSa/s / 2^averaging, at most "
+                             f"234,375 Sa/s), not rate=.")
         if self.averaging is None or not 0 <= self.averaging <= 16:
-            choices = ", ".join(f"{n}: {AUX_ADC_RATE / 2 ** n:,.0f}" for n in (0, 4, 8, 10, 12, 16))
-            raise ValueError(f"{here}: averaging is required, 0 to 16: the rate is 15 MSa/s / 2^averaging, e.g. "
+            choices = ", ".join(f"{n}: {aux_rate(n):,.0f}" for n in (0, 2, 4, 6, 8, 10, 16))
+            raise ValueError(f"{here}: averaging is required, 0 to 16: the rate is 937.5 kSa/s / 2^averaging, at most "
+                             f"234,375 Sa/s, e.g. "
                              f"(averaging: Sa/s) {choices}.")
         if not self.inputs or len(set(self.inputs)) != len(self.inputs) or not set(self.inputs) <= {0, 1}:
             raise ValueError(f"{here}: inputs is required: which aux inputs to save, [0] (Aux In 1), [1] (Aux In 2) "
@@ -354,7 +356,7 @@ class Stream(BaseModel):
     def stream_rate(self, config=None) -> Optional[float]:
         """Sa/s, as the pre-flight check works it out (the MFLI may round a demodulator's rate a little)."""
         if self.source == "auxin":
-            return AUX_ADC_RATE / 2 ** self.averaging
+            return aux_rate(self.averaging)
         if self.rate is not None:
             return float(self.rate)
         mfli = getattr(config, "mfli", None)

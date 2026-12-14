@@ -43,6 +43,7 @@ from engine.sweep import At, Axis, Sweep, acquire_in_every, run_sweep  # noqa: E
 from instruments.proteox import BackgroundReader  # noqa: E402
 import instruments.mfli as mfli_mod  # noqa: E402
 import instruments.mfli_stream as stream_mod  # noqa: E402
+from instruments.mfli_stream import aux_rate  # noqa: E402
 from simulated.mfli import FakeMFLI, check_rules  # noqa: E402
 
 no_waiting(eng, mfli_mod, stream_mod)
@@ -508,7 +509,7 @@ def test_an_aux_stream_keeps_a_lost_sample_as_nan_and_counts_it():
     assert outcome == "completed", outcome
     assert lockin.session.daq_server.averaging == 10
     data = ds.to_xarray_dataset()
-    n = int(round(0.5 * 15e6 / 2 ** 10))                   # 7324 samples
+    n = int(round(0.5 * 937_500 / 2 ** 10))                # 458 samples (the MFLI's aux stream rate, aux_rate)
     assert data["auxin0"].shape == (2, n) and data["auxin1"].shape == (2, n)
     for trace in data["auxin0"].values:
         assert np.isnan(trace[3:8]).all() and not np.isnan(trace[:3]).any() and not np.isnan(trace[8:]).any()
@@ -527,6 +528,22 @@ def test_ctrl_c_during_a_stream_unsubscribes():
     assert not lockin.session.daq_server.subscribed
 
 
+def test_the_aux_rate_is_as_measured_on_the_mfli():
+    assert [aux_rate(n) for n in (0, 1, 2, 3, 6, 10)] == [234_375, 234_375, 234_375, 117_187.5, 14_648.4375, 915.52734375]
+
+
+def test_a_stream_whose_samples_come_at_another_rate_stops():
+    def faster(mfli):
+        server = mfli.session.daq_server
+        server._rate = lambda path: 2 * aux_rate(server.averaging)
+    sweep = Sweep(name="wrong_rate", axes=[Axis(control="V_g", values=[0.1, 0.2])], hold={"V_sd": 0.0}, end={"V_g": 0.1},
+                  acquire=[Stream("auxin", inputs=[0], averaging=10, duration=0.5)])
+    outcome, _, _, lockin = simulate(sweep, prepare=faster)
+    assert outcome.startswith("RuntimeError: Stream /dev0000/auxins/0/sample: the MFLI's samples come every 32,768 clock "
+                              "ticks (1,831 Sa/s), not every 65,536 (916 Sa/s)"), outcome
+    assert not lockin.session.daq_server.subscribed
+
+
 def test_stream_is_checked_as_it_is_written():
     refused(lambda: Stream("auxin", inputs=[0], duration=1), "averaging is required, 0 to 16")
     refused(lambda: Stream("auxin", averaging=3, duration=1), "inputs is required")
@@ -541,13 +558,13 @@ def test_stream_is_checked_as_it_is_written():
 
 def test_the_preflight_refuses_a_stream_too_big_and_warns_of_an_input_the_wiring_uses():
     huge = Sweep(name="huge", axes=[], hold=HELD, end={"V_g": 0.3},
-                 acquire=[Stream("auxin", inputs=[0], averaging=0, duration=10)])      # 150 M samples x 2 x 8 B
+                 acquire=[Stream("auxin", inputs=[0], averaging=0, duration=600)])     # 141 M samples x 2 x 8 B
     report = preflight(huge, wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
-    assert not report.ok and "2.40 GB" in report.problems[0] and "At most 4 s at 15,000,000 Sa/s" in report.problems[0], \
+    assert not report.ok and "2.25 GB" in report.problems[0] and "At most 4 min 27 s at 234,375 Sa/s" in report.problems[0], \
         report.problems
-    # Each field is a row of its own: both inputs at averaging 6 for 250 s fit (each 59 M samples x 2 x 8 B)
+    # Each field is a row of its own: both inputs at the top rate for 250 s fit (each 59 M samples x 2 x 8 B)
     both = Sweep(name="both", axes=[], hold=HELD, end={"V_g": 0.3},
-                 acquire=[Stream("auxin", inputs=[0, 1], averaging=6, duration=250)])
+                 acquire=[Stream("auxin", inputs=[0, 1], averaging=0, duration=250)])
     fits = preflight(both, wiring=STANDARD, config=fixed_config(), voltage_steps=STEPS, device_limits=LIMITS)
     assert fits.ok and fits.data_bytes == 2 * 2 * 58_593_750 * 8, (fits.problems, fits.data_bytes)
     added = resolve_wiring("aux_dc_add", {"sigout": 1000}, 1e-7)
