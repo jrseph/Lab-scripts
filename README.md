@@ -35,7 +35,7 @@ and `requirements.txt`.
 | [docs/safety.md](docs/safety.md) | The safety rules built into every measurement, and make_safe.py |
 | [docs/hardware_notes.md](docs/hardware_notes.md) | Known issues (the edited iPS driver, the AWG5204, the Proteox), and what has been checked on hardware |
 | [docs/lab_pc_environment.md](docs/lab_pc_environment.md) | What to install, building a new environment and copying it to the (offline) lab PC, the iPS driver edits, setting up decs_visa for the Proteox |
-| [docs/roadmap.md](docs/roadmap.md) | What is still to do: lab checks, code fixes, new features, housekeeping |
+| [docs/roadmap.md](docs/roadmap.md) | What is still to do: lab checks, what is next, plans by goal, housekeeping |
 | [docs/design.md](docs/design.md) | How the code is designed, and the decisions taken |
 | [docs/design_controls.md](docs/design_controls.md) | Controls declared in one place: the plan, its stages (1 to 4 built: the safe order by kind, lock-in settings as axes, more outputs by name) and the decisions |
 | [docs/design_acquisitions.md](docs/design_acquisitions.md) | Choosing what is measured (`acquire=`, higher harmonics), time as an axis, events (built), and what comes next |
