@@ -1,5 +1,44 @@
 # Hardware notes
 
+## The instruments and their options
+
+The addresses are in `scripts/my_setup/station_config.yaml`; the wiring in `scripts/my_setup/device.py`.
+
+- **The MFLI** (dev4324) is the only digitiser. It has the **MF-MD** option: 4 demodulators and 4 oscillators
+  (the code's demodulators 0 to 3 are LabOne's 1 to 4). Signal generation up to 500 kHz (MF-5M not known to be
+  fitted).
+  - **Two aux inputs** (Aux In 1 and Aux In 2), both under one node, `auxins/0`: in a sample they are `auxin0` and
+    `auxin1`. This comes from Zurich Instruments' documents; `tools/stream_check.py` will confirm it on dev4324.
+  - Only Aux In 1 feeds the Signal Output's "Add".
+  - The code's `aux0` to `aux3` are LabOne's Aux Out 1 to 4.
+  - `sigin.scaling` stays 1: the preamp's gain is in the code (`amp_sensitivity` in my_setup/device.py).
+  - A **second MFLI** is available, for as long as it is needed.
+- **Preamps:** SR570 (current) and SR560 (voltage). The SR570's bandwidth limits fast signals and higher harmonics:
+  `reference/SR570_bandwidth_ref.py`.
+- **The magnet:** one axis (Z), a Mercury iPS on its own Ethernet cable.
+  - The switch heater **cannot be operated remotely**: take the magnet out of persistent mode by hand before a
+    field sweep (the code only reads the heater).
+  - DECS's control of the magnet is broken (a DECS update may fix it), so the code talks to the iPS directly.
+- **The lines:**
+  - RF lines: 0 to 13 dB attenuation depending on the configuration, dropping off from about 1 GHz; an RF upgrade
+    is planned.
+  - DC lines: low-passed at about 65 kHz (an estimate).
+  - Whether there is a 50 Ω termination at the board is not known.
+- **Also in the lab:**
+  - Keithley sourcemeters (several models);
+  - a Tektronix MSO64 oscilloscope, usable between cooldowns, e.g. for the lines' transfer functions;
+  - a VNA, model to be confirmed.
+- **The AWG5204's** sequencing licence is probably absent (to check).
+- **Failures seen in practice:**
+  - the MFLI is very reliable, but its LabOne session can go stale after weeks of running;
+  - decs_visa drops on DECS's glitches and slow replies (below);
+  - the iPS occasionally hangs;
+  - the AWG's mode switches are slow (below).
+
+  An unattended queue should carry on past these where it safely can ([running_measurements.md](running_measurements.md), "A lost connection").
+- **The lab PC is offline:** no online accounts, no remote access (IT won't network it), and its clock drifts from
+  the Proteox's.
+
 ## Known issues for future users
 
 ### The Mercury iPS (magnet) driver is locally modified
