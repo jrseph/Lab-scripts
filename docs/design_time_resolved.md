@@ -181,7 +181,8 @@ clock (`/devN/clockbase`, 60 MHz). The fast sampling is done in the MFLI; the PC
   (probably not what crosses the network: the bench script will show). The pre-flight check warns when the
   wiring uses an input (e.g. `aux_dc_add` adds aux0 through Aux In 1: input 0 would record that bias).
 - **Saved:** a demodulator's X and Y only, as read (RMS, V on sigin or A on currin, as `Demod()`'s X and Y): R,
-  phase and I or dI/dV are computed from them afterwards, as each extra array shortens the longest trace (below);
+  phase and I or dI/dV are computed from them afterwards, as each extra field adds a full trace to the data (it
+  doesn't shorten the longest trace: below);
   a normal `Demod()` still saves all five at every point. Each chosen aux input (`auxin0`, `auxin1`). Every trace the same length (duration x rate samples), a lost sample saved as NaN in its
   place, so traces stay aligned and the dataset grids. Time within a trace: `<name>_t`, the SAME array at every
   point (0, 1/rate, 2/rate, ... from the rate in force), as QCoDeS grids the data only then (checked: (T_mc, V_g,
@@ -193,19 +194,22 @@ To check on Monday (the bench script): the fields of a sample as returned, then 
 
 **Built in three steps:** (1) the engine's first array acquisition (a trace per point, `ParameterWithSetpoints`,
 the pre-flight check giving the size): built 2026-12-12, tested with a stand-in acquisition; (2) `Stream(...)` against the simulated MFLI (subscribe, `poll()`, trim to
-length, NaN for losses); (3) the real poll format, from the bench script.
+length, NaN for losses): built 2026-12-12 (engine/acquire.py, instruments/mfli_stream.py, the simulated data server
+in simulated/mfli.py; examples/streams.py); (3) the real poll format, from the bench script.
 
 **Data volume:** 2000 Sa/s is 7.2 million samples an hour; the aux inputs at full rate, 15 million samples a
 SECOND.
 
-**The longest trace** (checked 2026-12-12, both environments): QCoDeS saves each point as one SQLite row, 8 bytes
-per sample per array, and SQLite refuses a row over 1 GB (its limit is per ROW: the trace, its time axis, stored
-again at every point, and any other array share it). So a trace holds at most 1 GB / (8 B x the arrays per
-point) samples: one aux input (2 arrays) about 62 million, e.g. 4.4 min at averaging 6, 1.2 h at averaging 10;
-a demodulator's X and Y (3 arrays) about 42 million, 5.8 h at 2000 Sa/s. Over the limit, the row would be refused
-only at the END of the point, losing the whole trace (held in memory until then). **Decided: the pre-flight
-check refuses a trace over the limit** (a PROBLEM, saying the longest duration at that rate); below it, it gives
-the size. Longer records later: one long stream split into consecutive traces. So the rate (or block averages) is chosen per measurement, and
+**The longest trace** (checked 2026-12-14, both environments): QCoDeS saves each trace in an SQLite row of its own
+(one row per field, e.g. `auxin0` and `auxin1` apart, each with its own copy of the time axis), 8 bytes per
+sample, and SQLite refuses a row over 1 GB. So each field's trace holds at most 1 GB / (2 x 8 B), about 62
+million samples, however many fields: e.g. 4.4 min at averaging 6, 1.2 h at averaging 10, 8.7 h for a
+demodulator at 2000 Sa/s. (Corrected: on 2026-12-12 this said one row per point, all fields sharing it, and gave
+shorter limits.) Each point stores fields x 2 x samples x 8 B. Over the limit, the row would be refused only at
+the END of the point, losing the trace (held in memory until then). **Decided: the pre-flight check refuses a
+trace over the limit** (a PROBLEM, saying the longest duration at that rate); below it, it gives the size. A
+measurement with traces doesn't keep the whole dataset in memory as well (QCoDeS's in_memory_cache, off).
+Longer records later: one long stream split into consecutive traces. So the rate (or block averages) is chosen per measurement, and
 the pre-flight check gives the size and refuses nothing (as planned for traces): a slow rate for a long record,
 a fast one for seconds.
 

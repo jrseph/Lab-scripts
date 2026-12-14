@@ -44,7 +44,7 @@ def check(module_name: str):
 
 def test_there_are_examples_of_each_kind():
     assert FILES == ["against_time", "basic_sweeps", "harmonics", "heater", "lockin_axes", "magnet", "maps", "pulses",
-                     "temperature"], FILES
+                     "streams", "temperature"], FILES
 
 
 def test_every_example_passes_the_pre_flight_check():

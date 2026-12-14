@@ -153,6 +153,96 @@ class FakeDemod:
         return {"x": np.array([x]), "y": np.array([y]), "phase": np.array([0.7]), "auxin0": np.array([aux_in_1])}
 
 
+class FakeDataServer:
+    """The MFLI's data server, for streaming (instruments/mfli_stream.py): the nodes it gets and sets, and
+    subscribe / poll / unsubscribe. poll() gives every sample since subscribing or the last poll, at the rate in
+    force, on the clock instruments/mfli_stream.py waits on (so instant in the tests and in simulated runs), in the
+    format that module expects. Demodulator 0: its sample now (x, y). The aux inputs: ch0 = Aux In 1 (an auxout
+    added through it, as FakeDemod's auxin0 reads), ch1 = 0. lose = (first, count): those samples of each
+    subscription never come (a test's loss), and the chunk says so ("dataloss")."""
+    CLOCKBASE = 60e6
+
+    def __init__(self, mfli):
+        self.mfli = mfli
+        self.averaging = 0
+        self.subscribed = {}           # path -> [when subscribed (s), samples delivered]
+        self.lose = None
+        self.polls = 0
+
+    @staticmethod
+    def _now() -> float:
+        import instruments.mfli_stream as stream
+        return stream.time.monotonic()
+
+    def _demod_rate(self) -> float:
+        rate = self.mfli.demods[0].rate()
+        if not rate:                   # (never set: the settings' rate, as the queue applies them)
+            cfg = getattr(self.mfli, "cfg", None)
+            rate = cfg.demod.rate if cfg is not None else 1000.0
+        return float(rate)
+
+    def _rate(self, path: str) -> float:
+        return self._demod_rate() if "/demods/" in path else 15e6 / 2 ** self.averaging
+
+    def getDouble(self, path):
+        if path.endswith("/clockbase"):
+            return self.CLOCKBASE
+        if path.endswith("/demods/0/rate"):
+            return self._demod_rate()
+        raise KeyError(path)
+
+    def setDouble(self, path, value):
+        if not path.endswith("/demods/0/rate"):
+            raise KeyError(path)
+        self.mfli.demods[0].rate(float(value))
+
+    def setInt(self, path, value):
+        if not path.endswith("/auxins/0/averaging"):
+            raise KeyError(path)
+        self.averaging = int(value)
+
+    def sync(self):
+        pass
+
+    def subscribe(self, path):
+        self.subscribed[path] = [self._now(), 0]
+
+    def unsubscribe(self, path):
+        self.subscribed.pop(path, None)
+
+    def poll(self, recording_time, timeout_ms, flags=0, flat=False):
+        self.polls += 1
+        data = {}
+        for path, (since, delivered) in self.subscribed.items():
+            rate = self._rate(path)
+            total = int((self._now() - since) * rate)
+            index = np.arange(delivered, total)
+            self.subscribed[path][1] = total
+            lost = np.zeros(index.size, dtype=bool)
+            if self.lose is not None:
+                lost = (index >= self.lose[0]) & (index < self.lose[0] + self.lose[1])
+            index = index[~lost]
+            stamps = (int(since * self.CLOCKBASE) + np.rint(index * self.CLOCKBASE / rate)).astype(np.uint64)
+            chunk = {"timestamp": stamps, "dataloss": np.full(index.size, bool(lost.any()))}
+            if "/demods/" in path:
+                sample = self.mfli.demods[0].sample()
+                chunk.update(x=np.full(index.size, float(sample["x"][0])), y=np.full(index.size, float(sample["y"][0])))
+            else:
+                route = self.mfli.route
+                aux_in_1 = self.mfli.auxouts[route[1]].value() if route[0] == "aux_add" else 0.0
+                chunk.update(ch0=np.full(index.size, float(aux_in_1)), ch1=np.zeros(index.size))
+            data[path] = chunk
+        return data
+
+
+class FakeSession:
+    def __init__(self, daq_server):
+        self.daq_server = daq_server
+
+    def sync(self):
+        pass
+
+
 class FakeMFLI:
     """
     route: how the DC reaches the device
@@ -173,6 +263,8 @@ class FakeMFLI:
         self.auxouts = [FakeOutput(f"auxout{i}", self) for i in range(4)]
         self.oscs = [FakeOscillator(self, cfg.oscillator.frequency if cfg is not None else 0.0)]
         self.demods = [FakeDemod(self, cfg, index) for index in range(4)]
+        self.serial = "dev0000"
+        self.session = FakeSession(FakeDataServer(self))      # (streaming: instruments/mfli_stream.py)
 
     def device_dc(self):
         s = self.sigouts[0]

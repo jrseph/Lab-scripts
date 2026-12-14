@@ -43,7 +43,7 @@ from simulated.mips import FakeGRPZ, FakeMiPS
 FOLDER = os.environ.get("LAB_SCRIPTS_SIMULATED_DIR") or os.path.join(tempfile.gettempdir(), "lab_scripts_fridge_simulated")
 
 # The modules whose waits are skipped in a fast simulation (each has `import time` and waits with time.sleep)
-FAST_MODULES = ("engine.sweep", "instruments.mfli", "instruments.mips",
+FAST_MODULES = ("engine.sweep", "instruments.mfli", "instruments.mfli_stream", "instruments.mips",
                 "instruments.temperature", "instruments.awg5204", "core.reconnect", "core.fridge")
 
 
@@ -108,11 +108,6 @@ class _Settings:
         return self._nodes.setdefault(name, _Node())
 
 
-class _Session:
-    def sync(self) -> None:
-        pass
-
-
 class SimulatedDemod(_Settings):
     """A demodulator of the SimulatedMFLI: its settings, and samples of the resistor's current, worked out from what
     the outputs are doing now (as the real one would measure it). A resistor has no harmonics: demodulators 1 to 3
@@ -157,7 +152,6 @@ class SimulatedMFLI(FakeMFLI):
         self.oscs = [_Settings(freq=0.0)]
         self.sigins = [_Settings(float=0, on=0, range=1.0, scaling=1.0)]
         self.currins = [_Settings(float=0, on=0, range=1e-6, scaling=1.0)]
-        self.session = _Session()
         for output in (*self.sigouts, *self.auxouts):
             output.history = deque(maxlen=1000)       # (the tests keep every value; a long run would fill the memory)
         self._wiring = wiring.describe()

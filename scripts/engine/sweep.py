@@ -479,12 +479,12 @@ class Sweep(BaseModel):
         return chosen
 
     def uses_mfli(self) -> bool:
-        """Whether this measurement uses the MFLI: its outputs (V_sd, V_g, a pulse on the gate) or its demodulator.
+        """Whether this measurement uses the MFLI: its outputs (V_sd, V_g, a pulse on the gate), its demodulator, or a stream.
         One that doesn't leaves the bias and gate exactly as they are, and doesn't need the MFLI connected."""
         named = ({axis.control for axis in self.axes} | set(self.hold) | set(self.end)
                  | {control for event in self.events for control in event.set})
         return (any(declared(name).instrument == "mfli" for name in named)    # (every name checked by then)
-                or self.pulse is not None or any(isinstance(a, Demod) for a in self.acquisitions()))
+                or self.pulse is not None or any("mfli" in a.instruments for a in self.acquisitions()))
 
     def uses_field(self) -> bool:
         """Whether this measurement moves the magnet: the field swept or held."""
@@ -1038,7 +1038,9 @@ def run_sweep(station, exp, sweep: Sweep, *,
                 temperature.wait_again(f"the field step to {value:g} T")
             field_now["value"] = value
 
-        with meas.run() as datasaver:
+        # With traces: QCoDeS doesn't keep the whole dataset in memory as well (it could be GBs; nothing reads it)
+        has_traces = any(isinstance(p, ParameterWithSetpoints) for reading in readings for p in reading.parameters)
+        with meas.run(**({"in_memory_cache": False} if has_traces else {})) as datasaver:
             run_id = datasaver.run_id
             dataset = datasaver.dataset
             add_metadata(dataset, full_metadata)

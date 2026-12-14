@@ -56,7 +56,7 @@ from config.user_config import UserConfig
 from core.utils import duration_text
 from reference.MFLI_demod_filter_settling import settling_df
 from config.wiring import Wiring
-from engine.acquire import Demod, Temperature
+from engine.acquire import Demod, Stream, Temperature
 from engine.controls import CONTROLS, TIME
 from engine import safe_order
 from engine.safe_order import Leaving, Starting, end_steps
@@ -70,8 +70,8 @@ from pulses.settings import is_pulse_setting, setting_of
 from pulses.swept import SweptPulse, plan_swept_pulse
 
 FIELD_SETTLE_S = 2.0   # the extra pause after every field step (ramp_field_z's settle_pause)
-ROW_LIMIT_BYTES = 1_000_000_000   # SQLite refuses a row over this; QCoDeS saves each point as one row (every array
-BYTES_PER_SAMPLE = 8              #   of the point in it: checked 2026-12-12), 8 bytes per sample of each array
+ROW_LIMIT_BYTES = 1_000_000_000   # SQLite refuses a row over this; QCoDeS saves each trace in a row of its own, with
+BYTES_PER_SAMPLE = 8              #   its own copy of the time axis (checked 2026-12-14), 8 bytes per sample of each
 FRIDGE_READ_EVERY_S = 5.0   # how often a new fridge reading comes: DECS answers about every 5 s, sometimes up to
                             # ~11 s (lab, 2026-11-30: 60 replies, 95 % within 11 s). The reader asks again at once.
 
@@ -150,6 +150,7 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
                            for name, out in wiring.more_outputs.items() if out.kind == "gate"})
     report.points = math.prod(len(axis.points()) for axis in sweep.axes)     # (a one-off reading: 1)
     report.problems += _trace_problems(sweep, config, report)
+    report.warnings += _stream_warnings(sweep, wiring)
     report.warnings += _time_warnings(sweep, config)
     fridge_settle = None
     if sweep.fridge_control() is not None:
@@ -237,22 +238,31 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
 
 
 def _trace_problems(sweep: Sweep, config: UserConfig, report: Preflight) -> list[str]:
-    """The traces' size (report.data_bytes), and a PROBLEM if one point's traces are more than SQLite takes in one
-    row: it would refuse the row only at the END of the point, losing it (and the trace waits in memory till then)."""
+    """The traces' size (report.data_bytes), and a PROBLEM for a trace more than SQLite takes in one row (the trace
+    and its copy of the time axis): it would refuse the row only at the END of the point, losing it (and the trace
+    waits in memory till then)."""
     traces = [(a, a.trace(config)) for a in sweep.acquisitions()]
     traces = [(a, t) for a, t in traces if t is not None]
-    if not traces:
-        return []
-    row = sum(t.samples * t.arrays * BYTES_PER_SAMPLE for _, t in traces)
-    report.data_bytes = row * report.points
-    if row <= ROW_LIMIT_BYTES:
-        return []
-    share = ROW_LIMIT_BYTES / row
-    longest = "; ".join(f"{a.describe()}: at most {duration_text(t.samples / t.rate * share)} "
-                        f"at {t.rate:,.0f} Sa/s" for a, t in traces)
-    return [f"Each point's traces would be {row / 1e9:.2f} GB, but QCoDeS saves a point as one SQLite row of at most "
-            f"{ROW_LIMIT_BYTES / 1e9:g} GB (refused at the END of the point: the trace would be lost). Shorter ({longest}), "
-            f"a lower rate, or fewer inputs."]
+    report.data_bytes = sum(t.fields * 2 * t.samples * BYTES_PER_SAMPLE for _, t in traces) * report.points
+    problems = []
+    for a, t in traces:
+        row = 2 * t.samples * BYTES_PER_SAMPLE
+        if row > ROW_LIMIT_BYTES:
+            longest = duration_text(ROW_LIMIT_BYTES / (2 * BYTES_PER_SAMPLE) / t.rate)
+            problems.append(f"{a.describe()}: each trace would be {row / 1e9:.2f} GB, but QCoDeS saves a trace (with its "
+                            f"own copy of the time axis) as one SQLite row of at most {ROW_LIMIT_BYTES / 1e9:g} GB "
+                            f"(refused only at the END of the point: the trace would be lost). At most {longest} at "
+                            f"{t.rate:,.0f} Sa/s: shorter, or a lower rate.")
+    return problems
+
+
+def _stream_warnings(sweep: Sweep, wiring: Wiring) -> list[str]:
+    """A stream of Aux In 1 when the wiring adds an auxout through it (aux_dc_add): it would record that DC."""
+    added = [name for name in wiring.names() if wiring.route_of(name).kind == "aux_add"]
+    return [f"{a.describe()}: in this wiring Aux In 1 (input 0) carries {', '.join(added)} (its auxout is cabled into "
+            f"Aux In 1 and added onto the Signal Output), so input 0 would record that DC, not a signal."
+            for a in sweep.acquisitions()
+            if isinstance(a, Stream) and a.source == "auxin" and 0 in a.inputs and added]
 
 
 def _add_trace_time(sweep: Sweep, config: UserConfig, report: Preflight) -> None:

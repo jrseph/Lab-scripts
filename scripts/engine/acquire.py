@@ -48,7 +48,7 @@ For the engine (engine/sweep.py), each acquisition has:
         read()                      its values at this point, as (parameter, value) pairs
         metadata(), end_metadata()  once at the start, and once at the end
     trace(config)               for an acquisition that saves a trace (an array) at every point: its Trace (samples,
-                                arrays per point, rate), for the pre-flight check's size and limit; None otherwise
+                                fields, rate), for the pre-flight check's size and limit; None otherwise
     seconds_per_point(config)   its own time at each point (e.g. a stream's duration), for the pre-flight estimate
 A trace is saved as a QCoDeS ParameterWithSetpoints in `parameters` (its own time axis as its setpoint, the SAME
 array at every point, so the data grids), one array per point; read() gives it and its time axis as two pairs.
@@ -62,11 +62,13 @@ from typing import Annotated, ClassVar, Literal, Optional, Union
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from qcodes.parameters import Parameter
+from qcodes.parameters import Parameter, ParameterWithSetpoints
+from qcodes.validators import Arrays
 
 from config.settings import FILTER, at_values
 from instruments.proteox import READINGS
 from instruments.mfli import MFLIReadout
+from instruments.mfli_stream import AUX_ADC_RATE, MFLIStream
 
 TEMPERATURES = ("T_mc", "T_still", "T_cp", "T_pt2", "T_pt1")     # the fridge's stages (instruments/proteox.py)
 DEMODULATORS = 4              # the MFLI's (with the MD option): 0 is the lock-in's own; 1 to 3 for harmonics
@@ -81,7 +83,8 @@ MAX_HARMONIC = 1023           # the largest the MFLI's demodulators take
 class Trace:
     """What an acquisition saves at every point, if it saves a trace: for the pre-flight check."""
     samples: int          # in each trace
-    arrays: int           # arrays saved per point, its time axis included (e.g. X, Y and the time: 3)
+    fields: int           # traces saved per point, besides the time axis (e.g. X and Y: 2). QCoDeS saves each in
+                          # an SQLite row of its own, with its own copy of the time axis
     rate: float           # samples per second (for the longest duration allowed)
 
 
@@ -296,5 +299,133 @@ class TemperatureReading:
         return {f"{self.name}_missing": self.missing}
 
 
+class Stream(BaseModel):
+    """A trace streamed from the MFLI at every point (see the module docstring): Stream("demod0", duration=10) or
+    Stream("auxin", inputs=[0], averaging=6, duration=10)."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    kind: Literal["stream"] = "stream"
+    source: Literal["demod0", "auxin"]
+    duration: float                       # s of each trace
+    rate: Optional[float] = None          # demod0: Sa/s (left out: the lock-in settings' rate)
+    averaging: Optional[int] = None       # auxin: 0 to 16 (15 MSa/s / 2^averaging); required
+    inputs: Optional[tuple[int, ...]] = None    # auxin: which to save, 0 (Aux In 1) and/or 1 (Aux In 2); required
+    instruments: ClassVar[tuple] = ("mfli",)
+
+    def __init__(self, source: Optional[str] = None, /, **settings):
+        if source is not None:
+            settings["source"] = source
+        if isinstance(settings.get("inputs"), list):
+            settings["inputs"] = tuple(settings["inputs"])
+        super().__init__(**settings)
+
+    @model_validator(mode="after")
+    def _valid(self) -> "Stream":
+        here = self.describe()
+        if not self.duration > 0:
+            raise ValueError(f"{here}: the duration (s of each trace) must be more than 0.")
+        if self.source == "demod0":
+            if self.averaging is not None or self.inputs is not None:
+                raise ValueError(f"{here}: averaging and inputs are for Stream(\"auxin\", ...); a demodulator streams "
+                                 f"at its rate (rate=, Sa/s; left out: the lock-in settings' rate).")
+            if self.rate is not None and not self.rate > 0:
+                raise ValueError(f"{here}: the rate must be more than 0 Sa/s.")
+            return self
+        if self.rate is not None:
+            raise ValueError(f"{here}: the aux inputs' rate is set by averaging (15 MSa/s / 2^averaging), not rate=.")
+        if self.averaging is None or not 0 <= self.averaging <= 16:
+            choices = ", ".join(f"{n}: {AUX_ADC_RATE / 2 ** n:,.0f}" for n in (0, 4, 8, 10, 12, 16))
+            raise ValueError(f"{here}: averaging is required, 0 to 16: the rate is 15 MSa/s / 2^averaging, e.g. "
+                             f"(averaging: Sa/s) {choices}.")
+        if not self.inputs or len(set(self.inputs)) != len(self.inputs) or not set(self.inputs) <= {0, 1}:
+            raise ValueError(f"{here}: inputs is required: which aux inputs to save, [0] (Aux In 1), [1] (Aux In 2) "
+                             f"or [0, 1].")
+        return self
+
+    def describe(self) -> str:
+        parts = [f'"{self.source}"']
+        if self.inputs is not None:
+            parts.append(f"inputs={list(self.inputs)}")
+        for name in ("averaging", "rate"):
+            if getattr(self, name) is not None:
+                parts.append(f"{name}={getattr(self, name):g}")
+        parts.append(f"duration={self.duration:g}")
+        return f"Stream({', '.join(parts)})"
+
+    def stream_rate(self, config=None) -> Optional[float]:
+        """Sa/s, as the pre-flight check works it out (the MFLI may round a demodulator's rate a little)."""
+        if self.source == "auxin":
+            return AUX_ADC_RATE / 2 ** self.averaging
+        if self.rate is not None:
+            return float(self.rate)
+        mfli = getattr(config, "mfli", None)
+        return float(mfli.demod.rate) if mfli is not None else None
+
+    def fields(self) -> list[str]:
+        """The names of the arrays saved (besides the time axis)."""
+        return ["demod0_X", "demod0_Y"] if self.source == "demod0" else [f"auxin{i}" for i in self.inputs]
+
+    def trace(self, config=None) -> Optional[Trace]:
+        rate = self.stream_rate(config)
+        if rate is None:
+            return None
+        return Trace(samples=max(1, int(round(self.duration * rate))), fields=len(self.fields()), rate=rate)
+
+    def seconds_per_point(self, config=None) -> float:
+        return float(self.duration)
+
+    def start(self, *, station, config, wiring=None, fridge=None, timing=None) -> "StreamReading":
+        return StreamReading(self, MFLIStream(station.mfli, self.source, self.duration, rate=self.rate,
+                                              averaging=self.averaging, inputs=self.inputs), config)
+
+
+class StreamReading:
+    """Stream(...) during one measurement: instruments/mfli_stream.py's MFLIStream, one trace at every point."""
+    settle_s = 0.0                        # (the trace itself shows any settling)
+
+    def __init__(self, acquisition: Stream, stream: MFLIStream, config):
+        self.acquisition, self.stream = acquisition, stream
+        prefix = acquisition.source
+        unit = "V"
+        if acquisition.source == "demod0" and getattr(config, "mfli", None) is not None:
+            unit = "V" if config.mfli.demod.input_type == "sigin" else "A"
+        n = stream.samples
+        self.t = Parameter(f"{prefix}_t", label=f"Time in each trace ({prefix})", unit="s",
+                           get_cmd=lambda: stream.times, vals=Arrays(shape=(n,)))
+        labels = {"demod0_X": "Demod 0 X (RMS, streamed)", "demod0_Y": "Demod 0 Y (RMS, streamed)",
+                  "auxin0": "Aux In 1 (streamed)", "auxin1": "Aux In 2 (streamed)"}
+        self.traces = {name: ParameterWithSetpoints(name, label=labels[name], unit=unit, setpoints=(self.t,),
+                                                    vals=Arrays(shape=(n,)))
+                       for name in stream.fields}
+        self.start_time = Parameter(f"{prefix}_start", label=f"When each trace started ({prefix}, unix time)", unit="s")
+        self.parameters = [*self.traces.values(), self.start_time]
+        self.lost = self.points_with_loss = self.flagged = 0
+
+    def read(self) -> list:
+        taken = self.stream.take()
+        if taken.lost:
+            self.lost += taken.lost
+            self.points_with_loss += 1
+        self.flagged += int(taken.flagged)
+        return [*((self.traces[name], values) for name, values in taken.traces.items()), (self.t, self.stream.times),
+                (self.start_time, taken.start_unix)]
+
+    def metadata(self) -> dict:
+        prefix = self.acquisition.source
+        meta = {f"{prefix}_stream": self.acquisition.describe(), f"{prefix}_rate": self.stream.rate,
+                f"{prefix}_samples": self.stream.samples,
+                f"{prefix}_saved": ", ".join(self.stream.fields)}
+        if self.acquisition.source == "demod0":
+            meta[f"{prefix}_saved"] += " (as read, RMS; R, phase and I or dI/dV can be computed from them)"
+        return meta
+
+    def end_metadata(self) -> dict:
+        prefix = self.acquisition.source
+        if self.lost:
+            logging.warning(f"{self.acquisition.describe()}: {self.lost:,} samples lost in {self.points_with_loss} "
+                            f"trace{'s' if self.points_with_loss != 1 else ''} (saved as NaN).")
+        return {f"{prefix}_lost": self.lost, f"{prefix}_traces_with_loss": self.points_with_loss,
+                f"{prefix}_loss_reported": self.flagged}
+
+
 # What `acquire` may contain (each is told apart by its `kind`)
-Acquisition = Annotated[Union[Demod, Temperature], Field(discriminator="kind")]
+Acquisition = Annotated[Union[Demod, Temperature, Stream], Field(discriminator="kind")]

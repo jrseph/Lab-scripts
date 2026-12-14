@@ -61,6 +61,7 @@ The lock-in's settings stay where they are (`lockin`, the presets, `lockin=` per
 | `Demod()` | `I` or `dIdV`, `demod_X`, `demod_Y`, `demod_R`, `demod_phase` (today's columns) | MFLI | first: the default, identical to today |
 | `Temperature("T_mc")` | `T_mc` (K), and `T_mc_time` (s): when that reading was taken, from the start of the measurement | Proteox | with the Proteox (read in the background: a new reading about every 5 s, DECS's pace) |
 | `Temperature("T_still")`, `"T_cp"`, `"T_pt2"`, `"T_pt1"` | the other stages, as `T_mc` | Proteox | built 2026-12-12: read in the background only during a measurement that acquires them, in turn with `T_mc` |
+| `Stream(...)` | a trace streamed at every point (subscribe and `poll()`), against its own time axis | MFLI | built 2026-12-12 against the simulated MFLI; [design_time_resolved.md](design_time_resolved.md), "Continuous streaming" |
 | `TimeTraces(...)` | a trace per shot, against its own time axis | MFLI | [design_time_resolved.md](design_time_resolved.md) |
 | `Demod(1, harmonic=2)` | `demod1_X`, `demod1_Y`, `demod1_R`, `demod1_phase`: demodulator 1 (2, 3) at a harmonic, raw | MFLI | built 2026-12-10 (build step 6) |
 | later: `AuxIn(1)`, a VNA trace, a Keithley | | | each a new class; the engine doesn't change |
@@ -96,7 +97,7 @@ Built, more simply: each acquisition has `instruments`, `describe()` and `start(
 object for that measurement, with `settle_s`, `parameters`, `read()`, `metadata()` and `end_metadata()` (e.g.
 `T_mc_missing`). Since 2026-12-12 also `trace(config)` and `seconds_per_point(config)`, for an acquisition that
 saves a trace (an array) at every point: the pre-flight check gives the data size and the time, and refuses a
-point too big for one SQLite row (design_time_resolved.md, "The longest trace"); the engine saves each trace as one
+trace too big for its SQLite row (design_time_resolved.md, "The longest trace"); the engine saves each trace as one
 array per point (QCoDeS `ParameterWithSetpoints`, its time axis the same at every point, so the data grids). The
 checks stay in the pre-flight check (`engine/preflight.py`), as for the controls. `arm()` and
 `finish()` come with `TimeTraces`, the first acquisition that needs them.

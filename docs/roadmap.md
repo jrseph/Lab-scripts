@@ -130,8 +130,8 @@ features in more detail; this page only lists them.
   sources: the demodulators (`demods/n/sample`, at their `rate`) and the aux inputs directly
   (`auxins/0/sample`, both inputs, 15 MSa/s / 2^averaging), for drift, noise, telegraph noise, a charge sensor;
   as one long stream or a short stream at every point: a `Stream(...)` acquisition, one array per point
-  (decided 2026-12-12). Step 1: the bench script `tools/stream_check.py`
-  (losses, the highest rate kept up with, the real format of a sample): written 2026-12-12, to run in the lab.
+  (decided 2026-12-12; built against the simulated MFLI the same day, examples/streams.py). Step 1: the bench script `tools/stream_check.py`
+  (losses, the highest rate kept up with, the real format of a sample): written 2026-12-12, to run in the lab; then instruments/mfli_stream.py fitted to what it prints (the fields of a sample).
 - **Named roles, a second MFLI, virtual gates:** [design.md](design.md). First, **controls declared in one place**
   (agreed 2026-12-04: [design_controls.md](design_controls.md)): one declaration per control (its unit, limits, how
   it moves, where it is left, its safety class), read by the engine, the checks and make_safe.py. Stages 1 and 2
