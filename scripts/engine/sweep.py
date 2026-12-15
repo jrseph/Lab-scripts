@@ -193,7 +193,7 @@ from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_m
 from core import status
 from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
-from engine.acquire import Acquisition, Demod, DemodReading, HarmonicReading, Stream, Temperature
+from engine.acquire import Acquisition, Demod, DemodReading, HarmonicReading, Stream, StreamReading, Temperature
 from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, is_wiring_name, names_with
 from engine.safe_order import Leaving, Starting, end_steps, mfli_leaving, start
 from instruments.mips import make_field_parameter, hold_field
@@ -782,6 +782,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
     if fridge is not None and fridge_also:
         fridge.read_also(fridge_also)
     harmonics = [reading for reading in readings if isinstance(reading, HarmonicReading)]       # 1 to 3
+    harmonics += [stream for stream in readings if isinstance(stream, StreamReading) and stream.harmonics]   # (theirs)
 
     def settling_time() -> float:
         """The wait before reading a point (the longest any acquisition needs), with the settings in force now: a

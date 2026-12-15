@@ -594,6 +594,86 @@ def test_the_preflight_checks_a_stream_of_several_demodulators():
     assert any("demodulator 1 at 2 x 25.1 Hz = 50.2 Hz (near 50 Hz)" in w for w in near.warnings), near.warnings
 
 
+def test_several_demodulators_stream_together_with_their_harmonics():
+    sweep = Sweep(name="harmonic_streams", axes=[Axis(control="V_g", values=[0.1, 0.2])], hold={"V_sd": 1e-3},
+                  end={"V_g": 0.1}, acquire=[Stream("demods", harmonics={1: 1, 3: 2}, duration=2)])
+    outcome, _, ds, lockin = simulate(sweep)
+    assert outcome == "completed", outcome
+    data = ds.to_xarray_dataset()
+    for name in ("demod0_X", "demod0_Y", "demod1_X", "demod1_Y", "demod3_X", "demod3_Y"):
+        assert data[name].dims == ("V_g", "demods_t") and data[name].shape == (2, 1000), (name, data[name].shape)
+        assert not np.isnan(data[name].values).any(), name
+    assert "demod2_X" not in data
+    # The simulated resistor has no harmonics: demodulator 1 (at the 1st) reads what 0 does, 3 (at the 2nd) reads 0
+    assert np.allclose(data["demod1_X"].values, data["demod0_X"].values) and data["demod0_X"].values.min() > 0
+    assert np.allclose(data["demod3_X"].values, 0.0)
+    labels = {p.name: p.label for p in ds.get_parameters()}
+    assert labels["demod3_X"] == "Demod 3 X (RMS, 2nd harmonic, streamed)", labels
+    assert labels["demod0_Y"] == "Demod 0 Y (RMS, streamed)", labels
+    sent = [(name, value) for name, value, *_ in lockin.events if name.startswith(("demods1.", "demods3."))]
+    assert ("demods3.harmonic", 2) in sent and ("demods3.oscselect", 0) in sent and ("demods3.enable", True) in sent
+    meta = ds.metadata
+    assert meta["demods_stream"] == 'Stream("demods", harmonics={1: 1, 3: 2}, duration=2)', meta["demods_stream"]
+    assert meta["demod3_harmonic"] == 2 and meta["demods_rate"] == 500.0 and meta["demods_lost"] == 0
+    assert meta["demods_lost_demod0"] == meta["demods_lost_demod3"] == 0
+    assert not lockin.session.daq_server.subscribed, "unsubscribed after every trace"
+
+
+def test_streamed_demodulators_share_one_time_axis_and_count_their_own_losses():
+    def prepare(mfli):
+        server = mfli.session.daq_server
+        server.late = {"/demods/1/": 0.3}           # demodulator 1 starts 0.3 s (150 samples) after the others
+        server.lose, server.lose_on = (300, 5), "/demods/2/"
+    sweep = Sweep(name="late_and_lost", axes=[Axis(control="V_g", values=[0.1, 0.2])], hold={"V_sd": 1e-3},
+                  end={"V_g": 0.1}, acquire=[Stream("demods", harmonics={1: 1, 2: 1}, duration=1)])
+    outcome, _, ds, _ = simulate(sweep, prepare=prepare)
+    assert outcome == "completed", outcome
+    data = ds.to_xarray_dataset()
+    assert not np.isnan(data["demod0_X"].values).any() and not np.isnan(data["demod1_X"].values).any(), \
+        "the trace starts when every demodulator streams: nothing lost for the late one"
+    for trace in data["demod2_X"].values:          # its samples 300 to 304: slots 150 to 154 (the trace starts at 150)
+        assert np.isnan(trace[150:155]).all() and np.isnan(trace).sum() == 5, np.flatnonzero(np.isnan(trace))
+    meta = ds.metadata
+    assert meta["demods_lost"] == 10 and meta["demods_lost_demod2"] == 10 and meta["demods_lost_demod1"] == 0, meta
+
+
+def test_a_demodulator_that_never_streams_is_nan_and_the_others_are_kept():
+    sweep = Sweep(name="one_silent", axes=[Axis(control="V_g", values=[0.1, 0.2])], hold={"V_sd": 1e-3},
+                  end={"V_g": 0.1}, acquire=[Stream("demods", harmonics={1: 1, 2: 1}, duration=1)])
+    prepare = lambda mfli: setattr(mfli.session.daq_server, "late", {"/demods/2/": float("inf")})   # noqa: E731
+    outcome, _, ds, lockin = simulate(sweep, prepare=prepare)
+    assert outcome == "completed", outcome
+    data = ds.to_xarray_dataset()
+    assert np.isnan(data["demod2_X"].values).all()
+    assert not np.isnan(data["demod0_X"].values).any() and not np.isnan(data["demod1_X"].values).any()
+    meta = ds.metadata
+    assert meta["demods_lost_demod2"] == 2 * 500 and meta["demods_lost_demod0"] == 0, meta
+    assert not lockin.session.daq_server.subscribed
+
+
+def test_streamed_demodulators_at_different_rates_stop_before_subscribing():
+    def rounds_differently(mfli):
+        server = mfli.session.daq_server
+        set_rate = server.setDouble
+        server.setDouble = lambda path, value: set_rate(path, value + (1.0 if "/demods/2/" in path else 0.0))
+    sweep = Sweep(name="two_rates", axes=[Axis(control="V_g", values=[0.1, 0.2])], hold={"V_sd": 1e-3},
+                  end={"V_g": 0.1}, acquire=[Stream("demods", harmonics={2: 3}, rate=100, duration=1)])
+    outcome, _, _, lockin = simulate(sweep, prepare=rounds_differently)
+    assert outcome.startswith("ValueError: The demodulators to stream don't have one rate (demodulator 0 at 100 Sa/s, "
+                              "demodulator 2 at 101 Sa/s)"), outcome
+    assert not lockin.session.daq_server.subscribed
+
+
+def test_a_lock_in_filter_axis_sets_the_streamed_harmonics_filter_too():
+    sweep = Sweep(name="filter_axis", axes=[Axis(control="lockin.time_constant", values=[0.01, 0.02])],
+                  hold=HELD, end={"V_g": 0.3},
+                  acquire=[Demod(), Stream("demods", harmonics={1: 2}, duration=0.5)])
+    outcome, _, _, lockin = simulate(sweep)
+    assert outcome == "completed", outcome
+    sent = [value for name, value, *_ in lockin.events if name == "demods1.timeconstant"]
+    assert sent[-2:] == [0.01, 0.02], sent
+
+
 def test_the_preflight_refuses_a_stream_too_big_and_warns_of_an_input_the_wiring_uses():
     huge = Sweep(name="huge", axes=[], hold=HELD, end={"V_g": 0.3},
                  acquire=[Stream("auxin", inputs=[0], averaging=0, duration=600)])     # 141 M samples x 2 x 8 B

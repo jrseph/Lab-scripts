@@ -5,6 +5,8 @@ configured divider, and logs every output command in mfli.events together with w
 so tests can check the safety rules (check_rules below) and compare two pieces of code command by command.
 It only has the parts of the zhinst MFLI that this project uses.
 """
+import math
+
 import numpy as np
 
 R_DEVICE = 1e6  # ohms
@@ -157,16 +159,19 @@ class FakeDataServer:
     """The MFLI's data server, for streaming (instruments/mfli_stream.py): the nodes it gets and sets, and
     subscribe / poll / unsubscribe. poll() gives every sample since subscribing or the last poll, at the rate in
     force, on the clock instruments/mfli_stream.py waits on (so instant in the tests and in simulated runs), in the
-    format that module expects. Demodulator 0: its sample now (x, y). The aux inputs: auxin0 = Aux In 1 (an
-    auxout added through it, as FakeDemod's auxin0 reads), auxin1 = 0. lose = (first, count): those samples of
-    each subscription never come (a test's loss), and the chunk says so (time.dataloss, as the MFLI does)."""
+    format that module expects. Demodulator n: its sample now (x, y), at its own rate (demods/n/rate). The aux
+    inputs: auxin0 = Aux In 1 (an auxout added through it, as FakeDemod's auxin0 reads), auxin1 = 0.
+    lose = (first, count): those samples of each subscription never come (a test's loss; lose_on: only on the nodes
+    whose path contains it), and the chunk says so (time.dataloss, as the MFLI does). late = {part of a path: s}:
+    those nodes start streaming that much after subscribing (float("inf"): never)."""
     CLOCKBASE = 60e6
 
     def __init__(self, mfli):
         self.mfli = mfli
         self.averaging = 0
         self.subscribed = {}           # path -> [when subscribed (s), samples delivered]
-        self.lose = None
+        self.lose, self.lose_on = None, None
+        self.late = {}
         self.polls = 0
 
     @staticmethod
@@ -174,8 +179,12 @@ class FakeDataServer:
         import instruments.mfli_stream as stream
         return stream.time.monotonic()
 
-    def _demod_rate(self) -> float:
-        rate = self.mfli.demods[0].rate()
+    @staticmethod
+    def _demod_number(path: str) -> int:
+        return int(path.split("/demods/")[1].split("/")[0])
+
+    def _demod_rate(self, number: int = 0) -> float:
+        rate = self.mfli.demods[number].rate()
         if not rate:                   # (never set: the settings' rate, as the queue applies them)
             cfg = getattr(self.mfli, "cfg", None)
             rate = cfg.demod.rate if cfg is not None else 1000.0
@@ -183,19 +192,19 @@ class FakeDataServer:
 
     def _rate(self, path: str) -> float:
         from instruments.mfli_stream import aux_rate
-        return self._demod_rate() if "/demods/" in path else aux_rate(self.averaging)
+        return self._demod_rate(self._demod_number(path)) if "/demods/" in path else aux_rate(self.averaging)
 
     def getDouble(self, path):
         if path.endswith("/clockbase"):
             return self.CLOCKBASE
-        if path.endswith("/demods/0/rate"):
-            return self._demod_rate()
+        if "/demods/" in path and path.endswith("/rate"):
+            return self._demod_rate(self._demod_number(path))
         raise KeyError(path)
 
     def setDouble(self, path, value):
-        if not path.endswith("/demods/0/rate"):
+        if not ("/demods/" in path and path.endswith("/rate")):
             raise KeyError(path)
-        self.mfli.demods[0].rate(float(value))
+        self.mfli.demods[self._demod_number(path)].rate(float(value))
 
     def setInt(self, path, value):
         if not path.endswith("/auxins/0/averaging"):
@@ -206,7 +215,8 @@ class FakeDataServer:
         pass
 
     def subscribe(self, path):
-        self.subscribed[path] = [self._now(), 0]
+        late = sum(s for part, s in self.late.items() if part in path)
+        self.subscribed[path] = [self._now() + late, 0]
 
     def unsubscribe(self, path):
         self.subscribed.pop(path, None)
@@ -216,17 +226,19 @@ class FakeDataServer:
         data = {}
         for path, (since, delivered) in self.subscribed.items():
             rate = self._rate(path)
-            total = int((self._now() - since) * rate)
+            if not math.isfinite(since):      # (a node that never streams: nothing in the poll)
+                continue
+            total = max(delivered, int((self._now() - since) * rate))
             index = np.arange(delivered, total)
             self.subscribed[path][1] = total
             lost = np.zeros(index.size, dtype=bool)
-            if self.lose is not None:
+            if self.lose is not None and (self.lose_on is None or self.lose_on in path):
                 lost = (index >= self.lose[0]) & (index < self.lose[0] + self.lose[1])
             index = index[~lost]
             stamps = (int(since * self.CLOCKBASE) + np.rint(index * self.CLOCKBASE / rate)).astype(np.uint64)
             chunk = {"timestamp": stamps, "time": {"dataloss": int(lost.any()), "blockloss": 0}}
             if "/demods/" in path:
-                sample = self.mfli.demods[0].sample()
+                sample = self.mfli.demods[self._demod_number(path)].sample()
                 chunk.update(x=np.full(index.size, float(sample["x"][0])), y=np.full(index.size, float(sample["y"][0])))
             else:
                 route = self.mfli.route

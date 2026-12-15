@@ -192,9 +192,10 @@ class HarmonicReading:
     """Demod(n, harmonic=k) during one measurement. Demodulator n is set up as it starts, like demodulator 0
     (set_up_harmonic, above)."""
 
-    def __init__(self, mfli, mfli_config, number: int, harmonic: int):
+    def __init__(self, mfli, mfli_config, number: int, harmonic: int, here: Optional[str] = None):
         self.number, self.harmonic = number, harmonic
-        self._demod = set_up_harmonic(mfli, mfli_config, number, harmonic, f"Demod({number}, harmonic={harmonic})")
+        self._demod = set_up_harmonic(mfli, mfli_config, number, harmonic,
+                                      here or f"Demod({number}, harmonic={harmonic})")
         self._reference = mfli.demods[0]
         self._cfg = mfli_config
         d = mfli_config.demod
@@ -424,33 +425,50 @@ class Stream(BaseModel):
         return float(self.duration)
 
     def start(self, *, station, config, wiring=None, fridge=None, timing=None) -> "StreamReading":
-        if self.source == "demods":
-            raise NotImplementedError(f"{self.describe()}: streaming several demodulators isn't built yet (step 2).")
+        harmonics = [HarmonicReading(station.mfli, config.mfli, n, k, here=self.describe())      # (set up first)
+                     for n, k in (self.harmonics or ())]
+        demods = list(self.demodulators()) if self.source == "demods" else None
         return StreamReading(self, MFLIStream(station.mfli, self.source, self.duration, rate=self.rate,
-                                              averaging=self.averaging, inputs=self.inputs), config)
+                                              averaging=self.averaging, inputs=self.inputs, demods=demods),
+                             config, harmonics)
 
 
 class StreamReading:
-    """Stream(...) during one measurement: instruments/mfli_stream.py's MFLIStream, one trace at every point."""
+    """Stream(...) during one measurement: instruments/mfli_stream.py's MFLIStream, one trace at every point.
+    harmonics: for Stream("demods", ...), a HarmonicReading for each of demodulators 1 to 3 (set up as Demod(n,
+    harmonic=k) is; their filter follows a lock-in time constant or order axis, as Demod(n)'s does)."""
     settle_s = 0.0                        # (the trace itself shows any settling)
 
-    def __init__(self, acquisition: Stream, stream: MFLIStream, config):
-        self.acquisition, self.stream = acquisition, stream
+    def __init__(self, acquisition: Stream, stream: MFLIStream, config, harmonics=()):
+        self.acquisition, self.stream, self.harmonics = acquisition, stream, list(harmonics)
         prefix = acquisition.source
         unit = "V"
-        if acquisition.source == "demod0" and getattr(config, "mfli", None) is not None:
+        if acquisition.source != "auxin" and getattr(config, "mfli", None) is not None:
             unit = "V" if config.mfli.demod.input_type == "sigin" else "A"
         n = stream.samples
         self.t = Parameter(f"{prefix}_t", label=f"Time in each trace ({prefix})", unit="s",
                            get_cmd=lambda: stream.times, vals=Arrays(shape=(n,)))
-        labels = {"demod0_X": "Demod 0 X (RMS, streamed)", "demod0_Y": "Demod 0 Y (RMS, streamed)",
-                  "auxin0": "Aux In 1 (streamed)", "auxin1": "Aux In 2 (streamed)"}
-        self.traces = {name: ParameterWithSetpoints(name, label=labels[name], unit=unit, setpoints=(self.t,),
+        self.traces = {name: ParameterWithSetpoints(name, label=self._label(name), unit=unit, setpoints=(self.t,),
                                                     vals=Arrays(shape=(n,)))
                        for name in stream.fields}
         self.start_time = Parameter(f"{prefix}_start", label=f"When each trace started ({prefix}, unix time)", unit="s")
         self.parameters = [*self.traces.values(), self.start_time]
         self.lost = self.points_with_loss = self.flagged = 0
+        self.lost_each = {}
+
+    def _label(self, name: str) -> str:
+        """auxin0 -> "Aux In 1 (streamed)"; demod2_X -> "Demod 2 X (RMS, 3rd harmonic, streamed)" (demodulator 0:
+        "Demod 0 X (RMS, streamed)", at lockin.harmonic)."""
+        if name.startswith("auxin"):
+            return f"Aux In {int(name[len('auxin'):]) + 1} (streamed)"
+        number, part = name[len("demod"):].split("_")
+        harmonic = self.acquisition.demodulators().get(int(number))
+        return f"Demod {number} {part} (RMS{f', {ordinal(harmonic)} harmonic' if harmonic else ''}, streamed)"
+
+    def set_filter(self, setting: str, value: float) -> None:
+        """A lock-in time constant, order or settle axis: for the harmonics' demodulators (demodulator 0's: Demod())."""
+        for harmonic in self.harmonics:
+            harmonic.set_filter(setting, value)
 
     def read(self) -> list:
         taken = self.stream.take()
@@ -458,6 +476,8 @@ class StreamReading:
             self.lost += taken.lost
             self.points_with_loss += 1
         self.flagged += int(taken.flagged)
+        for node, lost in taken.lost_each.items():
+            self.lost_each[node] = self.lost_each.get(node, 0) + lost
         return [*((self.traces[name], values) for name, values in taken.traces.items()), (self.t, self.stream.times),
                 (self.start_time, taken.start_unix)]
 
@@ -466,8 +486,10 @@ class StreamReading:
         meta = {f"{prefix}_stream": self.acquisition.describe(), f"{prefix}_rate": self.stream.rate,
                 f"{prefix}_samples": self.stream.samples,
                 f"{prefix}_saved": ", ".join(self.stream.fields)}
-        if self.acquisition.source == "demod0":
+        if self.acquisition.source != "auxin":
             meta[f"{prefix}_saved"] += " (as read, RMS; R, phase and I or dI/dV can be computed from them)"
+        for harmonic in self.harmonics:   # each one's harmonic and phase shift (and demodulator 0's), as Demod(n)'s
+            meta.update(harmonic.metadata())
         return meta
 
     def end_metadata(self) -> dict:
@@ -475,8 +497,11 @@ class StreamReading:
         if self.lost:
             logging.warning(f"{self.acquisition.describe()}: {self.lost:,} samples lost in {self.points_with_loss} "
                             f"trace{'s' if self.points_with_loss != 1 else ''} (saved as NaN).")
-        return {f"{prefix}_lost": self.lost, f"{prefix}_traces_with_loss": self.points_with_loss,
+        meta = {f"{prefix}_lost": self.lost, f"{prefix}_traces_with_loss": self.points_with_loss,
                 f"{prefix}_loss_reported": self.flagged}
+        if len(self.lost_each) > 1:       # (several demodulators: each one's too)
+            meta.update({f"{prefix}_lost_{node}": lost for node, lost in self.lost_each.items()})
+        return meta
 
 
 # What `acquire` may contain (each is told apart by its `kind`)
