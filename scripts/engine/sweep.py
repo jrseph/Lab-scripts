@@ -52,8 +52,10 @@ repeated every `every` s; if a line takes longer, the next starts straight away)
 
     events=[At(30.0, set={"V_sd": 50e-6}), At(300.0, set={"V_sd": 0.0})]
         (time as the only axis) at 30 s, set V_sd to 50 uV, by its usual ramp; at 300 s back to 0. The controls
-        an event sets (V_sd, V_g) must be in `hold` (their value before the first event); every value is
-        checked against the limits before anything moves. An event due at the time of a point happens just
+        an event sets (V_sd, V_g, the outputs in more_outputs, T_mc) must be in `hold` (their value before the
+        first event); every value is checked against the limits before anything moves. T_mc: the setpoint is
+        sent, with NO wait for the fridge to be stable there (only the held value is waited for, before the axis
+        starts), so the data shows the fridge following it. An event due at the time of a point happens just
         before that point is read. The control is then also saved at every point (a V_sd column), and each
         event's actual start and end times go in the metadata.
 
@@ -124,6 +126,9 @@ THE FRIDGE. The mixing chamber's setpoint ("T_mc", K: DECS holds it with its own
     - The setpoint (or power) is saved as T_mc_setpoint (or P_mc), and the measured T_mc at every point (a
       Temperature("T_mc") acquisition is added if the measurement doesn't list one).
     - The first value is set (and waited for) after the field (if any) and before the gate and bias move.
+    - On a time axis, T_mc can also be changed by events: At(1200, set={"T_mc": 0.1}) sends the new setpoint at
+      1200 s and goes straight on (no stability wait), so the measured T_mc and the data are recorded throughout,
+      e.g. a thermometer's response against the mixing chamber's. T_mc must be held (its first value, waited for).
 
 PULSES. Any measurement can play a pulse from my_setup/pulses.py on its gate, whatever is swept:
 
@@ -267,7 +272,7 @@ class At(BaseModel):
     """An event on a time axis: At(30.0, set={"V_sd": 50e-6}) sets V_sd to 50 uV 30 s after the axis starts."""
     model_config = ConfigDict(extra="forbid")
     time: float = Field(ge=0)          # s from the start of the time axis
-    set: dict[str, float]              # control -> value (V_sd, V_g), each by its usual rules
+    set: dict[str, float]              # control -> value (V_sd, V_g, more_outputs: by their usual rules; T_mc: sent)
 
     def __init__(self, time: Optional[float] = None, /, **settings):
         if time is not None:
@@ -810,8 +815,11 @@ def run_sweep(station, exp, sweep: Sweep, *,
     event_columns = {}
     for event in sweep.events:
         for control in event.set:
-            event_columns.setdefault(control, Parameter(name=control, label=f"{declared(control).words.capitalize()} "
+            words = FRIDGE[control][1] if control in FRIDGE else declared(control).words
+            event_columns.setdefault(control, Parameter(name=declared(control).column, label=f"{words.capitalize()} "
                                                         f"(as set; changed by events)", unit=declared(control).unit))
+    # How an event sets each control: as the sweep would, except T_mc: the setpoint sent, not waited for
+    event_setters = {"T_mc": temperature.send} if temperature is not None and fridge_control == "T_mc" else {}
 
     # Swept controls, in the order they are registered (the LAST is plottr's x axis)
     stored = tuple(controls[control] for control in sweep.stored_order())
@@ -1106,7 +1114,7 @@ def run_sweep(station, exp, sweep: Sweep, *,
                             _wait_until(origin + event.time)
                             began = time.monotonic() - origin
                             for control, target in event.set.items():
-                                controls[control](target)
+                                event_setters.get(control, controls[control])(target)
                                 held[control] = target
                             clock["events"].append((began, time.monotonic() - origin))
                             logging.info(f"Event {event.describe()}: done at {clock['events'][-1][1]:.3f} s")

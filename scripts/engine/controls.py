@@ -78,7 +78,8 @@ CONTROLS = {control.name: control for control in (
             instrument="mips", outer_only=True, waits=("pause", "first_wait")),
     Control(TIME, words="time", what="time", unit="s", short="t", column="time", kind="time"),
     *(Control(name, words=words, what="the fridge", unit=FRIDGE[name][0], short=name, column=FRIDGE_COLUMNS[name],
-              kind="slow", instrument="proteox", outer_only=True, end_off=True, waits=("pause",))
+              kind="slow", instrument="proteox", outer_only=True, end_off=True, waits=("pause",),
+              in_events=(name == "T_mc"))      # (an event sends the setpoint, with no wait: instruments/temperature.py)
       for name, words in (("T_mc", "mixing chamber temperature"), ("P_mc", "mixing chamber heater power"))),
 )}
 

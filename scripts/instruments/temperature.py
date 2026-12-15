@@ -6,6 +6,7 @@ The mixing chamber as a CONTROL in a measurement (engine/sweep.py), through the 
 
     control = TemperatureControl(fridge, "T_mc", settle)     # settle: resolve_settle(my_setup/device.py's temperature_settle, ...)
     control.go_to(0.1)        # set it; then wait until the temperature is stable there (P_mc: a fixed wait)
+    control.send(0.2)         # T_mc only, an event on a time axis (At): the setpoint sent, NO wait for it
     control.finish("off")     # at the end of a COMPLETED run: a value (set, no wait), or "off" (the heater off)
 
 LIMITS, checked before anything moves (the engine and the pre-flight check both use limit_problems):
@@ -135,6 +136,19 @@ class TemperatureControl:
             time.sleep(self.pause)
         self.current = value
         self.steps.append(f"{value:g} {self.unit}: {how}")
+
+    def send(self, value: float) -> None:
+        """An event on a time axis (At(..., set={"T_mc": ...})): the setpoint is sent now, with NO wait for the
+        temperature to be stable there: the time axis goes on, and the data shows the fridge following it (T_mc and
+        T_mc_time at every point, the setpoint as T_mc_setpoint). Its value was checked with the others first."""
+        if self.control != "T_mc":
+            raise ValueError(f"Only T_mc can be changed by an event, not {self.control}.")
+        value = float(value)
+        self.sent_any = True
+        self.fridge.set(self.control, value)
+        self.current = None            # (not waited for: going to it again later would wait)
+        self.steps.append(f"{value:g} {self.unit}: sent by an event (no wait)")
+        logging.info(f"Mixing chamber setpoint {_mK(value)}, sent by an event (not waited for)")
 
     def wait_again(self, why: str) -> None:
         """After something that heats the mixing chamber (a field step: eddy currents), with T_mc held: wait until it

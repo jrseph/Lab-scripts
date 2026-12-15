@@ -649,6 +649,9 @@ def _estimate(sweep: Sweep, outputs: MFLIOutputs | None, wiring: Wiring, config:
             for event in sorted(sweep.events, key=lambda e: e.time):    # (same time: in the order written)
                 began, ramped = max(event.time, finish), t["voltage ramps"]
                 for control, value in event.set.items():
+                    if control == fridge_control:    # T_mc: sent, not waited for (no time of its own)
+                        now[control] = float(value)
+                        continue
                     set_control(control, value)
                 finish = began + t["voltage ramps"] - ramped
             t["voltage ramps"] = ramps_before + max(0.0, finish - float(line[-1]))
@@ -742,8 +745,15 @@ def format_preflight(reports: list[Preflight]) -> str:
             values = report.sweep.values_of(control)
             unit = CONTROLS[control].unit
             end = report.sweep.end[control]
-            lines.append(f"     sets the fridge: {control} " + (f"{values[0]:g}" if len(values) == 1 else
-                                                               f"{values[0]:g} to {values[-1]:g} ({len(values)} steps)")
+            swept = any(axis.control == control for axis in report.sweep.axes)
+            if len(values) == 1:
+                which = f"{values[0]:g}"
+            elif swept:
+                which = f"{values[0]:g} to {values[-1]:g} ({len(values)} steps)"
+            else:                      # held, then changed by events (up and down, in any order)
+                which = (f"{values[0]:g}, then {len(values) - 1} more by events, {min(values[1:]):g} to "
+                         f"{max(values[1:]):g}")
+            lines.append(f"     sets the fridge: {control} " + which
                          + f" {unit}, then " + ("the heater off" if end == OFF else f"{end:g} {unit}")
                          + " if it completes (the time to reach each temperature isn't counted above)")
         for problem in report.problems:

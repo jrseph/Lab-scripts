@@ -122,7 +122,7 @@ def test_names_from_the_wiring_as_written():
     _refused(lambda: Sweep(name="x", axes=[time_axis], hold={"V_sd": 0, "V_g": 0}, end={"V_g": 0},
                            events=[At(10.0, set={"V_h": 1e-3})]), "changes V_h, so V_h must be in hold")
     _refused(lambda: At(10.0, set={"heater": 1e-3}),
-             "an event can't change heater: only V_sd, V_g and the outputs in more_outputs")
+             "an event can't change heater: only V_sd, V_g, T_mc and the outputs in more_outputs")
     # V_ac is the wiring's AC role, not an output of its own: its size is the lock-in's amplitude
     assert not is_wiring_name("V_ac")
     _refused(lambda: Sweep(name="x", axes=[gate], hold={"V_sd": 0, "V_ac": 1e-5}, end={"V_g": 0}),

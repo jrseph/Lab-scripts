@@ -14,6 +14,8 @@ Checked:
     temperature is stable (readings from before the setpoint don't count; a reading out of tolerance starts the
     count again); the question when it isn't stable in time (wait on / go on / stop), attended and unattended;
     the end value only if the run completes (after a stop, the heater is left as it is); the data and metadata;
+    on a time axis, T_mc changed by events: sent with no wait (the data shows the fridge following it), every
+    value checked first;
     no fridge, or one that can't be set: stopped before anything moves; the pre-flight time equals the engine's;
   - the Proteox: set and read back, heater off; a setting that takes a while to show (read back until it does,
     then sent again, 3 times in all); DECS refusing a setting (not sent again, readings go on); a timeout (sent
@@ -39,7 +41,7 @@ from core import ask  # noqa: E402
 from engine.acquire import Demod, Temperature  # noqa: E402
 import engine.sweep as eng  # noqa: E402
 from engine.preflight import format_preflight, preflight  # noqa: E402
-from engine.sweep import Axis, Sweep, run_sweep  # noqa: E402
+from engine.sweep import At, Axis, Sweep, run_sweep  # noqa: E402
 from fake_decs_visa import FakeServer  # noqa: E402
 from simulated.mfli import FakeMFLI  # noqa: E402
 from simulated.mips import FakeGRPZ, FakeMiPS, clock  # noqa: E402
@@ -331,6 +333,48 @@ def test_with_the_field_the_field_comes_first_and_the_temperature_settles_after_
     s = report_for(sweep).seconds
     assert s["fridge"] == 3 * 11.0 and s["magnet pauses"] == 4 * 4
     assert abs(s["settling"] + s["voltage ramps"] + s["magnet pauses"] + s["fridge"] - waited) < 1e-9, (s, waited)
+
+
+def thermometry(events, end=0.1):
+    return Sweep(name="thermometry", axes=[Axis(control="time", every=1.0, duration=30)],
+                 hold={"V_g": 0.3, "V_sd": 1e-3, "T_mc": 0.1}, end={"V_g": 0.3, "T_mc": end}, events=events)
+
+
+def test_events_send_new_setpoints_without_waiting():
+    # Each new setpoint takes the fridge 8 s to reach: the time axis doesn't wait for it, and the data shows it
+    fridge = ControlFridge(lambda target, since: target if since >= 8 else target - 0.01)
+    sweep = thermometry([At(10.0, set={"T_mc": 0.2}), At(20.0, set={"T_mc": 0.3})])
+    outcome, _, ds, _ = simulate(sweep, fridge)
+    assert outcome == "completed", outcome
+    assert [s[:2] for s in fridge.sent] == [("T_mc", 0.1), ("T_mc", 0.2), ("T_mc", 0.3), ("T_mc", 0.1)], \
+        "the held value (waited for), each event's, then the end value"
+    assert column(ds, "dIdV", "time") == [float(t) for t in range(31)], "no point delayed by the setpoints"
+    assert column(ds, "T_mc_setpoint", "T_mc_setpoint") == [0.1] * 10 + [0.2] * 10 + [0.3] * 11, "as set, at every point"
+    measured = column(ds, "T_mc")
+    assert measured[:10] == [0.1] * 10 and measured[10:18] == [0.19] * 8 and measured[18:20] == [0.2] * 2, measured
+    assert measured[20:28] == [0.29] * 8 and measured[28:] == [0.3] * 3, "the fridge seen following each setpoint"
+    meta = ds.metadata
+    assert meta["events"] == "at 10 s T_mc = 0.2 K; at 20 s T_mc = 0.3 K", meta["events"]
+    steps = meta["T_mc_steps"].split("; ")
+    assert steps[0].startswith("0.1 K: stable after") and steps[1:] == ["0.2 K: sent by an event (no wait)",
+                                                                        "0.3 K: sent by an event (no wait)"], steps
+    report = report_for(sweep)
+    assert report.ok and report.seconds["fridge"] == 11.0, "only the held value is waited for: the events add nothing"
+    text = format_preflight([report])
+    assert "sets the fridge: T_mc 0.1, then 2 more by events, 0.2 to 0.3 K, then 0.1 K if it completes" in text, text
+
+
+def test_event_setpoints_are_checked_before_anything_moves():
+    fridge = ControlFridge()
+    outcome, _, ds, mfli = simulate(thermometry([At(10.0, set={"T_mc": 0.2}), At(20.0, set={"T_mc": 1.6})]), fridge)
+    moved = [e for e in mfli.events if e[0].endswith(".offset") or e[0].endswith(".on")]
+    assert outcome.startswith("ValueError") and "above 1.5 K" in outcome, outcome
+    assert not fridge.sent and not moved and ds is None, (fridge.sent, moved)
+    report = report_for(thermometry([At(20.0, set={"T_mc": 1.6})]))
+    assert not report.ok and "above 1.5 K" in report.problems[0], report.problems
+    refused(lambda: At(10.0, set={"P_mc": 1e-6}), "can't change P_mc")
+    refused(lambda: Sweep(name="x", axes=[Axis(control="time", every=1.0, duration=30)], hold={"V_g": 0.3, "V_sd": 0.0},
+                          end={"V_g": 0.3}, events=[At(10.0, set={"T_mc": 0.2})]), "so T_mc must be in hold")
 
 
 def test_no_fridge_or_one_that_cannot_be_set_stops_before_anything_moves():
