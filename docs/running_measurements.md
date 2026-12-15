@@ -74,7 +74,7 @@ Sweep(name="gate_trace",
 | `V_g` | gate voltage, in volts at the gate's auxout |
 | `V_h`, ... | an output you named in my_setup/device.py (`more_outputs`): a bias in volts at the device, or a gate in volts at its auxout (see [More outputs, by name](#more-outputs-by-name)) |
 | `field_z` | magnetic field (z), in tesla: held, or the **outer** axis (or the only one). It comes **first**: ramped before anything else moves, the fridge included. `end` is required; it is only applied if the run completes (otherwise the magnet is held where it is) |
-| `T_mc`, `P_mc` | the mixing chamber's setpoint (K) or heater power (W): held, or the outer (or only) axis (see [Setting the fridge](#setting-the-fridge)) |
+| `T_mc`, `P_mc` | the mixing chamber's setpoint (K) or heater power (W): held, or the outer (or only) axis; `T_mc` also by events on a time axis (see [Setting the fridge](#setting-the-fridge)) |
 | `pulse.<setting>` | a setting of the measurement's pulse, e.g. `pulse.high` (see [pulses.md](pulses.md)) |
 | `lockin.<setting>` | a lock-in setting, as an axis only: `lockin.amplitude`, `lockin.frequency`, `lockin.time_constant`, `lockin.order`, `lockin.settle` (see [Sweeping a lock-in setting](#sweeping-a-lock-in-setting)) |
 | `time` | time, in s: an axis only, `Axis(control="time", every=1.0, duration=600)` (see [Against time](#against-time)) |
@@ -124,7 +124,7 @@ Each measurement reads, at every point, what is in its `acquire` list (written i
 | `Demod(1, harmonic=2)` | demodulator 1 (or 2, 3) at 2 (any whole number) times the lock-in frequency, raw: `demod1_X`, `demod1_Y`, `demod1_R`, `demod1_phase` (RMS, V on sigin or A on currin; no dI/dV) | MFLI |
 | `Temperature("T_mc")` | `T_mc` (K): the mixing chamber, as last read in the background (DECS gives a new reading about every 5 s, sometimes ~10 s); on a time axis also `T_mc_time` | Proteox |
 | `Stream("demod0", duration=10)` / `Stream("auxin", inputs=[0], averaging=6, duration=10)` | a trace at every point: every sample the MFLI takes for `duration` s (demodulator 0's `demod0_X`, `demod0_Y`, at the lock-in settings' rate, `rate=` to change it; or the aux inputs `auxin0`, `auxin1`, at 937.5 kSa/s / 2^averaging, at most 234,375 Sa/s), against its own time axis (`demod0_t`, `auxin_t`), so the data grids with the sweep's axes; each trace's start (`<source>_start`, unix time). A lost sample is NaN, counted in the metadata. The pre-flight check gives the size and refuses a point over 1 GB. Examples: examples/streams.py | MFLI |
-| `Temperature("T_still")` | the other stages the same way: `"T_still"`, `"T_cp"` (cold plate), `"T_pt2"`, `"T_pt1"` (the PT2 and PT1 plates). Read in the background only during a measurement that acquires them, in turn with `T_mc` (about 5 s each, so with n readings each is new about every n x 5 s); the measurement first waits for one reading of each (about 5 s each). Their commands are to confirm with `python tools/proteox_check.py` | Proteox |
+| `Temperature("T_still")` | the other stages the same way: `"T_still"`, `"T_cp"` (cold plate), `"T_pt2"`, `"T_pt1"` (the PT2 and PT1 plates). Read in the background only during a measurement that acquires them, in turn with `T_mc` (about 5 s each, so with n readings each is new about every n x 5 s); the measurement first waits for one reading of each (about 5 s each). | Proteox |
 
 Leaving `acquire` out means `[Demod()]`: exactly what every measurement has always saved. So
 `acquire=[Demod(), Temperature("T_mc")]` adds the fridge's temperature to a lock-in measurement, and
@@ -188,8 +188,9 @@ Sweep(name="joule_heating", axes=[Axis(control="time", every=0.2, duration=600)]
       acquire=[Demod(), Temperature("T_mc")])
 ```
 
-- `V_sd`, `V_g` and any output in `more_outputs` can be changed this way, each by its own ramp. The control must be in `hold` (its value
-  before the first event), and every event's value is checked against the limits before anything moves.
+- `V_sd`, `V_g` and any output in `more_outputs` can be changed this way, each by its own ramp, and `T_mc`, whose
+  new setpoint is sent with no wait (see [Setting the fridge](#setting-the-fridge)). The control must be in `hold`
+  (its value before the first event), and every event's value is checked against the limits before anything moves.
 - An event due at the time of a point happens just before that point is read.
 - The control is then saved at every point (a `V_sd` column, as set), and each event's actual start and end
   times go in the metadata (`event_1_started_s`, `event_1_done_s`, ...).
@@ -296,6 +297,21 @@ Sweep(name="gate_trace_vs_T", axes=[Axis(control="T_mc", values=[0.02, 0.05, 0.1
   (`T_mc_steps`), how many went on unstable, the settings and the end value.
 - **The time estimate** counts the stability waits only: reaching each temperature takes longer (cooling more
   than warming), and isn't known in advance.
+- **By events on a time axis**, to record the fridge AND the device throughout, transitions included (e.g. a
+  thermometer's conductance against the RuOx's `T_mc`, both against time):
+
+  ```python
+  Sweep(name="thermometer_vs_T", axes=[Axis(control="time", every=0.25, duration=3 * 3600)],
+        hold={"V_g": 2.9, "V_sd": 0.0, "T_mc": 0.1}, end={"V_g": 2.9, "T_mc": "off"},
+        events=[At(1800, set={"T_mc": 0.2}), At(3600, set={"T_mc": 0.4}), At(5400, set={"T_mc": 0.1})])
+  ```
+
+  `T_mc` must be held: that first value is waited for as usual, before the time axis starts. Each event then
+  only SENDS the new setpoint (DECS confirms it within seconds, at most 30 s) and the axis goes straight on: no
+  stability wait, so choose each step's length yourself. Saved at every point: the setpoint as `T_mc_setpoint`,
+  the measured `T_mc` and `T_mc_time` (when that reading was taken: DECS gives a new one about every 5 s, so take
+  one point per `T_mc_time` for the RuOx's curve); each event's times in the metadata. Every value is checked
+  against the limits first. (`P_mc` can't be changed by events.)
 - Before the first use on the fridge: decs_visa must use its command list for this DECS version
   (lab_pc_environment.md, step 5); `tools/proteox_check.py` says whether setting is allowed.
 

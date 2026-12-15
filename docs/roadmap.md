@@ -93,8 +93,8 @@ DECS answers about one reading per 5 s, which limits what can be read during a r
    log (`PUBLISH`). Ask the cryogenics energy group which quantities and resolution they want.
 3. **The mixing chamber heater as a calorimeter:** with `T_mc` held by DECS's PID, the drop in `P_mc` measures the
    heat load of the bias or of pulses.
-4. **Temperature as a condition** (wait without setting, [design_proteox.md](design_proteox.md)); `T_mc` / `P_mc`
-   as events; a **fridge guard** that stops an unattended queue safely if `T_mc` or the OVC pressure rises.
+4. **Temperature as a condition** (wait without setting, [design_proteox.md](design_proteox.md)); `P_mc` as events
+   (`T_mc` as events: built 2026-12-15, running_measurements.md); a **fridge guard** that stops an unattended queue safely if `T_mc` or the OVC pressure rises.
 5. **The still heater:** only with strict limits, only when wanted.
 6. **Grafana** (on the Proteox's computer) for full-rate data: not now.
 
