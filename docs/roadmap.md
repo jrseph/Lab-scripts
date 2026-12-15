@@ -10,7 +10,12 @@ ready for on-chip EPR and reflectometry later.
 ## Lab checks still to do
 
 - **Streaming on the MFLI** (fitted 2026-12-14): a short `examples/streams.py` measurement of each kind, e.g.
-  `noise_vs_bias` and `demod_record` with shorter durations: no loss in the log, and both open in plottr.
+  `noise_vs_bias`, `demod_record` and `harmonics_record` with shorter durations: no loss in the log, and all open
+  in plottr.
+- **Several demodulators streamed together** (`Stream("demods", ...)`, built 2026-12-15 on the simulated MFLI):
+  `python tools/stream_check.py --demods 0 1 2 3 --demod-rates 837 13393 --averaging`: no loss for any, and their
+  offsets from demodulator 0 "on one grid" (if not, the shared time axis needs another look). Then LabOne shows
+  demodulators 2 to 4 at their harmonics during `harmonics_record`.
 - **Addresses:** copy the lab PC's `config/station_config.yaml` into `my_setup/` (a run says if it is missing).
 - **The new environment** (`qcodes-2026-12`, on the lab PC since 2026-12-11): see the iPS connect once (if it
   doesn't: edit 2 in [lab_pc_environment.md](lab_pc_environment.md)). `qcodes-2026` stays until then.

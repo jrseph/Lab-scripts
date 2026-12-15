@@ -4,9 +4,13 @@ rates, and what does a sample look like? (docs/design_time_resolved.md, "Continu
 
     python tools/stream_check.py                     (from the scripts folder; about 4 minutes)
     python tools/stream_check.py --seconds 30 --demod-rates 1e3 1e4 --averaging 8 4 0 --poll 0.5 2 5
+    python tools/stream_check.py --demods 0 1 2 3 --demod-rates 837 13393 --averaging    (4 demodulators together)
 
 Two sources, each at a few rates, each polled at a few intervals (a sleep, then one poll for what has arrived):
-  - demodulator 0:  /devN/demods/0/sample, at its rate (--demod-rates, Sa/s; the MFLI rounds them);
+  - demodulator 0:  /devN/demods/0/sample, at its rate (--demod-rates, Sa/s; the MFLI rounds them); with
+    --demods 0 1 2 3, those demodulators streamed together (one subscription, as Stream("demods", ...) does), each
+    one counted, and how far each one's first timestamp is from demodulator 0's, in samples (a whole number: their
+    samples are on one grid, the same moments on the MFLI's clock);
   - the aux inputs: /devN/auxins/0/sample, at 937.5 kSa/s / 2^averaging, at most 234,375 Sa/s (--averaging, 0 to
     16; measured 2026-12-14, aux_rate() in instruments/mfli_stream.py).
 For each: the rate measured from the MFLI's timestamps, the samples received, the samples LOST (gaps in the
@@ -16,9 +20,9 @@ printed in full (its fields), to write the real code against.
 Before running it: close LabOne's plotting and scope tabs in the browser (they share the MFLI's network link, so
 they lower the rates kept up with), and nothing else may be using the instruments.
 
-It only READS. Nothing is output: the signal outputs and aux outputs are not touched. It changes three settings
-while it runs, and puts them back at the end however it ends: demodulator 0's rate and enable, and the aux
-inputs' averaging. It holds the run lock (no measurement can run meanwhile). Nothing is saved.
+It only READS. Nothing is output: the signal outputs and aux outputs are not touched. It changes these settings
+while it runs, and puts them back at the end however it ends: the rate and enable of each demodulator streamed
+(demodulator 0, or those of --demods), and the aux inputs' averaging. It holds the run lock (no measurement can run meanwhile). Nothing is saved.
 """
 
 import argparse
@@ -146,13 +150,16 @@ class Tally:
         return float("nan")
 
 
-def stream(daq, path: str, seconds: float, interval: float, clockbase: float, show_format: bool) -> dict:
-    """Subscribe to `path`, poll it every `interval` s for `seconds`, and count what arrived."""
-    tally = Tally(clockbase)
+def stream(daq, paths, seconds: float, interval: float, clockbase: float, show_format: bool) -> dict:
+    """Subscribe to `paths` (one, or several together), poll every `interval` s for `seconds`, and count what arrived
+    from each: {"tally": the first path's, "tallies": {path: Tally}, "poll_times": [...]}."""
+    paths = [paths] if isinstance(paths, str) else list(paths)
+    tallies = {path: Tally(clockbase) for path in paths}
     poll_times = []
     daq.unsubscribe("*")
     daq.sync()
-    daq.subscribe(path)
+    for path in paths:
+        daq.subscribe(path)
     try:
         start = time.monotonic()
         while time.monotonic() - start < seconds:
@@ -160,28 +167,43 @@ def stream(daq, path: str, seconds: float, interval: float, clockbase: float, sh
             before = time.perf_counter()
             data = daq.poll(0.05, 500, flags=DETECT, flat=True)
             poll_times.append(time.perf_counter() - before)
-            value = next((v for k, v in data.items() if str(k).lower() == path.lower()), None)
-            if value is None:
+            found = {str(k).lower(): v for k, v in data.items()}
+            if not any(path.lower() in found for path in paths):
                 if data and show_format:
                     print(f"  (poll returned other paths: {', '.join(map(str, data))})")
                 continue
-            chunks = value if isinstance(value, list) else [value]
-            if show_format:
-                print(f"\n  A sample of {path}, as poll(..., flat=True) returns it"
-                      f"{f' (a list of {len(chunks)} chunks; the first)' if isinstance(value, list) else ''}:")
-                print("\n".join(describe_sample(chunks[0])))
-                show_format = False
-            for chunk in chunks:
-                tally.loss_flags += find_losses(chunk)
-                if isinstance(chunk, dict):
-                    stamps, count = samples_in(chunk)
-                    if stamps is not None:
-                        tally.add(stamps)
-                    else:
-                        tally.add_unstamped(count)
+            for path in paths:
+                value = found.get(path.lower())
+                if value is None:
+                    continue
+                chunks = value if isinstance(value, list) else [value]
+                if show_format:
+                    print(f"\n  A sample of {path}, as poll(..., flat=True) returns it"
+                          f"{f' (a list of {len(chunks)} chunks; the first)' if isinstance(value, list) else ''}:")
+                    print("\n".join(describe_sample(chunks[0])))
+                    show_format = False
+                for chunk in chunks:
+                    tallies[path].loss_flags += find_losses(chunk)
+                    if isinstance(chunk, dict):
+                        stamps, count = samples_in(chunk)
+                        if stamps is not None:
+                            tallies[path].add(stamps)
+                        else:
+                            tallies[path].add_unstamped(count)
     finally:
-        daq.unsubscribe(path)
-    return {"tally": tally, "poll_times": poll_times}
+        for path in paths:
+            daq.unsubscribe(path)
+    return {"tally": tallies[paths[0]], "tallies": tallies, "poll_times": poll_times}
+
+
+def offset_line(name: str, tally: Tally, reference: Tally) -> str:
+    """How far this demodulator's first timestamp is from the reference's (demodulator 0's), in samples."""
+    if tally.first is None or reference.first is None or not reference.step:
+        return f"  {name:<23} offset from demodulator 0: - (no samples to compare)"
+    ticks = tally.first - reference.first
+    samples = ticks / reference.step
+    grid = "on one grid" if abs(samples - round(samples)) < 0.01 else "NOT on one grid"
+    return f"  {name:<23} offset from demodulator 0: {ticks:+,} ticks = {samples:+.3f} samples ({grid})"
 
 
 def result_line(source: str, setting: str, interval: float, outcome: dict) -> str:
@@ -209,9 +231,13 @@ def main(argv=None) -> int:
                         help="aux input averaging values to try, 0-16 (default 10 6 3 0; none: skip)")
     parser.add_argument("--poll", type=float, nargs="+", default=[0.5, 2.0],
                         help="the intervals between polls to try, s (default 0.5 2)")
+    parser.add_argument("--demods", type=int, nargs="+", default=[0],
+                        help="the demodulators streamed together at each rate, 0-3 (default 0)")
     args = parser.parse_args(argv)
     if any(not 0 <= n <= 16 for n in args.averaging):
         parser.error("--averaging values must be 0 to 16")
+    if any(not 0 <= n <= 3 for n in args.demods) or len(set(args.demods)) != len(args.demods):
+        parser.error("--demods: each of 0 to 3, once")
 
     entry = mfli_entry()
     dev = entry["serial"]
@@ -220,35 +246,57 @@ def main(argv=None) -> int:
     clockbase = float(daq.getDouble(f"/{dev}/clockbase"))
     print(f"Connected. Its clock: {clockbase / 1e6:g} MHz (the timestamps count it).")
 
-    saved = {"rate": daq.getDouble(f"/{dev}/demods/0/rate"), "enable": daq.getInt(f"/{dev}/demods/0/enable"),
+    demods = args.demods
+    saved = {"rate": {n: daq.getDouble(f"/{dev}/demods/{n}/rate") for n in demods},
+             "enable": {n: daq.getInt(f"/{dev}/demods/{n}/enable") for n in demods},
              "averaging": daq.getInt(f"/{dev}/auxins/0/averaging")}
-    print(f"Settings now (put back at the end): demodulator 0 rate {saved['rate']:,.0f} Sa/s, "
-          f"enable {saved['enable']}; aux input averaging {saved['averaging']}.")
+    now = "; ".join(f"demodulator {n} rate {saved['rate'][n]:,.0f} Sa/s, enable {saved['enable'][n]}" for n in demods)
+    print(f"Settings now (put back at the end): {now}; aux input averaging {saved['averaging']}.")
     lines = []
     shown = set()
 
-    def case(source: str, setting: str, interval: float, path: str) -> None:
-        """One test, its result line printed and kept; an error is reported and the next test goes on."""
+    def case(source: str, setting: str, interval: float, paths) -> None:
+        """One test, its result lines printed and kept (several demodulators: one each, and their offsets); an
+        error is reported and the next test goes on."""
+        paths = [paths] if isinstance(paths, str) else list(paths)
+        new = []
         try:
-            outcome = stream(daq, path, args.seconds, interval, clockbase, show_format=source not in shown)
+            outcome = stream(daq, paths, args.seconds, interval, clockbase, show_format=source not in shown)
             shown.add(source)
-            lines.append(result_line(source, setting, interval, outcome))
+            tallies = outcome["tallies"]
+            if len(paths) == 1:
+                new.append(result_line(source, setting, interval, outcome))
+            else:
+                names = {path: f"demod{path.split('/demods/')[1].split('/')[0]}" for path in paths}
+                for path in paths:
+                    new.append(result_line(names[path], setting, interval,
+                                           {"tally": tallies[path], "poll_times": outcome["poll_times"]}))
+                for path in paths[1:]:
+                    new.append(offset_line(names[path], tallies[path], tallies[paths[0]]))
         except Exception as e:
-            lines.append(f"  {source:<6} {setting:<16} every {interval:>4g} s   !! ERROR: {type(e).__name__}: {e}")
-        print(lines[-1])
+            new.append(f"  {source:<6} {setting:<16} every {interval:>4g} s   !! ERROR: {type(e).__name__}: {e}")
+        lines.extend(new)
+        print("\n".join(new))
 
     try:
         if args.demod_rates:
-            daq.setInt(f"/{dev}/demods/0/enable", 1)
+            for n in demods:
+                daq.setInt(f"/{dev}/demods/{n}/enable", 1)
+        which = f"Demodulator {demods[0]}" if len(demods) == 1 else f"Demodulators {', '.join(map(str, demods))}"
         for rate in args.demod_rates:
-            daq.setDouble(f"/{dev}/demods/0/rate", rate)
+            for n in demods:
+                daq.setDouble(f"/{dev}/demods/{n}/rate", rate)
             daq.sync()
-            actual = daq.getDouble(f"/{dev}/demods/0/rate")
+            actual = daq.getDouble(f"/{dev}/demods/{demods[0]}/rate")
+            others = {n: daq.getDouble(f"/{dev}/demods/{n}/rate") for n in demods[1:]}
+            if any(r != actual for r in others.values()):
+                print(f"  (the MFLI gave them different rates: "
+                      f"{', '.join(f'{n}: {r:,.6g}' for n, r in {demods[0]: actual, **others}.items())} Sa/s)")
             for interval in args.poll:
-                interval = min(interval, MAX_PER_POLL / actual)
-                print(f"\nDemodulator 0 at {actual:,.0f} Sa/s (asked {rate:,.0f}), a poll every {interval:g} s, "
+                interval = min(interval, MAX_PER_POLL / (actual * len(demods)))
+                print(f"\n{which} at {actual:,.0f} Sa/s (asked {rate:,.0f}), a poll every {interval:g} s, "
                       f"{args.seconds:g} s...")
-                case("demod", f"rate {actual:,.0f}", interval, f"/{dev}/demods/0/sample")
+                case("demod", f"rate {actual:,.0f}", interval, [f"/{dev}/demods/{n}/sample" for n in demods])
         for n in args.averaging:
             daq.setInt(f"/{dev}/auxins/0/averaging", n)
             daq.sync()
@@ -263,14 +311,16 @@ def main(argv=None) -> int:
     finally:
         try:
             daq.unsubscribe("*")
-            daq.setDouble(f"/{dev}/demods/0/rate", saved["rate"])
-            daq.setInt(f"/{dev}/demods/0/enable", saved["enable"])
+            for n in demods:
+                daq.setDouble(f"/{dev}/demods/{n}/rate", saved["rate"][n])
+                daq.setInt(f"/{dev}/demods/{n}/enable", saved["enable"][n])
             daq.setInt(f"/{dev}/auxins/0/averaging", saved["averaging"])
             daq.sync()
             print("\nSettings put back as they were.")
         except Exception as e:                       # (the summary is still printed)
-            print(f"\n!! The settings could NOT all be put back ({e}): check demodulator 0's rate and enable, and "
-                  f"the aux input averaging, in LabOne.")
+            print(f"\n!! The settings could NOT all be put back ({e}): check the rate and enable of demodulator"
+                  f"{'s' if len(demods) > 1 else ''} {', '.join(map(str, demods))}, and the aux input averaging, in "
+                  f"LabOne.")
     print("\nSUMMARY (rate: measured from the timestamps; poll: mean/longest time of one poll() call)")
     print("\n".join(lines) if lines else "  (nothing measured)")
     print("Send this summary (and the sample formats above) back.")

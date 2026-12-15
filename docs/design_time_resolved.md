@@ -175,7 +175,11 @@ clock (`/devN/clockbase`, 60 MHz). The fast sampling is done in the MFLI; the PC
   visible in the timestamps (as a missing fridge reading is).
 
 - **Written as** `Stream("demod0", duration=10)` (demodulator 0 at its rate from the lock-in settings; `rate=` to
-  change it; `duration` always required) and `Stream("auxin", inputs=[0], averaging=6, duration=10)` (the aux inputs directly: `inputs` says
+  change it; `duration` always required), `Stream("demods", harmonics={1: 2, 2: 3, 3: 5}, duration=10)` (added
+  2026-12-15: demodulator 0 and harmonics on demodulators 1 to 3, set up as `Demod(n, harmonic=k)` is, in one
+  subscription; all at one rate, set and read back, stopping if the MFLI rounds them differently; one time axis
+  `demods_t` from the latest of their first timestamps, so the slots are the same moments on the MFLI's clock;
+  losses counted for each; a demodulator that never streams is NaN with a warning, the others kept) and `Stream("auxin", inputs=[0], averaging=6, duration=10)` (the aux inputs directly: `inputs` says
   which to save, [0], [1] or [0, 1], and `averaging`, 0 to 16: both required, with no default; Aux In 1 is 0, as the code counts the outputs from 0). Both
   inputs come from one node with one `averaging`, so they share a rate; leaving one out halves the data stored
   (both still cross the network: every sample carries both). The pre-flight check warns when the
