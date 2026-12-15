@@ -78,7 +78,8 @@ FRIDGE_READ_EVERY_S = 5.0   # how often a new fridge reading comes: DECS answers
 
 def _harmonic_problems(sweep, mfli_config) -> list[str]:
     """A harmonic (Demod(n, harmonic=k)) needs a lock-in frequency: at 0 Hz (DC) there are none."""
-    harmonics = [a for a in sweep.acquisitions() if isinstance(a, Demod) and a.number > 0]
+    harmonics = [a for a in sweep.acquisitions()
+                 if (isinstance(a, Demod) and a.number > 0) or (isinstance(a, Stream) and a.source == "demods")]
     frequencies = [mfli_config.oscillator.frequency, *sweep.lockin_axes().get("frequency", [])]
     if not harmonics or all(f > 0 for f in frequencies):
         return []
@@ -227,8 +228,9 @@ def preflight(sweep: Sweep, *, wiring: Wiring, config: UserConfig, voltage_steps
             report.problems.append(str(e))
             return report
         report.warnings += _at_every_value(sweep, config.mfli, ("order", "settle"), _settled_warning)
-        report.warnings += setting_warnings(sweep, config, wiring, outputs)
-    if report.problems:          # no duration for a measurement that can't run as written
+    if any(isinstance(a, Demod) or (isinstance(a, Stream) and a.demodulators()) for a in sweep.acquisitions()):
+        report.warnings += setting_warnings(sweep, config, wiring, outputs)     # (a demodulator stream: the same settings)
+    if report.problems:         # no duration for a measurement that can't run as written
         return report
 
     report.seconds = _estimate(sweep, outputs, wiring, config, settling, start, report.pulse, report.swept,
@@ -450,7 +452,13 @@ def _demodulator_warnings(acquisitions: list, cfg) -> dict[str, str]:
     frequency = cfg.oscillator.frequency
     if frequency <= 0:
         return {}
-    read = [(a.number, a.harmonic if a.number else cfg.demod.harmonic) for a in acquisitions if isinstance(a, Demod)]
+    read = {}                             # {demodulator: harmonic}, each once (a stream's included)
+    for a in acquisitions:
+        if isinstance(a, Demod):
+            read[a.number] = a.harmonic if a.number else cfg.demod.harmonic
+        elif isinstance(a, Stream):
+            read.update({n: k if n else cfg.demod.harmonic for n, k in a.demodulators().items()})
+    read = sorted(read.items())
     found = {}
     over = [(n, k) for n, k in read if k * frequency > MFLI_MAX_FREQUENCY]
     if over:

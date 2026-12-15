@@ -556,6 +556,44 @@ def test_stream_is_checked_as_it_is_written():
         'Stream("auxin", inputs=[1, 0], averaging=6, duration=10)'
 
 
+def test_a_stream_of_several_demodulators_is_checked_as_it_is_written():
+    refused(lambda: Stream("demods", duration=1), "harmonics is required")
+    refused(lambda: Stream("demods", harmonics={}, duration=1), "harmonics is required")
+    refused(lambda: Stream("demods", harmonics=[2, 3], duration=1), "harmonics is {demodulator: harmonic}")
+    refused(lambda: Stream("demods", harmonics={0: 2}, duration=1), "the harmonics go on demodulators 1 to 3")
+    refused(lambda: Stream("demods", harmonics={4: 2}, duration=1), "the harmonics go on demodulators 1 to 3")
+    refused(lambda: Stream("demods", harmonics={1: 0}, duration=1), "a whole number from 1 to 1023")
+    refused(lambda: Stream("demods", harmonics={1: 2}, averaging=3, duration=1), "averaging and inputs are for")
+    refused(lambda: Stream("demod0", harmonics={1: 2}, duration=1), "harmonics is for Stream(\"demods\"")
+    stream = Stream("demods", harmonics={3: 5, 1: 2, 2: 3}, duration=10)
+    assert stream.describe() == 'Stream("demods", harmonics={1: 2, 2: 3, 3: 5}, duration=10)', stream.describe()
+    assert stream.demodulators() == {0: None, 1: 2, 2: 3, 3: 5}
+    assert stream.fields() == ["demod0_X", "demod0_Y", "demod1_X", "demod1_Y", "demod2_X", "demod2_Y", "demod3_X",
+                               "demod3_Y"]
+    assert stream.trace(fixed_config()) == Trace(samples=5000, fields=8, rate=500.0)      # the settings' rate
+    assert Stream("demods", harmonics={2: 3}, rate=100, duration=10).trace().samples == 1000
+    # A demodulator set to a harmonic twice is refused; demodulator 0 read by Demod() as well is not
+    refused(lambda: Sweep(name="twice", axes=[], hold=HELD, end={"V_g": 0.3},
+                          acquire=[Demod(), Demod(2, harmonic=4), Stream("demods", harmonics={1: 2, 2: 3}, duration=1)]),
+            "acquire reads demodulator 2 more than once (Demod(2, harmonic=4), "
+            "Stream(\"demods\", harmonics={1: 2, 2: 3}, duration=1))")
+    Sweep(name="both", axes=[], hold=HELD, end={"V_g": 0.3},
+          acquire=[Demod(), Demod(3, harmonic=4), Stream("demods", harmonics={1: 2, 2: 3}, duration=1)])
+
+
+def test_the_preflight_checks_a_stream_of_several_demodulators():
+    streams = Sweep(name="harmonics", axes=[Axis(control="V_g", values=[0.1, 0.2])], hold={"V_sd": 0.0},
+                    end={"V_g": 0.1}, acquire=[Stream("demods", harmonics={1: 2, 2: 3, 3: 5}, duration=10)])
+    report = estimate(streams)
+    assert report.data_bytes == 2 * 8 * 2 * 5000 * 8, report.data_bytes       # 2 traces of 8 fields (each + time)
+    assert report.seconds["traces"] == 2 * 10, report.seconds
+    dc = preflight(streams, wiring=STANDARD, config=fixed_config(freq=0.0), voltage_steps=STEPS, device_limits=LIMITS)
+    assert any(p.startswith('Stream("demods", harmonics={1: 2, 2: 3, 3: 5}, duration=10) reads a harmonic of the '
+                            'lock-in frequency, but this measurement is DC') for p in dc.problems), dc.problems
+    near = preflight(streams, wiring=STANDARD, config=fixed_config(freq=25.1), voltage_steps=STEPS, device_limits=LIMITS)
+    assert any("demodulator 1 at 2 x 25.1 Hz = 50.2 Hz (near 50 Hz)" in w for w in near.warnings), near.warnings
+
+
 def test_the_preflight_refuses_a_stream_too_big_and_warns_of_an_input_the_wiring_uses():
     huge = Sweep(name="huge", axes=[], hold=HELD, end={"V_g": 0.3},
                  acquire=[Stream("auxin", inputs=[0], averaging=0, duration=600)])     # 141 M samples x 2 x 8 B

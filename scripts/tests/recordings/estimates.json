@@ -528,7 +528,9 @@
    "magnet pauses": 0.0,
    "traces": 600.0
   },
-  "warnings": [],
+  "warnings": [
+   "The sigout reaches at most 0.08 V, 0.8 % of its 10 V range. The 0.1 V range would hold it, with finer steps and less noise: 'sigout_range': 0.1."
+  ],
   "problems": []
  },
  "temperature 1: iv_at_100mK | V_g = 0.5 V, T_mc = 0.1 K": {

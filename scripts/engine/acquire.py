@@ -160,36 +160,44 @@ def ordinal(n: int) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
+def set_up_harmonic(mfli, mfli_config, number: int, harmonic: int, here: str):
+    """Demodulator `number` at `harmonic` x the lock-in frequency, set up like demodulator 0 (core/setup_mfli.py): the
+    same input, oscillator 0 (set, not assumed: with 4 oscillators another could be selected), the same filter and
+    rate, then enabled. Nothing else is sent: no output, and not the sigout's enable or amplitude for this demodulator
+    (on the MFLI those would add an excitation). For Demod(n, harmonic=k) and Stream("demods", ...); `here` says
+    which, in the errors. Returns the demodulator."""
+    if mfli_config.oscillator.frequency == 0:
+        raise ValueError(f"{here} reads a harmonic of the lock-in frequency, but this measurement is DC (0 Hz): there "
+                         f"are none. Take it out of acquire=, or give the lock-in a frequency.")
+    if number >= len(mfli.demods):
+        raise ValueError(f"{here}: this MFLI has {len(mfli.demods)} demodulator{'s' if len(mfli.demods) != 1 else ''} "
+                         f"(the MD option gives 4).")
+    demod, d = mfli.demods[number], mfli_config.demod
+    demod.adcselect(f"{d.input_type}0")       # sigin0 or currin0, as demodulator 0
+    demod.oscselect(0)                        # the lock-in's oscillator
+    demod.harmonic(harmonic)
+    demod.order(d.filter_order)
+    demod.timeconstant(d.filter_time_constant)
+    demod.sinc(d.sinc)
+    demod.rate(d.rate)
+    demod.trigger("continuous")
+    demod.enable(True)
+    session = getattr(mfli, "session", None)
+    if session is not None:
+        session.sync()                        # (all of it applied before the first point)
+    return demod
+
+
 class HarmonicReading:
     """Demod(n, harmonic=k) during one measurement. Demodulator n is set up as it starts, like demodulator 0
-    (core/setup_mfli.py): the same input, oscillator 0 (set, not assumed: with 4 oscillators another could be
-    selected), the same filter, then enabled. Nothing else on the MFLI is sent: no output, and not the sigout's
-    enable or amplitude for this demodulator (on the MFLI those would add an excitation)."""
+    (set_up_harmonic, above)."""
 
     def __init__(self, mfli, mfli_config, number: int, harmonic: int):
-        if mfli_config.oscillator.frequency == 0:
-            raise ValueError(f"Demod({number}, harmonic={harmonic}) reads a harmonic of the lock-in frequency, but "
-                             f"this measurement is DC (0 Hz): there are none. Take it out of acquire=, or give the "
-                             f"lock-in a frequency.")
-        if number >= len(mfli.demods):
-            raise ValueError(f"Demod({number}, harmonic={harmonic}): this MFLI has {len(mfli.demods)} "
-                             f"demodulator{'s' if len(mfli.demods) != 1 else ''} (the MD option gives 4).")
         self.number, self.harmonic = number, harmonic
-        self._demod, self._reference = mfli.demods[number], mfli.demods[0]
+        self._demod = set_up_harmonic(mfli, mfli_config, number, harmonic, f"Demod({number}, harmonic={harmonic})")
+        self._reference = mfli.demods[0]
         self._cfg = mfli_config
-        demod, d = self._demod, mfli_config.demod
-        demod.adcselect(f"{d.input_type}0")       # sigin0 or currin0, as demodulator 0
-        demod.oscselect(0)                        # the lock-in's oscillator
-        demod.harmonic(harmonic)
-        demod.order(d.filter_order)
-        demod.timeconstant(d.filter_time_constant)
-        demod.sinc(d.sinc)
-        demod.rate(d.rate)
-        demod.trigger("continuous")
-        demod.enable(True)
-        session = getattr(mfli, "session", None)
-        if session is not None:
-            session.sync()                        # (all of it applied before the first point)
+        d = mfli_config.demod
         unit, name, nth = ("V" if d.input_type == "sigin" else "A"), f"demod{number}", ordinal(harmonic)
         self.X = Parameter(f"{name}_X", label=f"Demod {number} X (RMS, {nth} harmonic)", unit=unit)
         self.Y = Parameter(f"{name}_Y", label=f"Demod {number} Y (RMS, {nth} harmonic)", unit=unit)
@@ -300,13 +308,14 @@ class TemperatureReading:
 
 
 class Stream(BaseModel):
-    """A trace streamed from the MFLI at every point (see the module docstring): Stream("demod0", duration=10) or
-    Stream("auxin", inputs=[0], averaging=6, duration=10)."""
+    """A trace streamed from the MFLI at every point (see the module docstring): Stream("demod0", duration=10),
+    Stream("demods", harmonics={1: 2, 2: 3}, duration=10) or Stream("auxin", inputs=[0], averaging=6, duration=10)."""
     model_config = ConfigDict(extra="forbid", frozen=True)
     kind: Literal["stream"] = "stream"
-    source: Literal["demod0", "auxin"]
+    source: Literal["demod0", "demods", "auxin"]
     duration: float                       # s of each trace
-    rate: Optional[float] = None          # demod0: Sa/s (left out: the lock-in settings' rate)
+    rate: Optional[float] = None          # demod0, demods: Sa/s (left out: the lock-in settings' rate)
+    harmonics: Optional[tuple[tuple[int, int], ...]] = None   # demods: {demodulator: harmonic}, 1 to 3; required
     averaging: Optional[int] = None       # auxin: 0 to 16 (937.5 kSa/s / 2^averaging, at most 234 kSa/s); required
     inputs: Optional[tuple[int, ...]] = None    # auxin: which to save, 0 (Aux In 1) and/or 1 (Aux In 2); required
     instruments: ClassVar[tuple] = ("mfli",)
@@ -316,6 +325,14 @@ class Stream(BaseModel):
             settings["source"] = source
         if isinstance(settings.get("inputs"), list):
             settings["inputs"] = tuple(settings["inputs"])
+        harmonics = settings.get("harmonics")
+        if isinstance(harmonics, dict):
+            settings["harmonics"] = tuple(sorted(harmonics.items()))     # (kept as pairs: a Stream is frozen)
+        elif harmonics is not None and not (isinstance(harmonics, (list, tuple))
+                                            and all(isinstance(p, (list, tuple)) and len(p) == 2 for p in harmonics)):
+            raise ValueError(f"Stream(\"demods\", harmonics={harmonics!r}): harmonics is {{demodulator: harmonic}}, "
+                             f"e.g. harmonics={{1: 2, 2: 3, 3: 5}}: demodulators 1, 2 and 3 at the 2nd, 3rd and 5th "
+                             f"harmonics (demodulator 0, the lock-in's own, is always streamed, at lockin.harmonic).")
         super().__init__(**settings)
 
     @model_validator(mode="after")
@@ -323,12 +340,17 @@ class Stream(BaseModel):
         here = self.describe()
         if not self.duration > 0:
             raise ValueError(f"{here}: the duration (s of each trace) must be more than 0.")
-        if self.source == "demod0":
+        if self.source != "demods" and self.harmonics is not None:
+            raise ValueError(f"{here}: harmonics is for Stream(\"demods\", harmonics={{1: 2, ...}}, ...): demodulator "
+                             f"0 and the harmonics on demodulators 1 to 3, streamed together.")
+        if self.source in ("demod0", "demods"):
             if self.averaging is not None or self.inputs is not None:
                 raise ValueError(f"{here}: averaging and inputs are for Stream(\"auxin\", ...); a demodulator streams "
                                  f"at its rate (rate=, Sa/s; left out: the lock-in settings' rate).")
             if self.rate is not None and not self.rate > 0:
                 raise ValueError(f"{here}: the rate must be more than 0 Sa/s.")
+            if self.source == "demods":
+                self._check_harmonics(here)
             return self
         if self.rate is not None:
             raise ValueError(f"{here}: the aux inputs' rate is set by averaging (937.5 kSa/s / 2^averaging, at most "
@@ -343,8 +365,32 @@ class Stream(BaseModel):
                              f"or [0, 1].")
         return self
 
+    def _check_harmonics(self, here: str) -> None:
+        if not self.harmonics:
+            raise ValueError(f"{here}: harmonics is required: {{demodulator: harmonic}}, e.g. harmonics={{1: 2, 2: 3, "
+                             f"3: 5}} (demodulator 0, the lock-in's own, is always streamed, at lockin.harmonic). For "
+                             f"demodulator 0 alone: Stream(\"demod0\", ...).")
+        numbers = [n for n, _ in self.harmonics]
+        if len(set(numbers)) != len(numbers):
+            raise ValueError(f"{here}: a demodulator is given twice: a demodulator reads one harmonic at a time.")
+        for number, harmonic in self.harmonics:
+            if not 1 <= number < DEMODULATORS:
+                raise ValueError(f"{here}: demodulator {number}: the harmonics go on demodulators 1 to "
+                                 f"{DEMODULATORS - 1} (0 is the lock-in's own, streamed at lockin.harmonic).")
+            if not 1 <= harmonic <= MAX_HARMONIC:
+                raise ValueError(f"{here}: demodulator {number} at harmonic {harmonic}: the harmonic is a whole number "
+                                 f"from 1 to {MAX_HARMONIC}.")
+
+    def demodulators(self) -> dict:
+        """{demodulator: harmonic} streamed (demodulator 0: None, at lockin.harmonic); {} for the aux inputs."""
+        if self.source == "auxin":
+            return {}
+        return {0: None, **dict(self.harmonics or ())}
+
     def describe(self) -> str:
         parts = [f'"{self.source}"']
+        if self.harmonics is not None:
+            parts.append("harmonics={" + ", ".join(f"{n}: {k}" for n, k in self.harmonics) + "}")
         if self.inputs is not None:
             parts.append(f"inputs={list(self.inputs)}")
         for name in ("averaging", "rate"):
@@ -364,7 +410,9 @@ class Stream(BaseModel):
 
     def fields(self) -> list[str]:
         """The names of the arrays saved (besides the time axis)."""
-        return ["demod0_X", "demod0_Y"] if self.source == "demod0" else [f"auxin{i}" for i in self.inputs]
+        if self.source == "auxin":
+            return [f"auxin{i}" for i in self.inputs]
+        return [f"demod{n}_{name}" for n in self.demodulators() for name in ("X", "Y")]
 
     def trace(self, config=None) -> Optional[Trace]:
         rate = self.stream_rate(config)
@@ -376,6 +424,8 @@ class Stream(BaseModel):
         return float(self.duration)
 
     def start(self, *, station, config, wiring=None, fridge=None, timing=None) -> "StreamReading":
+        if self.source == "demods":
+            raise NotImplementedError(f"{self.describe()}: streaming several demodulators isn't built yet (step 2).")
         return StreamReading(self, MFLIStream(station.mfli, self.source, self.duration, rate=self.rate,
                                               averaging=self.averaging, inputs=self.inputs), config)
 

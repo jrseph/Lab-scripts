@@ -193,7 +193,7 @@ from core.metadata import (add_metadata, format_metadata, sweep_metadata, ramp_m
 from core import status
 from core.reconnect import DROPOUTS
 from core.safety import run_cleanup, ctrl_c_guard, mark_moving
-from engine.acquire import Acquisition, Demod, DemodReading, HarmonicReading, Temperature
+from engine.acquire import Acquisition, Demod, DemodReading, HarmonicReading, Stream, Temperature
 from engine.controls import CONTROLS, FRIDGE_CONTROLS, TIME, declared, is_wiring_name, names_with
 from engine.safe_order import Leaving, Starting, end_steps, mfli_leaving, start
 from instruments.mips import make_field_parameter, hold_field
@@ -373,12 +373,18 @@ class Sweep(BaseModel):
             repeated = sorted({d for d in described if described.count(d) > 1})
             if repeated:
                 raise ValueError(f"acquire lists {', '.join(repeated)} more than once.")
-            numbers = [a.number for a in self.acquire if isinstance(a, Demod)]
+            def harmonic_demods(a) -> list:       # the demodulators 1 to 3 an acquisition sets to a harmonic
+                if isinstance(a, Demod):
+                    return [a.number] if a.number > 0 else []
+                return [n for n in a.demodulators() if n > 0] if isinstance(a, Stream) else []
+            numbers = [a.number for a in self.acquire if isinstance(a, Demod) and a.number == 0]
+            numbers += [n for a in self.acquire for n in harmonic_demods(a)]
             twice = sorted({n for n in numbers if numbers.count(n) > 1})
             if twice:
-                raise ValueError(f"acquire reads demodulator {twice[0]} more than once ("
-                                 f"{', '.join(a.describe() for a in self.acquire if getattr(a, 'number', None) == twice[0])})"
-                                 f": a demodulator reads one harmonic at a time. Use another for each harmonic (1 to "
+                using = [a.describe() for a in self.acquire
+                         if twice[0] in harmonic_demods(a) or (isinstance(a, Demod) and a.number == twice[0])]
+                raise ValueError(f"acquire reads demodulator {twice[0]} more than once ({', '.join(using)}): a "
+                                 f"demodulator reads one harmonic at a time. Use another for each harmonic (1 to "
                                  f"3; 0 is the lock-in's own).")
         uses_mfli = self.uses_mfli()
         for name in [*CONTROLS, *self.wiring_names()]:
